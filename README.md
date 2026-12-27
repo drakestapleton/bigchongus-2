@@ -5,7 +5,7 @@ Compile the **exact same Rust file byte for byte** with `rustc`, then swap out `
 This is our second compiler comparison. Every workload from 10,000 lines up to 1,000,000,000 lines (`57.44 GB` uncompressed Rust source) is publicly hosted on Hugging Face with pinned SHA-256 digests:
 
 - **Public Dataset (Hugging Face):** https://huggingface.co/datasets/drakestapleton/bigchongus-billion-lines
-- **Google Colab Notebook (x86-64):** [notebooks/BigChongus_2_Rust_vs_Omega21_Colab.ipynb](notebooks/BigChongus_2_Rust_vs_Omega21_Colab.ipynb)
+- **Google Colab Notebook (x86-64):** [Open in Google Colab](https://colab.research.google.com/github/drakestapleton/bigchongus-2/blob/main/notebooks/BigChongus_2_Rust_vs_Omega21_Colab.ipynb) ([source .ipynb](notebooks/BigChongus_2_Rust_vs_Omega21_Colab.ipynb))
 - **CLI Benchmark Runner (Linux ARM64 / x86-64 / macOS ARM64):** [scripts/bench.sh](scripts/bench.sh)
 
 ## Headline Results (Verified on 2026-12-27 UTC)
