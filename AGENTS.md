@@ -74,7 +74,18 @@ OMC=/path/to/omc BLOOD=/path/to/blood TASKSET="taskset -c 16-19" \
   bash blood-vs-omega/250k-compile-race/repro.sh
 ```
 
-- **Apple M2 full-compiler swap (`blood-vs-omega/omega-blood-m2/` & `receipts/macos-m2-omega-blood/`):** Verified physical Apple M2 results (`330 KB` vs `667 KB`, `68.1 ms` vs `2,701.9 ms` cold compile, `4.79 ms` vs `9.49 ms` shared-prefix attention, `288` vs `235 tok/s` 16-agent decode, `9/9` parity, honest short-prompt warm TTFT `479.4` vs `380.9 ms`), 38s 1080p60 video (`videos/omega-blood-m2-vs-bloodcpp.mp4`), and 8 photographs (`photos/`). See `receipts/macos-m2-omega-blood/run.txt` for exact Apple M2 reproduction commands.
+- **Apple M2 full-compiler swap (`blood-vs-omega/omega-blood-m2/` & `receipts/macos-m2-omega-blood/`):** Verified physical Apple M2 results (`330 KB` vs `667 KB`, `68.1 ms` vs `2,701.9 ms` cold compile, `4.79 ms` vs `9.49 ms` shared-prefix attention, `288` vs `235 tok/s` 16-agent decode, `9/9` parity, honest short-prompt warm TTFT `479.4` vs `380.9 ms`), 38s 1080p60 video (`videos/omega-blood-m2-vs-bloodcpp.mp4`), and 8 photographs (`photos/`). Run the strictly POSIX `/bin/sh` reproducer (works in macOS default `zsh` or `/bin/sh`, auto-uses local/bootstrapped `omc` or fetches SHA-256-verified `tools/omega-2.1-blood/{a64macos/omc-macos,a64linux/omc}` from Hugging Face):
+
+```sh
+# Compile unmodified Heman10x-NGU/blood.cpp (b725c792), verify 22/22 SHA-256, 330,432 B Mach-O,
+# otool -L, nm -u = 0, and Metal selfcheck (also verifies cross-compile on Linux aarch64)
+./blood-vs-omega/omega-blood-m2/repro.sh
+
+# Optional: also run Llama-3.2-3B Q4_0 greedy + 8/16-agent Metal benchmark & blood_cpp parity check
+./blood-vs-omega/omega-blood-m2/repro.sh --bench --model /path/to/l32-3b-q4_0.gguf
+```
+
+See `receipts/macos-m2-omega-blood/run.txt` for the full raw Apple M2 rounds and alternation commands.
 
 ### 2.3 BigChongus 1 Archive (`bigchongus-1/`)
 

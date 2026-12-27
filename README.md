@@ -15,7 +15,7 @@ Measure compilers, runtimes, and systems code on **identical source bytes and ve
 - **Public 10K-1B Dataset (optional 11.80 GB `1b.rs.zst` & prebuilt kit mirror):** https://huggingface.co/datasets/drakestapleton/bigchongus-billion-lines
 - **Google Colab Notebook (x86-64):** [Open in Google Colab](https://colab.research.google.com/github/drakestapleton/bigchongus-2/blob/main/notebooks/BigChongus_2_Rust_vs_Omega21_Colab.ipynb) ([source .ipynb](notebooks/BigChongus_2_Rust_vs_Omega21_Colab.ipynb))
 - **Agent Runbook (How to Run Every Benchmark):** [AGENTS.md](AGENTS.md)
-- **Benchmark Runners:** [scripts/bench.sh](scripts/bench.sh) (Rust 10K-1B + `--independent`), [seed/omega-from-seed.sh](seed/omega-from-seed.sh) (zero-binary cold bootstrap), [blood-vs-omega/250k-compile-race/repro.sh](blood-vs-omega/250k-compile-race/repro.sh) (Blood 250K), [crucible/gate_crucible.sh](crucible/gate_crucible.sh) & [crucible/run_v2.sh](crucible/run_v2.sh) (AIEN Crucible v1 & v2)
+- **Benchmark Runners:** [scripts/bench.sh](scripts/bench.sh) (Rust 10K-1B + `--independent`), [seed/omega-from-seed.sh](seed/omega-from-seed.sh) (zero-binary cold bootstrap), [blood-vs-omega/250k-compile-race/repro.sh](blood-vs-omega/250k-compile-race/repro.sh) (Blood 250K), [blood-vs-omega/omega-blood-m2/repro.sh](blood-vs-omega/omega-blood-m2/repro.sh) (Apple Silicon `omega.blood` drop-in swap), [crucible/gate_crucible.sh](crucible/gate_crucible.sh) & [crucible/run_v2.sh](crucible/run_v2.sh) (AIEN Crucible v1 & v2)
 
 ---
 
@@ -118,6 +118,7 @@ bash blood-vs-omega/250k-compile-race/repro.sh
 
 Compile the **exact, byte-for-byte unmodified `blood.cpp` Llama-3.2-3B Metal CLI** (22 `.blood` files, 0 upstream edits, manifest in [UPSTREAM_SHA256.txt](blood-vs-omega/omega-blood-m2/UPSTREAM_SHA256.txt)) directly into a native Apple Silicon ARM64 Mach-O binary (`omega_blood`) from the 408-byte cold-bootstrapped Omega 2.1 compiler, with **zero Blood compiler, zero `clang`, zero Objective-C source compilation, and zero network symbols**. Cross-compiling on Spark ARM64 (`seed/out/omc`) and compiling natively on Apple M2 (`seed/out/omc-macos`) emit the exact same `330,432`-byte Mach-O binary (SHA-256 `62267f746e3a47a4a5b4a85faae059cc26faa99472dcc36723748225a68aeb93`, `otool -L`: `/usr/lib/libSystem.B.dylib` only, `nm -u`: `0` symbols).
 
+- **One-Command Reproducer (POSIX `/bin/sh` + `zsh`, zero `bash` required):** [blood-vs-omega/omega-blood-m2/repro.sh](blood-vs-omega/omega-blood-m2/repro.sh) (auto-uses local/bootstrapped `omc` or fetches SHA-256-verified `tools/omega-2.1-blood/{a64macos/omc-macos,a64linux/omc}` from Hugging Face, clones `Heman10x-NGU/blood.cpp` at `b725c792`, checks 22/22 `UPSTREAM_SHA256.txt`, compiles `omega_blood`, verifies `330,432 B` / `62267f74...` / `otool -L` / `nm -u` = `0` / Metal `selfcheck`)
 - **Full 38.0s 1080p60 Video (rendered natively by pure-Omega `render/`):** [videos/omega-blood-m2-vs-bloodcpp.mp4](videos/omega-blood-m2-vs-bloodcpp.mp4) (`6.5 MiB`, SHA-256 `716e6f27...`)
 - **Verified Physical Apple M2 Receipts:** [receipts/macos-m2-omega-blood/run.txt](receipts/macos-m2-omega-blood/run.txt), [receipts/macos-m2-omega-blood/results.json](receipts/macos-m2-omega-blood/results.json), [receipts/macos-m2-omega-blood/metrics.tsv](receipts/macos-m2-omega-blood/metrics.tsv), [demo_capture.txt](blood-vs-omega/omega-blood-m2/demo_capture.txt)
 - **8 High-Resolution Photographs (`1920x1080`, all `< 420 KB`):** [01 Hero](blood-vs-omega/omega-blood-m2/photos/01-hero-slam.jpg) | [02 Binary Size](blood-vs-omega/omega-blood-m2/photos/02-binary-size.jpg) | [03 Shared-Prefix Attn](blood-vs-omega/omega-blood-m2/photos/03-shared-prefix-attn.jpg) | [04 Cold Compile](blood-vs-omega/omega-blood-m2/photos/04-cold-compile-dials.jpg) | [05 16-Agent Race](blood-vs-omega/omega-blood-m2/photos/05-agents-16-race.jpg) | [06 Zero Network](blood-vs-omega/omega-blood-m2/photos/06-zero-network.jpg) | [07 Live 8-Pane Demo](blood-vs-omega/omega-blood-m2/photos/07-live-8pane-demo.jpg) | [08 Finale](blood-vs-omega/omega-blood-m2/photos/08-finale-omega-blood.jpg)
@@ -135,6 +136,16 @@ Compile the **exact, byte-for-byte unmodified `blood.cpp` Llama-3.2-3B Metal CLI
 | Parity & mutation controls | **9/9 PASS** (`43/43` kernels, `192/192` greedy) | Reference | 1-token flip mutant **CAUGHT** |
 
 *Honest trade-off note (short-prompt warm TTFT and host-only CPU subcommands): On single-token warm TTFT (`generate -n 1 --ignore-eos` on `"Hello there"`, 5 alternating pairs), `omega_blood` median is `479.385 ms` (`init 246.26 + prefill 211.02 + decode 25.38 ms`, `151.9 MB`) vs `blood_cpp` `380.938 ms` (`init 141.05 + prefill 216.33 + decode 28.92 ms`, `141.6 MB`). `omega_blood` is faster on both GPU prefill (`-5.3 ms`) and GPU decode (`-3.5 ms`), while `blood_cpp`'s AOT CPU binary leads on one-time GGUF/tokenizer CPU init (`info` `66.1` vs `33.6 ms`, `tokenize_3072` `153.8` vs `46.3 ms`; both byte-exact). Full raw rounds, swap counters (`d_swapin=27..138` on 8 GB unified RAM), and reproduction commands are recorded in [receipts/macos-m2-omega-blood/run.txt](receipts/macos-m2-omega-blood/run.txt).*
+
+```sh
+# Apple Silicon macOS (works in default zsh or /bin/sh; no bash required)
+# Verifies 22/22 upstream blood.cpp hashes, compiles omega_blood (330,432 B, sha256 62267f74...),
+# checks otool -L (libSystem.B.dylib only) & nm -u (0 symbols), and runs Metal selfcheck:
+./blood-vs-omega/omega-blood-m2/repro.sh
+
+# Optional: also run live Llama-3.2-3B Q4_0 Metal decode + 8/16-agent parity benchmark
+./blood-vs-omega/omega-blood-m2/repro.sh --bench --download-model
+```
 
 ---
 
