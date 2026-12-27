@@ -1,0 +1,13 @@
+started_utc=2026-12-27T12:44:46Z
+target=x86linux
+uname=Linux 6.18.64 x86_64
+cpu=INTEL(R) XEON(R) PLATINUM 8573C
+lscpu_model=INTEL(R) XEON(R) PLATINUM 8573C
+cpus=5
+mem_kb=34905980
+omc_binary=omc (x86linux)
+omc_sha256=d2ebb378409b44a99e90f88bbfd21d2b35d799fc46b18adc84e75e22b0ba7a7e
+rustc_version=rustc 1.98.1 (48a229cea 2026-09-01)
+rustc_sha256=859254978c0a0402c32f949f6de0d99aee73be8d15f45aac00ae1448aac51e74
+rustc_timeout_sec=180
+driver_sha256=745b8b22af920330d47df352c8cf3ae33683e21fb02d41d87ea0624574a2e38c

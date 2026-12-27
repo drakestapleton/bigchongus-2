@@ -1,0 +1,3 @@
+rung	lines	source_bytes	source_sha256	compiler	status	compile_wall_ms	compile_rss_kb	binary_bytes	binary_sha256	exec_wall_ms	exec_exit	neg_exit	notes
+1b	1000000000	57440915185	e1c7fc33171d1507d052ec870d6ed48657d050b323b6a6526e39f7ade4313d7d	rustc	NOT_RUN	NA	NA	NA	NA	NA	NA	NA	57.44 GB uncompressed single file exceeds rustc whole-crate memory/time ceiling observed on ladder
+1b	1000000000	57440915185	e1c7fc33171d1507d052ec870d6ed48657d050b323b6a6526e39f7ade4313d7d	omega-2.1	PASS	335645	1662252	7785262304	599219abf575b704e565a7302fd6f3b840956be4fdb95b7b90705861a935666e	9608	0	1	zstd -dcq | omc --mode rust --stream; audit ok; 1B altered-tail=1; 1M coeff=1; 1M invalid=61; program preserved

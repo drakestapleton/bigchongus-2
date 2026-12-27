@@ -1,0 +1,3 @@
+rung	lines	source_bytes	source_sha256	compiler	status	compile_wall_ms	compile_rss_kb	binary_bytes	binary_sha256	exec_wall_ms	exec_exit	neg_exit	notes
+1m	1000000	50003441	7869509b359a16d89593c8a548d5cb479321efba9d1b160bcbc83e31bba278a5	rustc	PASS	153870	11372580	139954472	6dc5bc85614b7bf55261d2785f9b512c00e6d9ab4e585370a1b5204ac36934ac	137	0	SKIPPED_SLOW	rustc -C opt-level=0 passed positive compile+run; neg compile skipped (positive >120s)
+1m	1000000	50003441	7869509b359a16d89593c8a548d5cb479321efba9d1b160bcbc83e31bba278a5	omega-2.1	PASS	206	9004	7164608	427cab206ad185a5f73b2a5b8399917813c8f3edb938b2a9ef44a963c3509ef8	10	0	1	omc --mode rust --stream --target x86linux; audit ok; neg control exited 1
