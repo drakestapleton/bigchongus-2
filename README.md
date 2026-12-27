@@ -33,34 +33,40 @@ All split-screen recordings are captured live at 1x real time (`Xvfb` + `tmux` +
 
 ## Verified Serial Benchmark Results (`Verified on 2026-12-27` UTC)
 
-### 1. Four-Way Comparison on Spark ARM64 (`PHYSICAL`, `Linux aarch64`, 20-core Grace Cortex-X925/A725, 128 GiB RAM)
+### 1. Five-Way Comparison on Spark ARM64 (`PHYSICAL`, `Linux aarch64`, 20-core Grace Cortex-X925/A725, 128 GiB RAM)
 
-To avoid kneecapping `rustc`, we measured **three** real Rust configurations alongside Omega 2.1 on the exact same byte-identical `workload.rs` files:
-1. **`rustc 1.98.1` default LLVM:** `-C opt-level=0` (standard debug build)
-2. **`rustc 1.98.1` tuned LLVM + `mold`:** `-C opt-level=0 -C debuginfo=0 -C overflow-checks=no -C panic=abort -C codegen-units=256 -C link-arg=-fuse-ld=mold`
-3. **`rustc 1.100.0-nightly` Cranelift + `mold`:** `-Z codegen-backend=cranelift -C opt-level=0 -C debuginfo=0 -C overflow-checks=no -C panic=abort -C codegen-units=256 -C link-arg=-fuse-ld=mold`
-4. **Omega 2.1 RC (`2992a191...`):** `omc --mode rust --stream --target a64linux`
+To avoid kneecapping `rustc` and to show the full compile-time vs emitted-code trade-off honestly, we measured **four** real Rust configurations alongside Omega 2.1 on the exact same byte-identical `workload.rs` files, capturing **both compile peak RSS and runtime execution peak RSS** from GNU `/usr/bin/time -v`:
+1. **`rustc 1.98.1` default LLVM (`-O0`):** `-C opt-level=0` (standard debug build)
+2. **`rustc 1.98.1` tuned LLVM (`-O0`) + `mold`:** `-C opt-level=0 -C debuginfo=0 -C overflow-checks=no -C panic=abort -C codegen-units=256 -C link-arg=-fuse-ld=mold`
+3. **`rustc 1.98.1` LLVM `-O3` + `mold`:** `-C opt-level=3 -C debuginfo=0 -C overflow-checks=no -C panic=abort -C codegen-units=256 -C link-arg=-fuse-ld=mold`
+4. **`rustc 1.100.0-nightly` Cranelift + `mold`:** `-Z codegen-backend=cranelift -C opt-level=0 -C debuginfo=0 -C overflow-checks=no -C panic=abort -C codegen-units=256 -C link-arg=-fuse-ld=mold`
+5. **Omega 2.1 RC (`2992a191...`):** `omc --mode rust --stream --target a64linux`
 
-Raw receipts: [receipts/spark-a64linux/summary.tsv](receipts/spark-a64linux/summary.tsv) and [receipts/spark-a64linux/tuned_rustc.tsv](receipts/spark-a64linux/tuned_rustc.tsv).
+Raw GNU `/usr/bin/time -v` receipts: [receipts/spark-a64linux/summary.tsv](receipts/spark-a64linux/summary.tsv), [receipts/spark-a64linux/tuned_rustc.tsv](receipts/spark-a64linux/tuned_rustc.tsv), and [receipts/spark-a64linux/rustc_o3.tsv](receipts/spark-a64linux/rustc_o3.tsv).
 
-| Rung | Lines / Bytes | Compiler Configuration | Compile Wall | Peak RSS | Binary Size | Exec Wall | Exit / Neg |
-| --- | --- | --- | ---: | ---: | ---: | ---: | --- |
-| `10k` | 10,000 / 561 KB | `rustc 1.98.1` default LLVM | 2,057 ms | 226.7 MiB | 6.60 MiB | 6 ms | `0` / `1` |
-| `10k` | 10,000 / 561 KB | `rustc nightly` Cranelift + 256 CGUs + `mold` | 1,053 ms | 184.2 MiB | 5.37 MiB | 5 ms | `0` / `1` |
-| `10k` | 10,000 / 561 KB | `rustc 1.98.1` tuned LLVM + 256 CGUs + `mold` | 616 ms | 160.7 MiB | 4.73 MiB | 4 ms | `0` / `1` |
-| `10k` | 10,000 / 561 KB | **Omega 2.1 RC (`--mode rust --stream`)** | **10 ms** (62x vs fastest Rust) | **1.0 MiB** (160x less) | **82 KiB** | 8 ms | `0` / `1` |
-| `100k` | 100,000 / 5.38 MB | `rustc 1.98.1` default LLVM | 15,109 ms | 1.14 GiB | 24.8 MiB | 35 ms | `0` / `1` |
-| `100k` | 100,000 / 5.38 MB | `rustc nightly` Cranelift + 256 CGUs + `mold` | 4,580 ms | 982.2 MiB | 13.7 MiB | 11 ms | `0` / `1` |
-| `100k` | 100,000 / 5.38 MB | `rustc 1.98.1` tuned LLVM + 256 CGUs + `mold` | 4,257 ms | 737.2 MiB | 7.87 MiB | 8 ms | `0` / `1` |
-| `100k` | 100,000 / 5.38 MB | **Omega 2.1 RC (`--mode rust --stream`)** | **28 ms** (152x vs fastest Rust) | **2.6 MiB** (287x less) | **735 KiB** | 4 ms | `0` / `1` |
-| `1m` | 1,000,000 / 50.0 MB | `rustc 1.98.1` default LLVM | 114,213 ms (1m 54s) | 8.79 GiB | 185.4 MiB | 257 ms | `0` / `1` |
-| `1m` | 1,000,000 / 50.0 MB | `rustc 1.98.1` tuned LLVM + 256 CGUs + `mold` | 39,939 ms (39.9s) | 5.98 GiB | 39.7 MiB | 36 ms | `0` / `1` |
-| `1m` | 1,000,000 / 50.0 MB | `rustc nightly` Cranelift + 256 CGUs + `mold` | 31,800 ms (31.8s) | 7.89 GiB | 88.9 MiB | 59 ms | `0` / `1` |
-| `1m` | 1,000,000 / 50.0 MB | **Omega 2.1 RC (`--mode rust --stream`)** | **194 ms** (164x vs fastest Rust) | **8.5 MiB** (721x-950x less) | **6.83 MiB** | 18 ms | `0` / `1` |
-| `1b` | 1,000,000,000 / 57.44 GB | `rustc` (LLVM or Cranelift) | `NOT_RUN` | `NOT_RUN` | `NOT_RUN` | `NOT_RUN` | Exceeds `rustc` 4 GiB `SourceMap` `BytePos(u32)` limit |
-| `1b` | 1,000,000,000 / 57.44 GB | **Omega 2.1 RC (`--mode rust --stream`)** | **163,927 ms** (2m 43.9s)* | **1.58 GiB** (`1,661,508 KiB`) | **7.25 GiB** (`d0d56bac...`) | **57.5 s** | `0` / `1` (+ 1M coeff `1`, syntax `61`) |
+| Rung | Lines / Bytes | Compiler Configuration | Compile Wall | Compile RSS | Binary Size | Exec Wall | Runtime RSS | Exit / Neg |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `10k` | 10,000 / 561 KB | `rustc 1.98.1` default LLVM (`-O0`) | 2,057 ms | 226.7 MiB | 6.60 MiB | 6 ms | 3.42 MiB | `0` / `1` |
+| `10k` | 10,000 / 561 KB | `rustc nightly` Cranelift + 256 CGUs + `mold` | 1,053 ms | 184.2 MiB | 5.37 MiB | 5 ms | 2.59 MiB | `0` / `1` |
+| `10k` | 10,000 / 561 KB | `rustc 1.98.1` LLVM `-O3` + 256 CGUs + `mold`† | 929 ms | 165.3 MiB | 4.38 MiB | 3 ms | 1.61 MiB | `0` / `1` |
+| `10k` | 10,000 / 561 KB | `rustc 1.98.1` tuned LLVM (`-O0`) + 256 CGUs + `mold` | 616 ms | 160.7 MiB | 4.73 MiB | 4 ms | 1.93 MiB | `0` / `1` |
+| `10k` | 10,000 / 561 KB | **Omega 2.1 RC (`--mode rust --stream`)** | **10 ms** (62x vs fastest Rust) | **1.00 MiB** (160x less) | **82 KiB** | 8 ms | **0.19 MiB** | `0` / `1` |
+| `100k` | 100,000 / 5.38 MB | `rustc 1.98.1` default LLVM (`-O0`) | 15,109 ms | 1.14 GiB | 24.8 MiB | 35 ms | 17.78 MiB | `0` / `1` |
+| `100k` | 100,000 / 5.38 MB | `rustc nightly` Cranelift + 256 CGUs + `mold` | 4,580 ms | 982.2 MiB | 13.7 MiB | 11 ms | 10.28 MiB | `0` / `1` |
+| `100k` | 100,000 / 5.38 MB | `rustc 1.98.1` tuned LLVM (`-O0`) + 256 CGUs + `mold` | 4,257 ms | 737.2 MiB | 7.87 MiB | 8 ms | 4.48 MiB | `0` / `1` |
+| `100k` | 100,000 / 5.38 MB | `rustc 1.98.1` LLVM `-O3` + 256 CGUs + `mold`† | 4,027 ms | 781.6 MiB | 4.38 MiB | 3 ms | 1.60 MiB | `0` / `1` |
+| `100k` | 100,000 / 5.38 MB | **Omega 2.1 RC (`--mode rust --stream`)** | **28 ms** (144x-152x vs fastest Rust) | **2.57 MiB** (287x less) | **735 KiB** | 4 ms | **0.72 MiB** | `0` / `1` |
+| `1m` | 1,000,000 / 50.0 MB | `rustc 1.98.1` default LLVM (`-O0`) | 114,213 ms (1m 54s) | 8.79 GiB | 185.4 MiB | 257 ms | 140.52 MiB | `0` / `1` |
+| `1m` | 1,000,000 / 50.0 MB | `rustc 1.98.1` LLVM `-O3` + 256 CGUs + `mold`† | 52,071 ms (52.1s) | 6.30 GiB | 4.38 MiB | 4 ms | 1.61 MiB | `0` / `1` |
+| `1m` | 1,000,000 / 50.0 MB | `rustc 1.98.1` tuned LLVM (`-O0`) + 256 CGUs + `mold` | 39,939 ms (39.9s) | 5.98 GiB | 39.7 MiB | 36 ms | 27.88 MiB | `0` / `1` |
+| `1m` | 1,000,000 / 50.0 MB | `rustc nightly` Cranelift + 256 CGUs + `mold` | 31,800 ms (31.8s) | 7.89 GiB | 88.9 MiB | 59 ms | 74.74 MiB | `0` / `1` |
+| `1m` | 1,000,000 / 50.0 MB | **Omega 2.1 RC (`--mode rust --stream`)** | **194 ms** (164x vs fastest Rust) | **8.50 MiB** (721x-1,058x less) | **6.83 MiB** | 18 ms | **6.77 MiB** (4x-21x less vs `-O0`/Cranelift) | `0` / `1` |
+| `1b` | 1,000,000,000 / 57.44 GB | `rustc` (LLVM `-O0`/`-O3` or Cranelift) | `NOT_RUN` | `NOT_RUN` | `NOT_RUN` | `NOT_RUN` | `NOT_RUN` | Exceeds `rustc` 4 GiB `SourceMap` `BytePos(u32)` limit |
+| `1b` | 1,000,000,000 / 57.44 GB | **Omega 2.1 RC (`--mode rust --stream`)** | **163,927 ms** (2m 43.9s)* | **1.58 GiB** (`1,661,508 KiB`) | **7.25 GiB** (`d0d56bac...`) | **57.5 s** | **5.43 GiB** (`5,693,300 KiB`) | `0` / `1` (+ 1M coeff `1`, syntax `61`) |
 
-*\*The `1b` serial wall time (`163,927 ms`) includes live `zstd -dcq` decompression of the 11.80 GB archive into 57.44 GB of Rust source piped straight into `omc`. Peak RSS (`1.58 GiB`) is measured on `omc` itself: 3.8x less RAM than tuned `rustc` LLVM + `mold` uses on 1M lines, while compiling 1,000x more code.*
+*\*The `1b` serial wall time (`163,927 ms`) includes live `zstd -dcq` decompression of the 11.80 GB archive into 57.44 GB of Rust source piped straight into `omc`. Compile Peak RSS (`1.58 GiB`) is measured on `omc` itself (3.8x less RAM than tuned `rustc` uses on 1M lines). Runtime Peak RSS (`5.43 GiB`) is demand-paged across the `7.25 GiB` native ELF.*
+
+*†Under `rustc -O3`, because `main()` passes a compile-time constant (`73`), LLVM constant-folds and dead-code-eliminates the entire function tree across `10k`, `100k`, and `1m` into the exact same `4,595,704`-byte (`4.38 MiB`) binary (`3-4 ms`, `1.61 MiB` runtime startup RSS). Even with non-constant runtime inputs, LLVM `-O3` emits faster steady-state arithmetic than Omega's single-pass non-optimizing `--stream` backend (strength-reducing `% 65521` and inlining), at the cost of `52.1 s` and `6.30 GiB` compile RAM at `1m`.*
 
 ### 2. Cloud x86-64 1-Billion-Line Verification (`CLOUD_X86_VM`, Intel Xeon @ 2.30 GHz)
 

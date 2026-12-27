@@ -224,7 +224,7 @@ META_TXT="$RUN_DIR/environment.txt"
   echo "driver_sha256=$(hash_file "$ROOT/driver.rs")"
 } | tee "$META_TXT"
 
-printf "rung\tlines\tsource_bytes\tsource_sha256\tcompiler\tstatus\tcompile_wall_ms\tcompile_rss_kb\tbinary_bytes\tbinary_sha256\texec_wall_ms\texec_exit\tneg_exit\tnotes\n" > "$SUMMARY_TSV"
+printf "rung\tlines\tsource_bytes\tsource_sha256\tcompiler\tstatus\tcompile_wall_ms\tcompile_rss_kb\tbinary_bytes\tbinary_sha256\texec_wall_ms\texec_rss_kb\texec_exit\tneg_exit\tnotes\n" > "$SUMMARY_TSV"
 
 prepare_rung_raw() {
   local rung="$1" rows="$2" dest="$DATA_DIR/${rung}.rs"
@@ -330,7 +330,7 @@ run_raw_rung() {
   # --- 2. Side A: rustc (-C opt-level=0) ---
   if [[ "$SKIP_RUSTC" -eq 0 && -n "$RUSTC_BIN" ]]; then
     [[ "$(hash_file "$work/workload.rs")" == "$src_sha" ]] || exit 5
-    local t0 t1 wall_ms rc rss bin_bytes bin_sha ex0 ex1 ex_ms ex_rc neg_rc status notes
+    local t0 t1 wall_ms rc rss bin_bytes bin_sha ex0 ex1 ex_ms ex_rss ex_rc neg_rc status notes
     t0="$(now_ns)"
     rc=0
     run_with_timeout "$RUSTC_TIMEOUT" "$TIME_BIN" "$TIME_FLAG" -o "$work/rustc.time" \
@@ -347,6 +347,7 @@ run_raw_rung() {
       "$TIME_BIN" "$TIME_FLAG" -o "$work/rustc-exec.time" "$work/prog_rustc" >"$work/rustc-exec.out" 2>"$work/rustc-exec.err" || ex_rc=$?
       ex1="$(now_ns)"
       ex_ms=$(( (ex1 - ex0) / 1000000 ))
+      ex_rss="$(parse_rss_kb "$work/rustc-exec.time" 2>/dev/null || echo NA)"
       if [[ "$ex_rc" -ne 0 ]]; then
         status="FAIL_EXEC"
         neg_rc="NOT_RUN"
@@ -380,26 +381,26 @@ run_raw_rung() {
       fi
     elif [[ "$rc" -eq 124 || "$rc" -eq 137 ]]; then
       status="TIMEOUT"
-      bin_bytes="NA"; bin_sha="NA"; ex_ms="NA"; ex_rc="NA"; neg_rc="NA"
+      bin_bytes="NA"; bin_sha="NA"; ex_ms="NA"; ex_rss="NA"; ex_rc="NA"; neg_rc="NA"
       notes="rustc hit ${RUSTC_TIMEOUT}s timeout (rc=$rc)"
     else
       status="FAIL"
-      bin_bytes="NA"; bin_sha="NA"; ex_ms="NA"; ex_rc="NA"; neg_rc="NA"
+      bin_bytes="NA"; bin_sha="NA"; ex_ms="NA"; ex_rss="NA"; ex_rc="NA"; neg_rc="NA"
       notes="rustc failed (rc=$rc)"
     fi
-    printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n" \
+    printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n" \
       "$rung" "$rows" "$src_bytes" "$src_sha" "rustc" "$status" "$wall_ms" "${rss:-NA}" \
-      "$bin_bytes" "$bin_sha" "$ex_ms" "$ex_rc" "$neg_rc" "$notes" >> "$SUMMARY_TSV"
-    echo "[rustc]     status=$status wall_ms=$wall_ms rss_kb=${rss:-NA} bin_bytes=$bin_bytes exec_ms=$ex_ms exec_rc=$ex_rc neg_rc=$neg_rc"
+      "$bin_bytes" "$bin_sha" "$ex_ms" "${ex_rss:-NA}" "$ex_rc" "$neg_rc" "$notes" >> "$SUMMARY_TSV"
+    echo "[rustc]     status=$status wall_ms=$wall_ms compile_rss_kb=${rss:-NA} bin_bytes=$bin_bytes exec_ms=$ex_ms exec_rss_kb=${ex_rss:-NA} exec_rc=$ex_rc neg_rc=$neg_rc"
     rm -f "$work/prog_rustc"
   else
-    printf "%s\t%s\t%s\t%s\t%s\t%s\tNA\tNA\tNA\tNA\tNA\tNA\tNA\t%s\n" \
+    printf "%s\t%s\t%s\t%s\t%s\t%s\tNA\tNA\tNA\tNA\tNA\tNA\tNA\tNA\t%s\n" \
       "$rung" "$rows" "$src_bytes" "$src_sha" "rustc" "NOT_RUN" "skipped or rustc unavailable" >> "$SUMMARY_TSV"
   fi
 
   # --- 3. Side B: Omega 2.1 (omc --mode rust --stream) on exact same bytes ---
   [[ "$(hash_file "$work/workload.rs")" == "$src_sha" ]] || exit 5
-  local ot0 ot1 owall_ms orc orss obin_bytes obin_sha oex0 oex1 oex_ms oex_rc oneg_rc ostatus onotes
+  local ot0 ot1 owall_ms orc orss obin_bytes obin_sha oex0 oex1 oex_ms oex_rss oex_rc oneg_rc ostatus onotes
   ot0="$(now_ns)"
   orc=0
   "$TIME_BIN" "$TIME_FLAG" -o "$work/omega.time" \
@@ -420,6 +421,7 @@ run_raw_rung() {
     fi
     oex1="$(now_ns)"
     oex_ms=$(( (oex1 - oex0) / 1000000 ))
+    oex_rss="$(parse_rss_kb "$work/omega-exec.time" 2>/dev/null || echo NA)"
     if [[ "$TARGET" == "a64macos" ]]; then
       "$VER" "$rows" < "$work/prog_omega.records" > "$work/omega.audit"
     else
@@ -442,13 +444,13 @@ run_raw_rung() {
     fi
   else
     ostatus="FAIL"
-    obin_bytes="NA"; obin_sha="NA"; oex_ms="NA"; oex_rc="NA"; oneg_rc="NA"
+    obin_bytes="NA"; obin_sha="NA"; oex_ms="NA"; oex_rss="NA"; oex_rc="NA"; oneg_rc="NA"
     onotes="omc failed (rc=$orc)"
   fi
-  printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n" \
+  printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n" \
     "$rung" "$rows" "$src_bytes" "$src_sha" "omega-2.1" "$ostatus" "$owall_ms" "${orss:-NA}" \
-    "$obin_bytes" "$obin_sha" "$oex_ms" "$oex_rc" "$oneg_rc" "$onotes" >> "$SUMMARY_TSV"
-  echo "[omega-2.1] status=$ostatus wall_ms=$owall_ms rss_kb=${orss:-NA} bin_bytes=$obin_bytes exec_ms=$oex_ms exec_rc=$oex_rc neg_rc=$oneg_rc"
+    "$obin_bytes" "$obin_sha" "$oex_ms" "${oex_rss:-NA}" "$oex_rc" "$oneg_rc" "$onotes" >> "$SUMMARY_TSV"
+  echo "[omega-2.1] status=$ostatus wall_ms=$owall_ms compile_rss_kb=${orss:-NA} bin_bytes=$obin_bytes exec_ms=$oex_ms exec_rss_kb=${oex_rss:-NA} exec_rc=$oex_rc neg_rc=$oneg_rc"
   if [[ -f "$work/omega.audit" ]]; then
     echo "  Omega 2.1 independent ELF audit ($rung):"
     print_labeled_audit "$work/omega.audit"
@@ -470,12 +472,12 @@ run_1b_rung() {
   echo "RUNG: 1b ($rows lines, $src_bytes bytes uncompressed, sha256=$src_sha)"
   echo "================================================================"
 
-  # Record rustc honestly as NOT_RUN on 57.44 GB single file (cannot fit in RAM / exceeds ladder ceiling)
-  printf "1b\t%s\t%s\t%s\trustc\tNOT_RUN\tNA\tNA\tNA\tNA\tNA\tNA\tNA\t%s\n" \
-    "$rows" "$src_bytes" "$src_sha" "57.44 GB uncompressed single file exceeds rustc whole-crate memory/time ceiling observed on ladder" >> "$SUMMARY_TSV"
+  # Record rustc honestly as NOT_RUN on 57.44 GB single file (exceeds 4 GiB SourceMap BytePos(u32) cap)
+  printf "1b\t%s\t%s\t%s\trustc\tNOT_RUN\tNA\tNA\tNA\tNA\tNA\tNA\tNA\tNA\t%s\n" \
+    "$rows" "$src_bytes" "$src_sha" "57.44 GB uncompressed single file exceeds rustc 4 GiB SourceMap BytePos(u32) limit" >> "$SUMMARY_TSV"
 
   # Stream zstd -dcq 1b.rs.zst directly into omc --mode rust --stream
-  local ot0 ot1 owall_ms orc orss obin_bytes obin_sha oex0 oex1 oex_ms oex_rc oneg_rc ostatus onotes
+  local ot0 ot1 owall_ms orc orss obin_bytes obin_sha oex0 oex1 oex_ms oex_rss oex_rc oneg_rc ostatus onotes
   ot0="$(now_ns)"
   orc=0
   "$TIME_BIN" "$TIME_FLAG" -o "$work/wall.time" bash -eo pipefail -c \
@@ -497,6 +499,7 @@ run_1b_rung() {
     fi
     oex1="$(now_ns)"
     oex_ms=$(( (oex1 - oex0) / 1000000 ))
+    oex_rss="$(parse_rss_kb "$work/execute.time" 2>/dev/null || echo NA)"
     if [[ "$TARGET" == "a64macos" ]]; then
       "$TIME_BIN" "$TIME_FLAG" -o "$work/audit.time" "$VER" "$rows" < "$work/prog_omega.records" > "$work/audit"
     else
@@ -548,13 +551,13 @@ run_1b_rung() {
     onotes="zstd -dcq | omc --mode rust --stream; audit ok; 1B altered-tail=1; 1M coeff=1; 1M invalid=61; program preserved"
   else
     ostatus="FAIL"
-    obin_bytes="NA"; obin_sha="NA"; oex_ms="NA"; oex_rc="NA"; oneg_rc="NA"
+    obin_bytes="NA"; obin_sha="NA"; oex_ms="NA"; oex_rss="NA"; oex_rc="NA"; oneg_rc="NA"
     onotes="1b omc failed (rc=$orc)"
   fi
-  printf "1b\t%s\t%s\t%s\tomega-2.1\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n" \
+  printf "1b\t%s\t%s\t%s\tomega-2.1\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n" \
     "$rows" "$src_bytes" "$src_sha" "$ostatus" "$owall_ms" "${orss:-NA}" \
-    "$obin_bytes" "$obin_sha" "$oex_ms" "$oex_rc" "$oneg_rc" "$onotes" >> "$SUMMARY_TSV"
-  echo "[omega-2.1 1B] status=$ostatus wall_ms=$owall_ms rss_kb=${orss:-NA} bin_bytes=$obin_bytes exec_ms=$oex_ms exec_rc=$oex_rc neg_rc=$oneg_rc"
+    "$obin_bytes" "$obin_sha" "$oex_ms" "${oex_rss:-NA}" "$oex_rc" "$oneg_rc" "$onotes" >> "$SUMMARY_TSV"
+  echo "[omega-2.1 1B] status=$ostatus wall_ms=$owall_ms compile_rss_kb=${orss:-NA} bin_bytes=$obin_bytes exec_ms=$oex_ms exec_rss_kb=${oex_rss:-NA} exec_rc=$oex_rc neg_rc=$oneg_rc"
   echo "  program.sha256: $obin_sha"
   if [[ -f "$work/audit" ]]; then
     echo "  Omega 2.1 independent ELF audit (1b):"
