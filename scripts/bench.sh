@@ -1,8 +1,17 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 # BigChongus 2: Side-by-side rustc vs Omega 2.1 benchmark runner.
 # Compiles the exact same Rust file (byte-for-byte verified before and after
 # each compiler) with rustc (-C opt-level=0) and Omega 2.1 (omc --mode rust --stream).
+#
+# Self-contained offline defaults:
+# - Cold-bootstraps omc from source (seed/omega-from-seed.sh) if no omc binary exists.
+# - Compiles generate (source/stream.om), verify (source/layout*.om), and
+#   gen_independent (source/gen_independent.om) directly from source with omc.
+# - Uses committed workloads/10k.rs directly and generates 100k/1m offline (zero HF downloads).
+# - GNU/BSD time is strictly optional (falls back to shell timer with RSS=NOT_MEASURED).
+if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
 set -euo pipefail
 export LC_ALL=C TZ=UTC
 
@@ -13,20 +22,32 @@ DATA_DIR="${BIGCHONGUS_DATA_DIR:-$ROOT/data}"
 OUT_BASE="${BIGCHONGUS_OUT_DIR:-$ROOT/results}"
 RUSTC_TIMEOUT="${RUSTC_TIMEOUT:-600}"
 MODES=()
-FETCH_MODE="auto"   # auto | hf | generate
+FETCH_MODE="local"  # local | auto | hf | gen
 SKIP_RUSTC=0
+OMC_ARG=""
+FORCE_BOOTSTRAP=0
+INDEPENDENT=0
+IND_SEED="987654"
+IND_LINES="25000"
+ANY_FAIL=0
 
 usage() {
   cat <<'EOF'
 Usage: scripts/bench.sh [options] [rungs...]
 
-Rungs: 10k, 100k, 1m, 1b, ladder (default: 10k 100k 1m)
+Rungs: 10k, 100k, 1m, 1b, ladder (default when --independent not set: 10k 100k 1m)
 Options:
-  --kit-dir DIR          Path to extracted BigChongus-2.1 kit
-  --data-dir DIR         Path to cached .rs / .rs.zst files
-  --out-dir DIR          Directory for run output receipts
+  --omc PATH             Path to omc compiler binary (default: auto-discover or cold-bootstrap from seed/)
+  --bootstrap            Force cold-bootstrap of omc from seed/omega-from-seed.sh before running
+  --independent          Generate & verify an unseen seed-driven Rust workload (source/gen_independent.om)
+  --seed N               Unsigned 64-bit seed for --independent (default: 987654; implies --independent)
+  --lines L              Line count >= 9 for --independent (default: 25000; implies --independent)
+  --kit-dir DIR          Optional path to extracted BigChongus-2.1 kit
+  --data-dir DIR         Path to generated/cached .rs / .rs.zst files (default: ./data)
+  --out-dir DIR          Directory for run output receipts (default: ./results)
   --rustc-timeout SEC    Timeout per rustc invocation (default: 600)
-  --source auto|hf|gen   Obtain workloads via Hugging Face or local generate
+  --source local|auto|hf|gen
+                         Workload source policy (default: local = zero Hugging Face downloads)
   --skip-rustc           Run Omega 2.1 only (useful for 1b-only checks)
   -h, --help             Show this help
 EOF
@@ -34,6 +55,11 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --omc) OMC_ARG="$2"; shift 2 ;;
+    --bootstrap) FORCE_BOOTSTRAP=1; shift ;;
+    --independent) INDEPENDENT=1; shift ;;
+    --seed) IND_SEED="$2"; INDEPENDENT=1; shift 2 ;;
+    --lines) IND_LINES="$2"; INDEPENDENT=1; shift 2 ;;
     --kit-dir) KIT_DIR="$2"; shift 2 ;;
     --data-dir) DATA_DIR="$2"; shift 2 ;;
     --out-dir) OUT_BASE="$2"; shift 2 ;;
@@ -46,7 +72,24 @@ while [[ $# -gt 0 ]]; do
     *) echo "Unknown argument: $1" >&2; usage >&2; exit 2 ;;
   esac
 done
-if [[ ${#MODES[@]} -eq 0 ]]; then
+
+case "$FETCH_MODE" in
+  local|auto|hf|gen) ;;
+  *) echo "Invalid --source '$FETCH_MODE' (expected local, auto, hf, or gen)" >&2; exit 2 ;;
+esac
+
+if [[ "$INDEPENDENT" -eq 1 ]]; then
+  if [[ ! "$IND_SEED" =~ ^[0-9]+$ ]]; then
+    echo "Invalid --seed '$IND_SEED' (expected unsigned integer)" >&2
+    exit 2
+  fi
+  if [[ ! "$IND_LINES" =~ ^[0-9]+$ ]] || [[ "$IND_LINES" -lt 9 ]]; then
+    echo "Invalid --lines '$IND_LINES' (expected integer >= 9)" >&2
+    exit 2
+  fi
+fi
+
+if [[ ${#MODES[@]} -eq 0 && "$INDEPENDENT" -eq 0 ]]; then
   MODES=(10k 100k 1m)
 fi
 
@@ -90,13 +133,20 @@ file_bytes() {
   fi
 }
 
-now_ns() {
-  date +%s%N 2>/dev/null || echo 0
+trim_last_128() {
+  local f="$1" sz
+  sz="$(file_bytes "$f")"
+  head -c "$((sz - 128))" "$f"
 }
 
-parse_time_field() {
-  local file="$1" key="$2"
-  awk -F': ' -v k="$key" '$1 ~ k {gsub(/^[ \t]+|[ \t]+$/, "", $2); print $2; exit}' "$file"
+now_ms() {
+  local ns
+  ns="$(date +%s%N 2>/dev/null || true)"
+  if [[ "$ns" =~ ^[0-9]{12,}$ ]]; then
+    echo "$((ns / 1000000))"
+  else
+    echo "$(( $(date +%s) * 1000 ))"
+  fi
 }
 
 print_labeled_audit() {
@@ -125,27 +175,85 @@ print_labeled_audit() {
 }
 
 TARGET="$(detect_target)"
-TIME_FLAG="-v"
-if [[ "$TARGET" == "a64macos" ]]; then
-  TIME_BIN="/usr/bin/time"
-  TIME_FLAG="-l"
-else
-  TIME_BIN="/usr/bin/time"
-  [[ -x "$TIME_BIN" ]] || { echo "GNU time (/usr/bin/time) is required." >&2; exit 2; }
+
+# Optional GNU / BSD time detection (never abort when missing)
+TIME_MODE="none"
+TIME_BIN=""
+TIME_FLAG=""
+
+probe_timer_bin() {
+  local cand="$1" probe_file
+  [[ -n "$cand" && -x "$cand" ]] || return 1
+  probe_file="$(mktemp)"
+  if "$cand" -v -o "$probe_file" true >/dev/null 2>&1 && grep -q 'Maximum resident set size' "$probe_file" 2>/dev/null; then
+    rm -f "$probe_file"
+    TIME_MODE="gnu"
+    TIME_BIN="$cand"
+    TIME_FLAG="-v"
+    return 0
+  fi
+  if "$cand" -l true >/dev/null 2>"$probe_file" && grep -q 'maximum resident set size' "$probe_file" 2>/dev/null; then
+    rm -f "$probe_file"
+    TIME_MODE="bsd"
+    TIME_BIN="$cand"
+    TIME_FLAG="-l"
+    return 0
+  fi
+  rm -f "$probe_file"
+  return 1
+}
+
+detect_timer() {
+  if [[ "${BIGCHONGUS_TIME_BIN+x}" == "x" ]]; then
+    if [[ "$BIGCHONGUS_TIME_BIN" == "none" || -z "$BIGCHONGUS_TIME_BIN" ]]; then
+      TIME_MODE="none"; TIME_BIN=""; TIME_FLAG=""
+      return 0
+    fi
+    if probe_timer_bin "$BIGCHONGUS_TIME_BIN"; then
+      return 0
+    fi
+    TIME_MODE="none"; TIME_BIN=""; TIME_FLAG=""
+    return 0
+  fi
+  if probe_timer_bin "/usr/bin/time"; then
+    return 0
+  fi
+  local gtime_path=""
+  gtime_path="$(command -v gtime 2>/dev/null || true)"
+  if [[ -n "$gtime_path" ]] && probe_timer_bin "$gtime_path"; then
+    return 0
+  fi
+  TIME_MODE="none"; TIME_BIN=""; TIME_FLAG=""
+}
+
+detect_timer
+if [[ "$TIME_MODE" == "none" ]]; then
+  echo "Note: GNU/BSD time not available; using portable shell timer (RSS recorded as NOT_MEASURED)." >&2
 fi
 
 parse_rss_kb() {
-  local file="$1"
-  if [[ "$TARGET" == "a64macos" ]]; then
-    awk '/maximum resident set size/ {printf "%d", $1/1024; exit}' "$file"
+  local file="$1" val=""
+  if [[ "$TIME_MODE" == "none" || ! -f "$file" ]]; then
+    echo "NOT_MEASURED"
+    return 0
+  fi
+  if [[ "$TIME_MODE" == "bsd" ]]; then
+    val="$(awk '/maximum resident set size/ {printf "%d", $1/1024; exit}' "$file" 2>/dev/null || true)"
   else
-    awk -F': ' '/Maximum resident set size/ {gsub(/^[ \t]+|[ \t]+$/, "", $2); print $2; exit}' "$file"
+    val="$(awk -F': ' '/Maximum resident set size/ {gsub(/^[ \t]+|[ \t]+$/, "", $2); print $2; exit}' "$file" 2>/dev/null || true)"
+  fi
+  if [[ -n "$val" ]]; then
+    echo "$val"
+  else
+    echo "NOT_MEASURED"
   fi
 }
 
 run_with_timeout() {
   local secs="$1"; shift
-  if command -v timeout >/dev/null 2>&1; then
+  if [[ "$secs" -le 0 ]]; then
+    "$@"
+  elif command -v timeout >/dev/null 2>&1; then
     timeout --kill-after=10s "$secs" "$@"
   elif command -v gtimeout >/dev/null 2>&1; then
     gtimeout --kill-after=10s "$secs" "$@"
@@ -154,16 +262,43 @@ run_with_timeout() {
   fi
 }
 
-ensure_kit() {
-  if [[ -x "$KIT_DIR/$TARGET/omc" && -x "$KIT_DIR/$TARGET/generate" && -x "$KIT_DIR/$TARGET/verify" ]]; then
-    return 0
+# Run a command with optional timeout and optional GNU/BSD time capture.
+# Redirects stdin from $in_file when non-empty (pass "-" to inherit /dev/null or caller stdin).
+run_timed() {
+  local time_file="$1" out_file="$2" err_file="$3" timeout_sec="$4" in_file="$5"
+  shift 5
+  local rc=0
+  if [[ "$TIME_MODE" == "gnu" ]]; then
+    if [[ -n "$in_file" ]]; then
+      run_with_timeout "$timeout_sec" "$TIME_BIN" -v -o "$time_file" "$@" < "$in_file" >"$out_file" 2>"$err_file" || rc=$?
+    else
+      run_with_timeout "$timeout_sec" "$TIME_BIN" -v -o "$time_file" "$@" >"$out_file" 2>"$err_file" || rc=$?
+    fi
+  elif [[ "$TIME_MODE" == "bsd" ]]; then
+    if [[ -n "$in_file" ]]; then
+      run_with_timeout "$timeout_sec" "$TIME_BIN" -l "$@" < "$in_file" >"$out_file" 2>"$time_file" || rc=$?
+    else
+      run_with_timeout "$timeout_sec" "$TIME_BIN" -l "$@" >"$out_file" 2>"$time_file" || rc=$?
+    fi
+    cp "$time_file" "$err_file" 2>/dev/null || true
+  else
+    printf 'NOT_MEASURED\n' > "$time_file"
+    if [[ -n "$in_file" ]]; then
+      run_with_timeout "$timeout_sec" "$@" < "$in_file" >"$out_file" 2>"$err_file" || rc=$?
+    else
+      run_with_timeout "$timeout_sec" "$@" >"$out_file" 2>"$err_file" || rc=$?
+    fi
   fi
+  return "$rc"
+}
+
+download_optional_kit() {
   mkdir -p "$(dirname "$KIT_DIR")"
   local tgz="$(dirname "$KIT_DIR")/BigChongus-2.1-native.tar.gz"
   local expected_sha
   expected_sha="$(awk '{print $1}' "$ROOT/expected/BigChongus-2.1-native.tar.gz.sha256" 2>/dev/null || true)"
   if [[ ! -f "$tgz" ]]; then
-    echo "Downloading pinned Omega 2.1.0 RC kit from Hugging Face..."
+    echo "Downloading pinned Omega 2.1.0 RC kit from Hugging Face (--source $FETCH_MODE)..."
     curl -fSL "$HF_BASE/tools/BigChongus-2.1-native.tar.gz" -o "$tgz"
   fi
   if [[ -n "$expected_sha" ]]; then
@@ -178,11 +313,79 @@ ensure_kit() {
   (cd "$KIT_DIR" && sha256sum -c SHA256SUMS.txt >/dev/null 2>&1 || shasum -a 256 -c SHA256SUMS.txt >/dev/null)
 }
 
-ensure_kit
+resolve_omc() {
+  if [[ "$FORCE_BOOTSTRAP" -eq 1 ]]; then
+    echo "Cold-bootstrapping omc from source via sh seed/omega-from-seed.sh..."
+    (cd "$ROOT" && sh seed/omega-from-seed.sh)
+    OMC="$ROOT/seed/out/omc"
+    OMC_ORIGIN="cold-bootstrap (seed/omega-from-seed.sh)"
+    return 0
+  fi
+  if [[ -n "$OMC_ARG" ]]; then
+    [[ -x "$OMC_ARG" ]] || { echo "Specified --omc is not executable: $OMC_ARG" >&2; exit 2; }
+    OMC="$OMC_ARG"
+    OMC_ORIGIN="explicit (--omc)"
+    return 0
+  fi
+  if [[ -n "${OMC:-}" && -x "$OMC" ]]; then
+    OMC_ORIGIN="environment (OMC)"
+    return 0
+  fi
+  if [[ "$TARGET" == "a64macos" && -x "$ROOT/seed/out/omc-macos" ]]; then
+    OMC="$ROOT/seed/out/omc-macos"
+    OMC_ORIGIN="local seed/out/omc-macos"
+    return 0
+  fi
+  if [[ -x "$ROOT/seed/out/omc" ]]; then
+    OMC="$ROOT/seed/out/omc"
+    OMC_ORIGIN="local seed/out/omc"
+    return 0
+  fi
+  if [[ "$TARGET" == "x86linux" && -x "$ROOT/seed/out/omc-x86_64" ]]; then
+    OMC="$ROOT/seed/out/omc-x86_64"
+    OMC_ORIGIN="local seed/out/omc-x86_64"
+    return 0
+  fi
+  if [[ -x "$KIT_DIR/$TARGET/omc" ]]; then
+    OMC="$KIT_DIR/$TARGET/omc"
+    OMC_ORIGIN="local kit ($KIT_DIR/$TARGET/omc)"
+    return 0
+  fi
+  if [[ "$TARGET" == "a64linux" || "$TARGET" == "x86linux" ]] && [[ -f "$ROOT/seed/omega-from-seed.sh" ]]; then
+    echo "No prebuilt omc found; cold-bootstrapping from source via sh seed/omega-from-seed.sh..."
+    (cd "$ROOT" && sh seed/omega-from-seed.sh)
+    OMC="$ROOT/seed/out/omc"
+    OMC_ORIGIN="auto cold-bootstrap (seed/omega-from-seed.sh)"
+    return 0
+  fi
+  if [[ "$FETCH_MODE" == "hf" || "$FETCH_MODE" == "auto" ]]; then
+    download_optional_kit
+    OMC="$KIT_DIR/$TARGET/omc"
+    OMC_ORIGIN="huggingface kit ($FETCH_MODE)"
+    return 0
+  fi
+  echo "No omc binary available for $TARGET in offline mode." >&2
+  echo "On Linux aarch64/x86_64, ensure seed/omega-from-seed.sh is present." >&2
+  echo "On macOS arm64, cross-build seed/out/omc-macos from Linux ('sh seed/omega-from-seed.sh --cross-macos'), pass --omc PATH, or pass --source hf." >&2
+  exit 3
+}
 
-OMC="$KIT_DIR/$TARGET/omc"
-GEN="$KIT_DIR/$TARGET/generate"
-VER="$KIT_DIR/$TARGET/verify"
+compile_om_tool() {
+  local src="$1" out="$2"
+  if [[ "$TARGET" == "x86linux" ]]; then
+    { printf 'target x86linux\n'; cat "$src"; } | "$OMC" > "$out.tmp"
+  elif [[ "$TARGET" == "a64macos" ]]; then
+    { printf 'target a64macos\n'; cat "$src"; } | "$OMC" > "$out.tmp"
+  else
+    "$OMC" < "$src" > "$out.tmp"
+  fi
+  chmod 755 "$out.tmp"
+  mv -f "$out.tmp" "$out"
+}
+
+OMC_ORIGIN=""
+resolve_omc
+[[ -x "$OMC" ]] || { echo "Resolved omc is not executable: $OMC" >&2; exit 3; }
 OMC_SHA="$(hash_file "$OMC")"
 
 RUSTC_BIN=""
@@ -205,8 +408,26 @@ fi
 mkdir -p "$DATA_DIR" "$OUT_BASE"
 RUN_STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 RUN_DIR="$(mktemp -d "$OUT_BASE/run-${TARGET}-${RUN_STAMP}-XXXXXX")"
+TOOL_DIR="$RUN_DIR/bin"
+mkdir -p "$TOOL_DIR"
 SUMMARY_TSV="$RUN_DIR/summary.tsv"
 META_TXT="$RUN_DIR/environment.txt"
+
+# Always compile pure-Omega helper tools from in-repo source/*.om with $OMC (zero prebuilt tool binaries)
+GEN="$TOOL_DIR/generate"
+VER="$TOOL_DIR/verify"
+GEN_IND="$TOOL_DIR/gen_independent"
+compile_om_tool "$ROOT/source/stream.om" "$GEN"
+if [[ "$TARGET" == "a64linux" ]]; then
+  compile_om_tool "$ROOT/source/layout-spark.om" "$VER"
+elif [[ "$TARGET" == "x86linux" ]]; then
+  compile_om_tool "$ROOT/source/layout.om" "$VER"
+else
+  compile_om_tool "$ROOT/source/layout-apple.om" "$VER"
+fi
+if [[ "$INDEPENDENT" -eq 1 ]]; then
+  compile_om_tool "$ROOT/source/gen_independent.om" "$GEN_IND"
+fi
 
 {
   echo "started_utc=$(date -u +%FT%TZ)"
@@ -216,7 +437,10 @@ META_TXT="$RUN_DIR/environment.txt"
   echo "lscpu_model=$(lscpu 2>/dev/null | awk -F: '/Model name:/ {gsub(/^[ \t]+/, "", $2); print $2}' | paste -sd ',' - || sysctl -n machdep.cpu.brand_string 2>/dev/null || echo unknown)"
   echo "cpus=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo unknown)"
   echo "mem_kb=$(awk '/MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || sysctl -n hw.memsize 2>/dev/null || echo unknown)"
+  echo "timer_mode=$TIME_MODE"
+  echo "fetch_mode=$FETCH_MODE"
   echo "omc_binary=$(basename "$OMC") ($TARGET)"
+  echo "omc_origin=$OMC_ORIGIN"
   echo "omc_sha256=$OMC_SHA"
   echo "rustc_version=$RUSTC_VER"
   echo "rustc_sha256=$RUSTC_SHA"
@@ -226,12 +450,26 @@ META_TXT="$RUN_DIR/environment.txt"
 
 printf "rung\tlines\tsource_bytes\tsource_sha256\tcompiler\tstatus\tcompile_wall_ms\tcompile_rss_kb\tbinary_bytes\tbinary_sha256\texec_wall_ms\texec_rss_kb\texec_exit\tneg_exit\tnotes\n" > "$SUMMARY_TSV"
 
+RUNG_SRC=""
 prepare_rung_raw() {
-  local rung="$1" rows="$2" dest="$DATA_DIR/${rung}.rs"
-  local exp_sha exp_rows exp_bytes
+  local rung="$1" rows="$2"
+  local exp_sha exp_rows exp_bytes got_sha got_rows got_bytes
   exp_sha="$(awk '{print $1}' "$ROOT/expected/${rung}.sha256")"
   read -r exp_rows exp_bytes < "$ROOT/expected/${rung}.count"
 
+  # Use committed in-repo workloads/10k.rs directly when present (strict hash verification!)
+  if [[ "$rung" == "10k" && -f "$ROOT/workloads/10k.rs" ]]; then
+    got_sha="$(hash_file "$ROOT/workloads/10k.rs")"
+    read -r got_rows got_bytes < <(wc -lc < "$ROOT/workloads/10k.rs")
+    if [[ "$got_sha" != "$exp_sha" || "$got_rows" != "$exp_rows" || "$got_bytes" != "$exp_bytes" ]]; then
+      echo "Verification failed for in-repo workloads/10k.rs (sha=$got_sha expected=$exp_sha, count=${got_rows}/${got_bytes} expected=${exp_rows}/${exp_bytes})" >&2
+      exit 5
+    fi
+    RUNG_SRC="$ROOT/workloads/10k.rs"
+    return 0
+  fi
+
+  local dest="$DATA_DIR/${rung}.rs"
   if [[ -f "$dest" ]]; then
     if [[ "$(hash_file "$dest")" != "$exp_sha" ]]; then
       echo "Cached $dest failed SHA-256 check; removing." >&2
@@ -248,19 +486,21 @@ prepare_rung_raw() {
           echo "Failed to download ${rung}.rs from $HF_BASE" >&2
           exit 4
         fi
-        "$GEN" "$rows" > "$dest"
+        "$GEN" "$rows" > "$dest.tmp"
+        mv -f "$dest.tmp" "$dest"
       fi
     else
-      "$GEN" "$rows" > "$dest"
+      "$GEN" "$rows" > "$dest.tmp"
+      mv -f "$dest.tmp" "$dest"
     fi
   fi
-  local got_sha got_rows got_bytes
   got_sha="$(hash_file "$dest")"
   read -r got_rows got_bytes < <(wc -lc < "$dest")
   if [[ "$got_sha" != "$exp_sha" || "$got_rows" != "$exp_rows" || "$got_bytes" != "$exp_bytes" ]]; then
     echo "Verification failed for $dest (sha=$got_sha expected=$exp_sha)" >&2
     exit 5
   fi
+  RUNG_SRC="$dest"
 }
 
 prepare_1b_zst() {
@@ -282,7 +522,7 @@ prepare_1b_zst() {
       fi
     fi
     if [[ ! -f "$dest" ]]; then
-      echo "Generating 1,000,000,000 lines locally and compressing with zstd -1..."
+      echo "Generating 1,000,000,000 lines locally and compressing with zstd -1 (pass --source hf to download precompressed 1b.rs.zst instead)..."
       "$GEN" 1000000000 | zstd -q -1 --single-thread -o "$dest.tmp"
       mv -f "$dest.tmp" "$dest"
     fi
@@ -303,7 +543,7 @@ prepare_1b_zst() {
 run_raw_rung() {
   local rung="$1" rows="$2"
   prepare_rung_raw "$rung" "$rows"
-  local src="$DATA_DIR/${rung}.rs"
+  local src="$RUNG_SRC"
   local src_sha src_bytes
   src_sha="$(hash_file "$src")"
   src_bytes="$(file_bytes "$src")"
@@ -318,7 +558,7 @@ run_raw_rung() {
   echo "================================================================"
 
   # --- 1. Prepare byte-exact altered-tail negative control ---
-  { head -c -128 "$src"; cat "$ROOT/expected/${rung}-negative.txt"; } > "$work/workload_neg.rs"
+  { trim_last_128 "$src"; cat "$ROOT/expected/${rung}-negative.txt"; } > "$work/workload_neg.rs"
   local exp_bad_sha got_bad_sha
   exp_bad_sha="$(awk '{print $1}' "$ROOT/expected/${rung}-bad.sha256")"
   got_bad_sha="$(hash_file "$work/workload_neg.rs")"
@@ -331,29 +571,29 @@ run_raw_rung() {
   if [[ "$SKIP_RUSTC" -eq 0 && -n "$RUSTC_BIN" ]]; then
     [[ "$(hash_file "$work/workload.rs")" == "$src_sha" ]] || exit 5
     local t0 t1 wall_ms rc rss bin_bytes bin_sha ex0 ex1 ex_ms ex_rss ex_rc neg_rc status notes
-    t0="$(now_ns)"
+    t0="$(now_ms)"
     rc=0
-    run_with_timeout "$RUSTC_TIMEOUT" "$TIME_BIN" "$TIME_FLAG" -o "$work/rustc.time" \
-      "$RUSTC_BIN" -C opt-level=0 "$work/driver.rs" -o "$work/prog_rustc" \
-      >"$work/rustc.out" 2>"$work/rustc.err" || rc=$?
-    t1="$(now_ns)"
-    wall_ms=$(( (t1 - t0) / 1000000 ))
+    run_timed "$work/rustc.time" "$work/rustc.out" "$work/rustc.err" "$RUSTC_TIMEOUT" "" \
+      "$RUSTC_BIN" -C opt-level=0 "$work/driver.rs" -o "$work/prog_rustc" || rc=$?
+    t1="$(now_ms)"
+    wall_ms=$((t1 - t0))
     [[ "$(hash_file "$work/workload.rs")" == "$src_sha" ]] || { echo "Input mutated during rustc!" >&2; exit 5; }
-    rss="$(parse_rss_kb "$work/rustc.time" 2>/dev/null || echo NA)"
+    rss="$(parse_rss_kb "$work/rustc.time")"
     if [[ "$rc" -eq 0 ]]; then
       bin_bytes="$(file_bytes "$work/prog_rustc")"
       bin_sha="$(hash_file "$work/prog_rustc")"
-      ex0="$(now_ns)"; ex_rc=0
-      "$TIME_BIN" "$TIME_FLAG" -o "$work/rustc-exec.time" "$work/prog_rustc" >"$work/rustc-exec.out" 2>"$work/rustc-exec.err" || ex_rc=$?
-      ex1="$(now_ns)"
-      ex_ms=$(( (ex1 - ex0) / 1000000 ))
-      ex_rss="$(parse_rss_kb "$work/rustc-exec.time" 2>/dev/null || echo NA)"
+      ex0="$(now_ms)"; ex_rc=0
+      run_timed "$work/rustc-exec.time" "$work/rustc-exec.out" "$work/rustc-exec.err" 0 "" \
+        "$work/prog_rustc" || ex_rc=$?
+      ex1="$(now_ms)"
+      ex_ms=$((ex1 - ex0))
+      ex_rss="$(parse_rss_kb "$work/rustc-exec.time")"
       if [[ "$ex_rc" -ne 0 ]]; then
         status="FAIL_EXEC"
+        ANY_FAIL=1
         neg_rc="NOT_RUN"
         notes="rustc compiled but executable exited $ex_rc"
       else
-        # Run negative control through rustc (only if positive compile took < 120s so we don't double a 9-minute compile)
         if [[ "$wall_ms" -le 120000 ]]; then
           mkdir -p "$work/neg_rustc"
           cp "$ROOT/driver.rs" "$work/neg_rustc/driver.rs"
@@ -371,6 +611,7 @@ run_raw_rung() {
             notes="rustc -C opt-level=0 + 3-line driver.rs; neg control exited 1"
           else
             status="FAIL_NEG"
+            ANY_FAIL=1
             notes="rustc negative control exited $neg_rc (expected 1)"
           fi
         else
@@ -385,13 +626,14 @@ run_raw_rung() {
       notes="rustc hit ${RUSTC_TIMEOUT}s timeout (rc=$rc)"
     else
       status="FAIL"
+      ANY_FAIL=1
       bin_bytes="NA"; bin_sha="NA"; ex_ms="NA"; ex_rss="NA"; ex_rc="NA"; neg_rc="NA"
       notes="rustc failed (rc=$rc)"
     fi
     printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n" \
-      "$rung" "$rows" "$src_bytes" "$src_sha" "rustc" "$status" "$wall_ms" "${rss:-NA}" \
-      "$bin_bytes" "$bin_sha" "$ex_ms" "${ex_rss:-NA}" "$ex_rc" "$neg_rc" "$notes" >> "$SUMMARY_TSV"
-    echo "[rustc]     status=$status wall_ms=$wall_ms compile_rss_kb=${rss:-NA} bin_bytes=$bin_bytes exec_ms=$ex_ms exec_rss_kb=${ex_rss:-NA} exec_rc=$ex_rc neg_rc=$neg_rc"
+      "$rung" "$rows" "$src_bytes" "$src_sha" "rustc" "$status" "$wall_ms" "$rss" \
+      "$bin_bytes" "$bin_sha" "$ex_ms" "$ex_rss" "$ex_rc" "$neg_rc" "$notes" >> "$SUMMARY_TSV"
+    echo "[rustc]     status=$status wall_ms=$wall_ms compile_rss_kb=$rss bin_bytes=$bin_bytes exec_ms=$ex_ms exec_rss_kb=$ex_rss exec_rc=$ex_rc neg_rc=$neg_rc"
     rm -f "$work/prog_rustc"
   else
     printf "%s\t%s\t%s\t%s\t%s\t%s\tNA\tNA\tNA\tNA\tNA\tNA\tNA\tNA\t%s\n" \
@@ -401,27 +643,28 @@ run_raw_rung() {
   # --- 3. Side B: Omega 2.1 (omc --mode rust --stream) on exact same bytes ---
   [[ "$(hash_file "$work/workload.rs")" == "$src_sha" ]] || exit 5
   local ot0 ot1 owall_ms orc orss obin_bytes obin_sha oex0 oex1 oex_ms oex_rss oex_rc oneg_rc ostatus onotes
-  ot0="$(now_ns)"
+  ot0="$(now_ms)"
   orc=0
-  "$TIME_BIN" "$TIME_FLAG" -o "$work/omega.time" \
-    "$OMC" --mode rust --stream --target "$TARGET" --out "$work/prog_omega" < "$work/workload.rs" \
-    >"$work/omega.out" 2>"$work/omega.err" || orc=$?
-  ot1="$(now_ns)"
-  owall_ms=$(( (ot1 - ot0) / 1000000 ))
+  run_timed "$work/omega.time" "$work/omega.out" "$work/omega.err" 0 "$work/workload.rs" \
+    "$OMC" --mode rust --stream --target "$TARGET" --out "$work/prog_omega" || orc=$?
+  ot1="$(now_ms)"
+  owall_ms=$((ot1 - ot0))
   [[ "$(hash_file "$work/workload.rs")" == "$src_sha" ]] || { echo "Input mutated during omc!" >&2; exit 5; }
-  orss="$(parse_rss_kb "$work/omega.time" 2>/dev/null || echo NA)"
+  orss="$(parse_rss_kb "$work/omega.time")"
   if [[ "$orc" -eq 0 ]]; then
     obin_bytes="$(file_bytes "$work/prog_omega")"
     obin_sha="$(hash_file "$work/prog_omega")"
-    oex0="$(now_ns)"; oex_rc=0
+    oex0="$(now_ms)"; oex_rc=0
     if [[ "$TARGET" == "a64macos" ]]; then
-      "$TIME_BIN" "$TIME_FLAG" -o "$work/omega-exec.time" "$work/prog_omega" < "$work/prog_omega.records" >"$work/omega-exec.out" 2>"$work/omega-exec.err" || oex_rc=$?
+      run_timed "$work/omega-exec.time" "$work/omega-exec.out" "$work/omega-exec.err" 0 "$work/prog_omega.records" \
+        "$work/prog_omega" || oex_rc=$?
     else
-      "$TIME_BIN" "$TIME_FLAG" -o "$work/omega-exec.time" "$work/prog_omega" >"$work/omega-exec.out" 2>"$work/omega-exec.err" || oex_rc=$?
+      run_timed "$work/omega-exec.time" "$work/omega-exec.out" "$work/omega-exec.err" 0 "" \
+        "$work/prog_omega" || oex_rc=$?
     fi
-    oex1="$(now_ns)"
-    oex_ms=$(( (oex1 - oex0) / 1000000 ))
-    oex_rss="$(parse_rss_kb "$work/omega-exec.time" 2>/dev/null || echo NA)"
+    oex1="$(now_ms)"
+    oex_ms=$((oex1 - oex0))
+    oex_rss="$(parse_rss_kb "$work/omega-exec.time")"
     if [[ "$TARGET" == "a64macos" ]]; then
       "$VER" "$rows" < "$work/prog_omega.records" > "$work/omega.audit"
     else
@@ -440,22 +683,185 @@ run_raw_rung() {
       onotes="omc --mode rust --stream --target $TARGET; audit ok; neg control exited 1"
     else
       ostatus="FAIL"
+      ANY_FAIL=1
       onotes="omega exec=$oex_rc neg=$oneg_rc"
     fi
   else
     ostatus="FAIL"
+    ANY_FAIL=1
     obin_bytes="NA"; obin_sha="NA"; oex_ms="NA"; oex_rss="NA"; oex_rc="NA"; oneg_rc="NA"
     onotes="omc failed (rc=$orc)"
   fi
   printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n" \
-    "$rung" "$rows" "$src_bytes" "$src_sha" "omega-2.1" "$ostatus" "$owall_ms" "${orss:-NA}" \
-    "$obin_bytes" "$obin_sha" "$oex_ms" "${oex_rss:-NA}" "$oex_rc" "$oneg_rc" "$onotes" >> "$SUMMARY_TSV"
-  echo "[omega-2.1] status=$ostatus wall_ms=$owall_ms compile_rss_kb=${orss:-NA} bin_bytes=$obin_bytes exec_ms=$oex_ms exec_rss_kb=${oex_rss:-NA} exec_rc=$oex_rc neg_rc=$oneg_rc"
+    "$rung" "$rows" "$src_bytes" "$src_sha" "omega-2.1" "$ostatus" "$owall_ms" "$orss" \
+    "$obin_bytes" "$obin_sha" "$oex_ms" "$oex_rss" "$oex_rc" "$oneg_rc" "$onotes" >> "$SUMMARY_TSV"
+  echo "[omega-2.1] status=$ostatus wall_ms=$owall_ms compile_rss_kb=$orss bin_bytes=$obin_bytes exec_ms=$oex_ms exec_rss_kb=$oex_rss exec_rc=$oex_rc neg_rc=$oneg_rc"
   if [[ -f "$work/omega.audit" ]]; then
     echo "  Omega 2.1 independent ELF audit ($rung):"
     print_labeled_audit "$work/omega.audit"
   fi
   rm -f "$work/prog_omega" "$work/prog_omega.records" "$work/prog_omega_neg" "$work/prog_omega_neg.records" "$work/workload_neg.rs"
+}
+
+run_independent_rung() {
+  local seed="$1" rows="$2"
+  local rung="independent-s${seed}-${rows}"
+  local work="$RUN_DIR/$rung"
+  mkdir -p "$work"
+  cp "$ROOT/driver.rs" "$work/driver.rs"
+
+  "$GEN_IND" "$seed" "$rows" 2 > "$work/meta.txt"
+  "$GEN_IND" "$seed" "$rows" 0 > "$work/workload.rs"
+  "$GEN_IND" "$seed" "$rows" 1 > "$work/workload_neg.rs"
+
+  local got_rows src_bytes src_sha neg_sha
+  read -r got_rows src_bytes < <(wc -lc < "$work/workload.rs")
+  if [[ "$got_rows" != "$rows" ]]; then
+    echo "Independent generator line count mismatch: got $got_rows expected $rows" >&2
+    exit 5
+  fi
+  src_sha="$(hash_file "$work/workload.rs")"
+  neg_sha="$(hash_file "$work/workload_neg.rs")"
+  if [[ "$src_sha" == "$neg_sha" ]]; then
+    echo "Independent negative control did not mutate source!" >&2
+    exit 5
+  fi
+
+  local prefix init_v mod_v off_v exp_v
+  prefix="$(awk -F= '$1=="prefix"{print $2}' "$work/meta.txt")"
+  init_v="$(awk -F= '$1=="init"{print $2}' "$work/meta.txt")"
+  mod_v="$(awk -F= '$1=="mod"{print $2}' "$work/meta.txt")"
+  off_v="$(awk -F= '$1=="check_off"{print $2}' "$work/meta.txt")"
+  exp_v="$(awk -F= '$1=="expected"{print $2}' "$work/meta.txt")"
+
+  echo "================================================================"
+  echo "INDEPENDENT RUNG: seed=$seed lines=$rows bytes=$src_bytes sha256=$src_sha"
+  echo "  derived: prefix=$prefix init=$init_v mod=$mod_v check_off=$off_v expected=$exp_v neg_sha256=$neg_sha"
+  echo "================================================================"
+
+  # --- Side A: rustc (-C opt-level=0) ---
+  if [[ "$SKIP_RUSTC" -eq 0 && -n "$RUSTC_BIN" ]]; then
+    local t0 t1 wall_ms rc rss bin_bytes bin_sha ex0 ex1 ex_ms ex_rss ex_rc neg_rc status notes
+    t0="$(now_ms)"
+    rc=0
+    run_timed "$work/rustc.time" "$work/rustc.out" "$work/rustc.err" "$RUSTC_TIMEOUT" "" \
+      "$RUSTC_BIN" -C opt-level=0 "$work/driver.rs" -o "$work/prog_rustc" || rc=$?
+    t1="$(now_ms)"
+    wall_ms=$((t1 - t0))
+    [[ "$(hash_file "$work/workload.rs")" == "$src_sha" ]] || { echo "Input mutated during rustc!" >&2; exit 5; }
+    rss="$(parse_rss_kb "$work/rustc.time")"
+    if [[ "$rc" -eq 0 ]]; then
+      bin_bytes="$(file_bytes "$work/prog_rustc")"
+      bin_sha="$(hash_file "$work/prog_rustc")"
+      ex0="$(now_ms)"; ex_rc=0
+      run_timed "$work/rustc-exec.time" "$work/rustc-exec.out" "$work/rustc-exec.err" 0 "" \
+        "$work/prog_rustc" || ex_rc=$?
+      ex1="$(now_ms)"
+      ex_ms=$((ex1 - ex0))
+      ex_rss="$(parse_rss_kb "$work/rustc-exec.time")"
+      if [[ "$ex_rc" -ne 0 ]]; then
+        status="FAIL_EXEC"
+        ANY_FAIL=1
+        neg_rc="NOT_RUN"
+        notes="rustc independent positive exited $ex_rc"
+      else
+        if [[ "$wall_ms" -le 120000 ]]; then
+          mkdir -p "$work/neg_rustc"
+          cp "$ROOT/driver.rs" "$work/neg_rustc/driver.rs"
+          cp "$work/workload_neg.rs" "$work/neg_rustc/workload.rs"
+          neg_rc=0
+          run_with_timeout "$RUSTC_TIMEOUT" "$RUSTC_BIN" -C opt-level=0 "$work/neg_rustc/driver.rs" -o "$work/neg_rustc/prog_neg" \
+            >"$work/rustc-neg.out" 2>"$work/rustc-neg.err" || neg_rc=$?
+          if [[ "$neg_rc" -eq 0 ]]; then
+            neg_rc=0
+            "$work/neg_rustc/prog_neg" || neg_rc=$?
+          fi
+          rm -rf "$work/neg_rustc"
+          if [[ "$neg_rc" -eq 1 ]]; then
+            status="PASS"
+            notes="independent seed=$seed prefix=$prefix expected=$exp_v; neg exited 1"
+          else
+            status="FAIL_NEG"
+            ANY_FAIL=1
+            notes="rustc independent negative exited $neg_rc (expected 1)"
+          fi
+        else
+          status="PASS"
+          neg_rc="SKIPPED_SLOW"
+          notes="independent seed=$seed positive ok; rustc neg skipped (>120s)"
+        fi
+      fi
+    elif [[ "$rc" -eq 124 || "$rc" -eq 137 ]]; then
+      status="TIMEOUT"
+      bin_bytes="NA"; bin_sha="NA"; ex_ms="NA"; ex_rss="NA"; ex_rc="NA"; neg_rc="NA"
+      notes="rustc hit ${RUSTC_TIMEOUT}s timeout (rc=$rc)"
+    else
+      status="FAIL"
+      ANY_FAIL=1
+      bin_bytes="NA"; bin_sha="NA"; ex_ms="NA"; ex_rss="NA"; ex_rc="NA"; neg_rc="NA"
+      notes="rustc failed (rc=$rc)"
+    fi
+    printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n" \
+      "$rung" "$rows" "$src_bytes" "$src_sha" "rustc" "$status" "$wall_ms" "$rss" \
+      "$bin_bytes" "$bin_sha" "$ex_ms" "$ex_rss" "$ex_rc" "$neg_rc" "$notes" >> "$SUMMARY_TSV"
+    echo "[rustc]     status=$status wall_ms=$wall_ms compile_rss_kb=$rss bin_bytes=$bin_bytes exec_ms=$ex_ms exec_rss_kb=$ex_rss exec_rc=$ex_rc neg_rc=$neg_rc"
+    rm -f "$work/prog_rustc"
+  else
+    printf "%s\t%s\t%s\t%s\t%s\t%s\tNA\tNA\tNA\tNA\tNA\tNA\tNA\tNA\t%s\n" \
+      "$rung" "$rows" "$src_bytes" "$src_sha" "rustc" "NOT_RUN" "skipped or rustc unavailable" >> "$SUMMARY_TSV"
+  fi
+
+  # --- Side B: Omega 2.1 (omc --mode rust --stream) on exact same unseen bytes ---
+  [[ "$(hash_file "$work/workload.rs")" == "$src_sha" ]] || exit 5
+  local ot0 ot1 owall_ms orc orss obin_bytes obin_sha oex0 oex1 oex_ms oex_rss oex_rc oneg_rc ostatus onotes
+  ot0="$(now_ms)"
+  orc=0
+  run_timed "$work/omega.time" "$work/omega.out" "$work/omega.err" 0 "$work/workload.rs" \
+    "$OMC" --mode rust --stream --target "$TARGET" --out "$work/prog_omega" || orc=$?
+  ot1="$(now_ms)"
+  owall_ms=$((ot1 - ot0))
+  [[ "$(hash_file "$work/workload.rs")" == "$src_sha" ]] || { echo "Input mutated during omc!" >&2; exit 5; }
+  orss="$(parse_rss_kb "$work/omega.time")"
+  if [[ "$orc" -eq 0 ]]; then
+    obin_bytes="$(file_bytes "$work/prog_omega")"
+    obin_sha="$(hash_file "$work/prog_omega")"
+    oex0="$(now_ms)"; oex_rc=0
+    if [[ "$TARGET" == "a64macos" ]]; then
+      run_timed "$work/omega-exec.time" "$work/omega-exec.out" "$work/omega-exec.err" 0 "$work/prog_omega.records" \
+        "$work/prog_omega" || oex_rc=$?
+    else
+      run_timed "$work/omega-exec.time" "$work/omega-exec.out" "$work/omega-exec.err" 0 "" \
+        "$work/prog_omega" || oex_rc=$?
+    fi
+    oex1="$(now_ms)"
+    oex_ms=$((oex1 - oex0))
+    oex_rss="$(parse_rss_kb "$work/omega-exec.time")"
+    "$OMC" --mode rust --stream --target "$TARGET" --out "$work/prog_omega_neg" < "$work/workload_neg.rs" >"$work/omega-neg.out" 2>"$work/omega-neg.err"
+    oneg_rc=0
+    if [[ "$TARGET" == "a64macos" ]]; then
+      "$work/prog_omega_neg" < "$work/prog_omega_neg.records" || oneg_rc=$?
+    else
+      "$work/prog_omega_neg" || oneg_rc=$?
+    fi
+    if [[ "$oex_rc" -eq 0 && "$oneg_rc" -eq 1 ]]; then
+      ostatus="PASS"
+      onotes="independent seed=$seed prefix=$prefix expected=$exp_v; neg exited 1"
+    else
+      ostatus="FAIL"
+      ANY_FAIL=1
+      onotes="omega independent exec=$oex_rc neg=$oneg_rc"
+    fi
+  else
+    ostatus="FAIL"
+    ANY_FAIL=1
+    obin_bytes="NA"; obin_sha="NA"; oex_ms="NA"; oex_rss="NA"; oex_rc="NA"; oneg_rc="NA"
+    onotes="omc failed (rc=$orc)"
+  fi
+  printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n" \
+    "$rung" "$rows" "$src_bytes" "$src_sha" "omega-2.1" "$ostatus" "$owall_ms" "$orss" \
+    "$obin_bytes" "$obin_sha" "$oex_ms" "$oex_rss" "$oex_rc" "$oneg_rc" "$onotes" >> "$SUMMARY_TSV"
+  echo "[omega-2.1] status=$ostatus wall_ms=$owall_ms compile_rss_kb=$orss bin_bytes=$obin_bytes exec_ms=$oex_ms exec_rss_kb=$oex_rss exec_rc=$oex_rc neg_rc=$oneg_rc"
+  rm -f "$work/prog_omega" "$work/prog_omega.records" "$work/prog_omega_neg" "$work/prog_omega_neg.records" "$work/workload.rs" "$work/workload_neg.rs"
 }
 
 run_1b_rung() {
@@ -472,48 +878,59 @@ run_1b_rung() {
   echo "RUNG: 1b ($rows lines, $src_bytes bytes uncompressed, sha256=$src_sha)"
   echo "================================================================"
 
-  # Record rustc honestly as NOT_RUN on 57.44 GB single file (exceeds 4 GiB SourceMap BytePos(u32) cap)
   printf "1b\t%s\t%s\t%s\trustc\tNOT_RUN\tNA\tNA\tNA\tNA\tNA\tNA\tNA\tNA\t%s\n" \
     "$rows" "$src_bytes" "$src_sha" "57.44 GB uncompressed single file exceeds rustc 4 GiB SourceMap BytePos(u32) limit" >> "$SUMMARY_TSV"
 
-  # Stream zstd -dcq 1b.rs.zst directly into omc --mode rust --stream
   local ot0 ot1 owall_ms orc orss obin_bytes obin_sha oex0 oex1 oex_ms oex_rss oex_rc oneg_rc ostatus onotes
-  ot0="$(now_ns)"
+  ot0="$(now_ms)"
   orc=0
-  "$TIME_BIN" "$TIME_FLAG" -o "$work/wall.time" bash -eo pipefail -c \
-    'zstd -dcq < "$1" | "$2" "$3" -o "$4" "$5" --mode rust --stream --target "$6" --out "$7"' \
-    _ "$zst" "$TIME_BIN" "$TIME_FLAG" "$work/compiler.time" "$OMC" "$TARGET" "$work/prog_omega" \
-    >"$work/omega.out" 2>"$work/omega.err" || orc=$?
-  ot1="$(now_ns)"
-  owall_ms=$(( (ot1 - ot0) / 1000000 ))
-  orss="$(parse_rss_kb "$work/compiler.time" 2>/dev/null || echo NA)"
+  if [[ "$TIME_MODE" == "gnu" ]]; then
+    bash -eo pipefail -c \
+      'zstd -dcq < "$1" | "$2" -v -o "$3" "$4" --mode rust --stream --target "$5" --out "$6"' \
+      _ "$zst" "$TIME_BIN" "$work/compiler.time" "$OMC" "$TARGET" "$work/prog_omega" \
+      >"$work/omega.out" 2>"$work/omega.err" || orc=$?
+  elif [[ "$TIME_MODE" == "bsd" ]]; then
+    bash -eo pipefail -c \
+      'zstd -dcq < "$1" | "$2" -l "$3" --mode rust --stream --target "$4" --out "$5"' \
+      _ "$zst" "$TIME_BIN" "$OMC" "$TARGET" "$work/prog_omega" \
+      >"$work/omega.out" 2>"$work/compiler.time" || orc=$?
+  else
+    printf 'NOT_MEASURED\n' > "$work/compiler.time"
+    bash -eo pipefail -c \
+      'zstd -dcq < "$1" | "$2" --mode rust --stream --target "$3" --out "$4"' \
+      _ "$zst" "$OMC" "$TARGET" "$work/prog_omega" \
+      >"$work/omega.out" 2>"$work/omega.err" || orc=$?
+  fi
+  ot1="$(now_ms)"
+  owall_ms=$((ot1 - ot0))
+  orss="$(parse_rss_kb "$work/compiler.time")"
   if [[ "$orc" -eq 0 ]]; then
     obin_bytes="$(file_bytes "$work/prog_omega")"
     obin_sha="$(hash_file "$work/prog_omega")"
     echo "$obin_sha  prog_omega" > "$work/program.sha256"
-    oex0="$(now_ns)"; oex_rc=0
+    oex0="$(now_ms)"; oex_rc=0
     if [[ "$TARGET" == "a64macos" ]]; then
-      "$TIME_BIN" "$TIME_FLAG" -o "$work/execute.time" "$work/prog_omega" < "$work/prog_omega.records" >"$work/exec.out" 2>"$work/exec.err" || oex_rc=$?
+      run_timed "$work/execute.time" "$work/exec.out" "$work/exec.err" 0 "$work/prog_omega.records" \
+        "$work/prog_omega" || oex_rc=$?
     else
-      "$TIME_BIN" "$TIME_FLAG" -o "$work/execute.time" "$work/prog_omega" >"$work/exec.out" 2>"$work/exec.err" || oex_rc=$?
+      run_timed "$work/execute.time" "$work/exec.out" "$work/exec.err" 0 "" \
+        "$work/prog_omega" || oex_rc=$?
     fi
-    oex1="$(now_ns)"
-    oex_ms=$(( (oex1 - oex0) / 1000000 ))
-    oex_rss="$(parse_rss_kb "$work/execute.time" 2>/dev/null || echo NA)"
+    oex1="$(now_ms)"
+    oex_ms=$((oex1 - oex0))
+    oex_rss="$(parse_rss_kb "$work/execute.time")"
     if [[ "$TARGET" == "a64macos" ]]; then
-      "$TIME_BIN" "$TIME_FLAG" -o "$work/audit.time" "$VER" "$rows" < "$work/prog_omega.records" > "$work/audit"
+      "$VER" "$rows" < "$work/prog_omega.records" > "$work/audit"
     else
-      "$TIME_BIN" "$TIME_FLAG" -o "$work/audit.time" "$VER" "$rows" < "$work/prog_omega" > "$work/audit"
+      "$VER" "$rows" < "$work/prog_omega" > "$work/audit"
     fi
-    # Verify architecture-independent audit lines against expected/arm-reference
     for line in 1 2 3 4 6 8 9 10; do
       cmp <(sed -n "${line}p" "$work/audit") <(sed -n "${line}p" "$ROOT/expected/arm-reference")
     done
 
-    # Negative control 1: full 1B-line stream with altered final comparison (must exit 1)
     echo "Running 1B altered-tail negative control..."
-    { zstd -dcq < "$zst" | head -c -128; cat "$ROOT/expected/end-negative.txt"; } | \
-      "$TIME_BIN" "$TIME_FLAG" -o "$work/wrong-compile.time" "$OMC" --mode rust --stream --target "$TARGET" --out "$work/prog_wrong" \
+    { zstd -dcq < "$zst" | head -c "$((src_bytes - 128))"; cat "$ROOT/expected/end-negative.txt"; } | \
+      "$OMC" --mode rust --stream --target "$TARGET" --out "$work/prog_wrong" \
       >"$work/wrong.out" 2>"$work/wrong.err"
     oneg_rc=0
     if [[ "$TARGET" == "a64macos" ]]; then
@@ -529,7 +946,6 @@ run_1b_rung() {
     fi
     test -s "$work/diffs"
 
-    # Negative control 2 & 3 on 1M-line probe: altered first coefficient + malformed token at line 1000001
     echo "Running 1M-line probe negative controls (altered coefficient + malformed syntax)..."
     "$GEN" 1000000 > "$work/probe.rs"
     sed '2s/436/437/' "$work/probe.rs" | "$OMC" --mode rust --stream --target "$TARGET" --out "$work/probe_changed"
@@ -544,20 +960,20 @@ run_1b_rung() {
     { cat "$work/probe.rs"; echo '@'; } | "$OMC" --mode rust --stream --target "$TARGET" --out "$work/prog_omega" 2>"$work/invalid.err" || rc_bad=$?
     test "$rc_bad" -eq 61
     grep -q 'line 1000001' "$work/invalid.err"
-    # Confirm original 1B binary was NOT overwritten by malformed compile
     test "$(hash_file "$work/prog_omega")" == "$obin_sha"
 
     ostatus="PASS"
     onotes="zstd -dcq | omc --mode rust --stream; audit ok; 1B altered-tail=1; 1M coeff=1; 1M invalid=61; program preserved"
   else
     ostatus="FAIL"
+    ANY_FAIL=1
     obin_bytes="NA"; obin_sha="NA"; oex_ms="NA"; oex_rss="NA"; oex_rc="NA"; oneg_rc="NA"
     onotes="1b omc failed (rc=$orc)"
   fi
   printf "1b\t%s\t%s\t%s\tomega-2.1\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n" \
-    "$rows" "$src_bytes" "$src_sha" "$ostatus" "$owall_ms" "${orss:-NA}" \
-    "$obin_bytes" "$obin_sha" "$oex_ms" "${oex_rss:-NA}" "$oex_rc" "$oneg_rc" "$onotes" >> "$SUMMARY_TSV"
-  echo "[omega-2.1 1B] status=$ostatus wall_ms=$owall_ms compile_rss_kb=${orss:-NA} bin_bytes=$obin_bytes exec_ms=$oex_ms exec_rss_kb=${oex_rss:-NA} exec_rc=$oex_rc neg_rc=$oneg_rc"
+    "$rows" "$src_bytes" "$src_sha" "$ostatus" "$owall_ms" "$orss" \
+    "$obin_bytes" "$obin_sha" "$oex_ms" "$oex_rss" "$oex_rc" "$oneg_rc" "$onotes" >> "$SUMMARY_TSV"
+  echo "[omega-2.1 1B] status=$ostatus wall_ms=$owall_ms compile_rss_kb=$orss bin_bytes=$obin_bytes exec_ms=$oex_ms exec_rss_kb=$oex_rss exec_rc=$oex_rc neg_rc=$oneg_rc"
   echo "  program.sha256: $obin_sha"
   if [[ -f "$work/audit" ]]; then
     echo "  Omega 2.1 independent ELF audit (1b):"
@@ -575,8 +991,13 @@ for m in "${MODES[@]}"; do
   esac
 done
 
+if [[ "$INDEPENDENT" -eq 1 ]]; then
+  run_independent_rung "$IND_SEED" "$IND_LINES"
+fi
+
 echo "================================================================"
 echo "SUMMARY ($SUMMARY_TSV)"
 echo "================================================================"
 column -t -s $'\t' "$SUMMARY_TSV" 2>/dev/null || cat "$SUMMARY_TSV"
 echo "Run directory: $RUN_DIR"
+exit "$ANY_FAIL"

@@ -11,11 +11,12 @@ This file gives coding agents exact, tested commands to build, run, verify, reco
 Most suites run on Linux (`aarch64` or `x86_64`) and Apple Silicon macOS (`arm64`) with CPU only (no GPU required).
 
 - **Omega compiler (`omc`):**
-  - Pinned Omega 2.1 RC kits for `a64linux`, `x86linux`, and `a64macos` auto-download into `tools/BigChongus-2.1/<target>/omc` when you run `./scripts/bench.sh`, or can be installed from https://huggingface.co/datasets/drakestapleton/bigchongus-billion-lines.
-  - Most scripts auto-resolve `omc` in order: explicit `--omc` / `OMC=...`, `tools/BigChongus-2.1/<target>/omc`, `seed/out/omc*`, `../omega-mv/seed/out/omc*`, `command -v omc`, or `$HOME/.local/bin/omc`.
+  - **Zero-binary cold bootstrap (default on Linux `aarch64` and `x86_64`):** Run `sh seed/omega-from-seed.sh` to build `seed/out/omc` directly from the 408-byte AArch64 hex seed (`seed/rung0/seed0.hex`) or 328-byte x86-64 hex seed (`seed/x86_64/seed0_x86_64.hex`) with zero prebuilt binaries and zero downloads. `scripts/bench.sh` auto-runs this bootstrap if no `omc` binary is present.
+  - Most scripts auto-resolve `omc` in order: explicit `--omc` / `OMC=...`, `seed/out/omc*`, `tools/BigChongus-2.1/<target>/omc`, `../omega-mv/seed/out/omc*`, `command -v omc`, or `$HOME/.local/bin/omc`.
+  - Optional prebuilt kits are still mirrored at https://huggingface.co/datasets/drakestapleton/bigchongus-billion-lines (`--source hf`).
 - **Competitor toolchains (install what you want to compare):**
   - `rustc` (stable + optional `nightly` with `rustc-codegen-cranelift-preview`) and `mold` linker (`/usr/bin/mold`).
-  - `gcc`, `g++`, `go`, `python3`, `zstd`, `curl`, `sha256sum` (or `shasum`), GNU `/usr/bin/time`.
+  - `gcc`, `g++`, `go`, `python3`, `zstd`, `curl`, `sha256sum` (or `shasum`); GNU or BSD `/usr/bin/time` is optional (missing `time` falls back to portable shell timing with `NOT_MEASURED` RSS).
   - Optional: `blood` (`0.0.23+`), `clang++`, `swift`, `evidentia_kernel_v2`, `omega-inspector`.
 - **Optional sibling checkout (`omega-mv`):**
   - Core cross-language suites (Rust 10K-1B, Blood 250K, Crucible v1/v2, Slow-Sort, Maze BFS, OMC Perf, Prime Drag Race, Hutter, paired OMC Efficiency) run standalone inside this repo.
@@ -32,17 +33,23 @@ Run all commands from the repository root unless noted otherwise. Put temporary 
 Compiles byte-identical `workload.rs` files with `rustc` (via 3-line [driver.rs](driver.rs)) and Omega 2.1 (`omc --mode rust --stream`), verifying input SHA-256 before and after both builds, compile wall time, compile peak RSS, binary size, execution wall time, runtime peak RSS, exit `0`, and changed-answer negative control exit `1`.
 
 ```bash
-# Run the 10k / 100k / 1m ladder (auto-downloads dataset & pinned Omega 2.1 RC kit from Hugging Face)
+# Cold-bootstrap omc from 408 B (ARM64) or 328 B (x86-64) hex seed with zero prebuilt binaries
+sh seed/omega-from-seed.sh
+
+# Run the 10k benchmark 100% offline using committed workloads/10k.rs (auto-bootstraps omc if missing)
+./scripts/bench.sh 10k
+
+# Run the 10k / 100k / 1m ladder offline (generates 100k/1m locally from source/stream.om)
 ./scripts/bench.sh ladder
 
-# Run a single rung
-./scripts/bench.sh 100k
+# Challenge both compilers on an unseen auditor-seeded workload (source/gen_independent.om)
+./scripts/bench.sh --independent --seed 987654 --lines 25000
 
-# Run the 1-billion-line Omega 2.1 benchmark (downloads 11.80 GB data/1b.rs.zst; needs >= 35 GB free disk)
+# Run the 1-billion-line Omega 2.1 benchmark (pass --source hf to download 11.80 GB data/1b.rs.zst; needs >= 35 GB free disk)
 # Note: 1b (57.44 GB) is NOT_RUN for rustc due to rustc's 4 GiB SourceMap BytePos(u32) limit.
-./scripts/bench.sh 1b --skip-rustc
+./scripts/bench.sh 1b --source hf --skip-rustc
 
-# Verify downloaded dataset files against frozen SHA-256 manifests
+# Verify generated or downloaded dataset files against frozen SHA-256 manifests
 ./scripts/verify_dataset.sh data/
 ```
 

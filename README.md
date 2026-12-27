@@ -12,10 +12,42 @@ Measure compilers, runtimes, and systems code on **identical source bytes and ve
 4. **AIEN Crucible v1.0, v2.0, and v3.0 Spec ([crucible/](crucible/)):** Real-world cross-language compute, parsing, crypto, SQL, bytecode, and FFT/matrix benchmarks across 17 languages and compilers with bit-exact 256-bit SHA-256 verification, anti-cheat nonce seeding, constant-time checks, and 42/42 mutant killing (v3.0 is `SPEC_ONLY` / `NOT_RUN`).
 5. **Cross-Language & Pure-Omega Benchmark Catalog ([benchmarks/](benchmarks/)):** Slow-Sort (`4x 100 MB` datasets), Maze BFS Race (250k solves vs Rust/Forge/Rattle), OMC Perf (22 workloads), OMC Efficiency + RM3 (interleaved A/B vs GCC), Prime Drag Race, plus pure-Omega research suites (Inference Cost, Hutter `enwik9`, Math Discovery, Q36 Conformance, Energy H2H).
 
-- **Public 10K-1B Dataset (11.80 GB `1b.rs.zst`, pinned Omega 2.1 RC kit):** https://huggingface.co/datasets/drakestapleton/bigchongus-billion-lines
+- **Public 10K-1B Dataset (optional 11.80 GB `1b.rs.zst` & prebuilt kit mirror):** https://huggingface.co/datasets/drakestapleton/bigchongus-billion-lines
 - **Google Colab Notebook (x86-64):** [Open in Google Colab](https://colab.research.google.com/github/drakestapleton/bigchongus-2/blob/main/notebooks/BigChongus_2_Rust_vs_Omega21_Colab.ipynb) ([source .ipynb](notebooks/BigChongus_2_Rust_vs_Omega21_Colab.ipynb))
 - **Agent Runbook (How to Run Every Benchmark):** [AGENTS.md](AGENTS.md)
-- **Benchmark Runners:** [scripts/bench.sh](scripts/bench.sh) (Rust 10K-1B), [blood-vs-omega/250k-compile-race/repro.sh](blood-vs-omega/250k-compile-race/repro.sh) (Blood 250K), [crucible/gate_crucible.sh](crucible/gate_crucible.sh) & [crucible/run_v2.sh](crucible/run_v2.sh) (AIEN Crucible v1 & v2)
+- **Benchmark Runners:** [scripts/bench.sh](scripts/bench.sh) (Rust 10K-1B + `--independent`), [seed/omega-from-seed.sh](seed/omega-from-seed.sh) (zero-binary cold bootstrap), [blood-vs-omega/250k-compile-race/repro.sh](blood-vs-omega/250k-compile-race/repro.sh) (Blood 250K), [crucible/gate_crucible.sh](crucible/gate_crucible.sh) & [crucible/run_v2.sh](crucible/run_v2.sh) (AIEN Crucible v1 & v2)
+
+---
+
+## Zero-Trust Self-Contained Audit (No Prebuilt Binaries, No Downloads)
+
+You can audit and reproduce the entire Omega 2.1 vs. `rustc` benchmark from a fresh git clone with **zero prebuilt binaries**, **zero C compiler**, **zero Hugging Face downloads**, and **no mandatory GNU `time` install**.
+
+Everything needed to bootstrap the compiler and test unseen workloads lives as plain text inside this repository:
+- **[seed/](seed/):** Complete pure-text Omega 2.1 compiler source chain, starting from the 408-byte AArch64 hex seed ([seed/rung0/seed0.hex](seed/rung0/seed0.hex)) and the 328-byte x86-64 hex seed ([seed/x86_64/seed0_x86_64.hex](seed/x86_64/seed0_x86_64.hex)), with zero binary blobs checked into git.
+- **[workloads/10k.rs](workloads/10k.rs):** The exact verified 10,000-line Rust benchmark (`560,817` bytes, SHA-256 `e32241f3d4798f338d829cbd07c6fac7037d58982244ff5ebaffb7433edb7d52`), committed directly in-repo.
+- **[source/gen_independent.om](source/gen_independent.om):** Pure-Omega unseen-workload generator that derives fresh function-name prefixes (`s<8hex>_f*`), prime modulus, initial state, checkpoint offset, expected answer, and a 1-line mutated negative control from any auditor-chosen `--seed` and `--lines`.
+
+Run a complete offline audit on Linux `aarch64` or `x86_64` in three commands:
+
+```bash
+# 0. Optional: verify every tracked file in this clone against SHA256SUMS.txt
+sha256sum -c SHA256SUMS.txt
+
+# 1. Cold-bootstrap Omega 2.1 from the 408-byte (ARM64) or 328-byte (x86-64) hex seed
+#    (proves seed0/hex1 self-reproduction and Rung-5/Rung-6 3-stage bit-exact fixpoints)
+sh seed/omega-from-seed.sh
+
+# 2. Run the 10k side-by-side rustc vs Omega 2.1 benchmark 100% offline on in-repo workloads/10k.rs
+#    (compiles generate/verify from source/*.om; GNU/BSD time is optional and falls back to RSS=NOT_MEASURED)
+./scripts/bench.sh 10k
+
+# 3. Challenge both compilers on a brand-new unseen Rust program from any seed and line count
+./scripts/bench.sh --independent --seed 987654 --lines 25000
+```
+
+- **Auto-bootstrap and offline `100k`/`1m`:** Running `./scripts/bench.sh 10k` or `./scripts/bench.sh ladder` on a clean Linux clone automatically runs `sh seed/omega-from-seed.sh` if no `omc` binary is present, compiles `source/stream.om` and `source/layout*.om` locally from source, uses `workloads/10k.rs` directly, and generates `100k`/`1m` offline (verified against `expected/*.sha256`). Pass `--source hf` only if you prefer downloading the precompressed 11.80 GB `1b.rs.zst` archive from Hugging Face.
+- **Cross-architecture notes:** Native Linux `aarch64` bootstraps from `seed/rung0/seed0.hex` (408 B); native Linux `x86_64` bootstraps from `seed/x86_64/seed0_x86_64.hex` (328 B); on Apple Silicon macOS (`Darwin arm64`), cross-emit `seed/out/omc-macos` from any Linux host or container via `sh seed/omega-from-seed.sh --cross-macos` (or pass `--omc /path/to/omc-macos`).
 
 ---
 
@@ -289,16 +321,19 @@ rustc -C opt-level=0 -C debuginfo=0 -C overflow-checks=no -C panic=abort \
 
 ## Reproduce Locally (Linux x86-64 / ARM64 or macOS ARM64)
 
-Prerequisites: `bash`, `curl`, `sha256sum` (or `shasum`), `zstd`, GNU `/usr/bin/time` (or macOS `/usr/bin/time`), and `rustc`.
+Prerequisites: POSIX `sh` / `bash`, `sha256sum` (or `shasum`), and optionally `rustc` (for side-by-side comparison), GNU or BSD `/usr/bin/time` (optional; if absent, wall time uses the shell timer and peak RSS is reported as `NOT_MEASURED`), and `zstd` / `curl` (only needed for the optional 1B rung or `--source hf`).
 
 ```bash
-# Run the 10k / 100k / 1m side-by-side rustc vs Omega 2.1 ladder (auto-downloads pinned dataset & 2.1 RC kit from Hugging Face)
+# Cold-bootstrap Omega 2.1 from source and run the 10k / 100k / 1m ladder 100% offline
 ./scripts/bench.sh ladder
 
-# Run the full 1-billion-line Omega 2.1 benchmark (downloads 11.80 GB 1b.rs.zst from Hugging Face; allow >= 35 GB free disk)
-./scripts/bench.sh 1b
+# Run an unseen auditor-seeded workload (any seed and line count >= 9)
+./scripts/bench.sh --independent --seed 987654 --lines 25000
 
-# Verify downloaded dataset files independently
+# Run the full 1-billion-line Omega 2.1 benchmark (generates locally by default, or pass --source hf to download 11.80 GB 1b.rs.zst; allow >= 35 GB free disk)
+./scripts/bench.sh 1b --source hf
+
+# Verify generated or downloaded dataset files independently
 ./scripts/verify_dataset.sh data/
 ```
 
