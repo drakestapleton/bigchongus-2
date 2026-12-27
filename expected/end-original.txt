@@ -1,0 +1,5 @@
+ub fn main() -> u8 {
+    let answer: u32 = f0000000017895697(73);
+    if answer + 10000 != 40813 { return 1; };
+    return 0;
+}

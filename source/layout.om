@@ -1,0 +1,243 @@
+om2
+note SPDX-License-Identifier: MIT
+global digits uchar 24
+note Independent layout check for TrillionLines. Consume one executable.
+note Output is helper count, leaf count, arithmetic steps, code shape count,
+note actual native body bytes, per-function records, bytes through entry stub.
+global buf uchar 1048576
+global idx ulong 1
+global sz ulong 1
+global offset ulong 1
+global checkpoints ulong 256
+global sizes ulong 16
+global steps ulong 16
+global childaddr ulong 256
+global observed ulong 129
+global codebytes ulong 1
+global kinds ulong 1
+global arg uchar 24
+global packed ulong 1
+global narrowcount ulong 1
+
+fn print_count x ulong to void
+i = ulong 23
+put digits i 10
+while true bound 20
+i = sub i 1
+put digits i uchar add ulong 48 rem x 10
+x = div x 10
+if eq x 0
+break
+end
+end
+n = sub ulong 24 i
+if ne write int 1 digits i n long n
+exit 74
+end
+end
+fn word to ulong
+p = get idx 0
+if eq p get sz 0
+n = read 0 buf 0 len buf
+if le n 0
+exit 70
+end
+if ne rem ulong n 4 0
+exit 71
+end
+put sz 0 ulong n
+p = 0
+end
+a = ulong get buf p
+b = ulong get buf add p 1
+c = ulong get buf add p 2
+d = ulong get buf add p 3
+put idx 0 add p 4
+put offset 0 add get offset 0 4
+ret or or a shl b 8 or shl c 16 shl d 24
+end
+
+fn wide to ulong
+a = word
+b = word
+ret or a shl b 32
+end
+
+fn expect actual ulong wanted ulong to void
+if ne actual wanted
+print_count get offset 0
+print_count actual
+print_count wanted
+exit 61
+end
+end
+
+fn address to ulong
+ret add ulong 4194304 get offset 0
+end
+
+fn body kind ulong target ulong returns ulong to void
+ptr = get observed kind
+if ne ptr 0
+expect target ptr
+ret
+end
+expect target address
+put observed kind target
+put kinds 0 add get kinds 0 1
+expect word 0xf3894853
+while ne returns 0 bound 9223372036854775807
+if eq word 0x9090c35b
+returns = sub returns 1
+end
+end
+put codebytes 0 add get codebytes 0 sub address target
+end
+
+fn advance state uint seed ulong to uint
+a = add uint 100 uint rem seed 900
+b = add uint 10000 uint rem div seed 907 55536
+c = add uint 10000 uint rem div seed 50370191 55536
+if eq get packed 0 0
+expect word ulong a
+expect word ulong b
+expect word ulong c
+expect word 65521
+ret rem xor add mul state a b c 65521
+end
+pair1 = word
+pair2 = word
+aa = and pair1 65535
+bb = shr pair1 16
+cc = and pair2 65535
+mm = shr pair2 16
+expect aa ulong a
+expect bb ulong b
+expect cc ulong c
+expect mm 65521
+ret rem xor add mul state uint aa uint bb uint cc uint mm
+end
+
+fn main to int
+n = argread 1 arg 0 len arg
+if or lt n 1 gt n 16
+ret 64
+end
+lines = ulong 0
+for i ulong ulong n bound 16
+ch = get arg i
+if or lt ch 48 gt ch 57
+ret 64
+end
+lines = add mul lines 10 sub ulong ch 48
+end
+if lt lines 9
+ret 64
+end
+expect wide 0x00010102464c457f
+padding = wide
+expect word 0x003e0002
+for i ulong 1 bound 1
+discard = word
+end
+entry = wide
+for i ulong 16 bound 16
+discard = word
+end
+length = wide
+expect wide length
+alignment = wide
+put sizes 0 sub lines 5
+depth = ulong 0
+count = ulong 0
+leaves = ulong 0
+arithmetic = ulong 0
+state = uint 73
+seed = ulong 917
+root = ulong 0
+while true bound 9223372036854775807
+budget = get sizes depth
+i = get steps depth
+if and gt budget 128 lt i 16
+q = sub budget 35
+size = div q 16
+if lt i rem q 16
+size = add size 1
+end
+depth = add depth 1
+put sizes depth size
+put steps depth 0
+continue
+end
+count = add count 1
+root = address
+target = wide
+if le budget 128
+leaves = add leaves 1
+k = sub budget 3
+arithmetic = add arithmetic k
+put packed 0 0
+if ge k 2
+put packed 0 1
+put narrowcount 0 add get narrowcount 0 k
+end
+for j ulong k bound 125
+seed = add mul seed 6364136223846793005 1442695040888963407
+state = advance state seed
+end
+body k target 1
+else
+for j ulong 16 bound 16
+slot = add mul depth 16 j
+expect wide get childaddr slot
+expect word 10000
+expect word get checkpoints slot
+expect word 65521
+end
+body 126 target 17
+end
+if eq depth 0
+break
+end
+depth = sub depth 1
+slot = add mul depth 16 get steps depth
+put childaddr slot root
+put checkpoints slot add ulong 10000 ulong state
+put steps depth add get steps depth 1
+end
+target = wide
+mainrecord = sub address 8
+expect word 73
+expect wide root
+expect word 10000
+expect word add ulong 10000 ulong state
+expect word 1
+expect word 0
+body 127 target 2
+expect address entry
+expect word 0xbe489090
+expect wide mainrecord
+expect word 0x48168b48
+expect word 0xff08c683
+expect word 0x909090d2
+expect word 0xb890c789
+expect word 60
+expect word 0x9090050f
+expect length get offset 0
+expect get idx 0 get sz 0
+if ne read 0 buf 0 len buf 0
+ret 72
+end
+print_count count
+print_count leaves
+print_count arithmetic
+print_count get kinds 0
+print_count get codebytes 0
+print_count sub sub length 156 get codebytes 0
+print_count length
+note Literal bytes if wide, then actual bytes and number of compact steps.
+print_count mul arithmetic 16
+print_count sub mul arithmetic 16 mul get narrowcount 0 8
+print_count get narrowcount 0
+ret 0
+end

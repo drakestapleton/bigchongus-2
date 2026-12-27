@@ -1,0 +1,14 @@
+started_utc=2026-12-27T11:56:28Z
+target=a64linux
+uname=Linux 7.0.0-1019-nvidia aarch64
+cpu=
+lscpu_model=Cortex-X925,Cortex-A725
+cpus=20
+mem_kb=127598524
+omc_binary=omc (a64linux)
+omc_sha256=2992a1914dfc8aa7be6c68ebe13a0675399c5100747259cbf5f2ef942e758ef6
+rustc_binary=rustc (stable-aarch64-unknown-linux-gnu)
+rustc_version=rustc 1.98.1 (48a229cea 2026-09-01)
+rustc_sha256=d4217a981a778bfe445c0a29c408f5a25a92e9bb5222701579ad5a35bd913e8f
+rustc_timeout_sec=600
+driver_sha256=745b8b22af920330d47df352c8cf3ae33683e21fb02d41d87ea0624574a2e38c

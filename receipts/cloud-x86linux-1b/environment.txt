@@ -1,0 +1,12 @@
+verified_utc=2026-12-27T01:08:01Z
+scope=CLOUD_X86_VM
+target=x86linux
+uname=Linux 6.18.65 x86_64
+cpu=Intel(R) Xeon(R) CPU @ 2.30GHz
+omc_version=2.1.0-rc
+omc_build_commit=eea31b4cf6f1d1c5906ab0987b44d651a33475c7
+omc_sha256=d2ebb378409b44a99e90f88bbfd21d2b35d799fc46b18adc84e75e22b0ba7a7e
+generate_sha256=02649c35d2cfcf2408c310cf8b90dcff18e9ed14259adcade9a4e37f83bdd0b2
+verify_sha256=4cd7364258cb898dfbc87ce6e49d94149e1c6b32d7ffbea913274b9c96b1761e
+timing_boundary=generate | tee wc sha256 tail | omc --mode rust --stream --target x86linux (VM lacked zstd and GNU time)
+rustc_x86_ladder=NOT_RUN (agy 1.6.4 --remote-agent does not support non-interactive --print; run notebooks/BigChongus_2_Rust_vs_Omega21_Colab.ipynb on Colab x86_64 for live x86 rustc vs Omega 2.1 ladder)

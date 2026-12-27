@@ -1,0 +1,176 @@
+om2
+note SPDX-License-Identifier: MIT
+note One connected file in postorder. 16 children at most per node.
+note Each level divides the budget by at least 16. A u64 needs at most
+note 16 levels. Immediately after a child finishes, record its checksum.
+global budgets ulong 16
+global cursor ulong 16
+global stage ulong 256
+global expected uint 256
+global arg uchar 24
+global buffer uchar 1048576
+global pos ulong 1
+text sig "pub fn f"
+text params "(v000: u32) -> u32 {\n"
+text binding "    let v"
+text expr ": u32 = ((v"
+text muls " * "
+text plus " + "
+text mask ") ^ "
+text modulo ") % 65521;\n"
+text callfn ": u32 = f"
+text passarg "(v"
+text endcall ");\n"
+text check "    if v"
+text cmpstate " + 10000 != "
+text sentinel " { return 65521; };\n"
+text last "    return v"
+text closefn ";\n}\n"
+text entry "pub fn main() -> u8 {\n    let answer: u32 = f"
+text initial "(73);\n    if answer + 10000 != "
+text finish " { return 1; };\n    return 0;\n}\n"
+
+fn flush_bytes to void
+n = get pos 0
+i = ulong 0
+while lt i n bound 1048576
+r = write int 1 buffer i sub n i
+if le r 0
+exit 74
+end
+i = add i ulong r
+end
+put pos 0 0
+end
+
+fn emit_text s view uchar * to void
+i = get pos 0
+if gt add i len s len buffer
+flush_bytes
+i = 0
+end
+for j ulong len s bound 1048576
+put buffer add i j get s j
+end
+put pos 0 add i len s
+end
+
+fn dec v ulong width ulong to void
+if gt add get pos 0 width len buffer
+flush_bytes
+end
+p = add get pos 0 width
+put pos 0 p
+for j ulong width bound 20
+p = sub p 1
+put buffer p uchar add ulong 48 rem v 10
+v = div v 10
+end
+if ne v 0
+exit 70
+end
+end
+
+fn advance value uint salt ulong to uint
+a = add uint 100 uint rem salt 900
+b = add uint 10000 uint rem div salt 907 55536
+c = add uint 10000 uint rem div salt 50370191 55536
+emit_text view muls
+dec ulong a 3
+emit_text view plus
+dec ulong b 5
+emit_text view mask
+dec ulong c 5
+emit_text view modulo
+ret rem xor add mul value a b c 65521
+end
+
+fn main to int
+if ne argcnt 2
+ret 64
+end
+n = argread 1 arg 0 len arg
+if or le n 0 gt n 16
+ret 64
+end
+lines = ulong 0
+for i ulong ulong n bound 16
+ch = get arg i
+if or lt ch 48 gt ch 57
+ret 64
+end
+lines = add mul lines 10 sub ulong ch 48
+end
+if lt lines 9
+ret 64
+end
+put budgets 0 sub lines 5
+depth = ulong 0
+id = ulong 0
+value = uint 73
+seed = ulong 917
+while true bound 9223372036854775807
+size = get budgets depth
+step = get cursor depth
+if and gt size 128 lt step 16
+rest = sub size 35
+child = div rest 16
+if lt step rem rest 16
+child = add child 1
+end
+depth = add depth 1
+put budgets depth child
+put cursor depth 0
+continue
+end
+id = add id 1
+emit_text view sig
+dec id 16
+emit_text view params
+k = sub size 3
+if gt size 128
+k = 16
+end
+for i ulong k bound 125
+emit_text view binding
+dec add i 1 3
+if le size 128
+emit_text view expr
+dec i 3
+note The u64 LCG intentionally wraps. The emitted u32 operations fit.
+seed = add mul seed 6364136223846793005 1442695040888963407
+value = advance value seed
+else
+slot = add mul depth 16 i
+emit_text view callfn
+dec get stage slot 16
+emit_text view passarg
+dec i 3
+emit_text view endcall
+emit_text view check
+dec add i 1 3
+emit_text view cmpstate
+dec add ulong 10000 ulong get expected slot 5
+emit_text view sentinel
+end
+end
+emit_text view last
+dec k 3
+emit_text view closefn
+if eq depth 0
+break
+end
+depth = sub depth 1
+address_slot = add mul depth 16 get cursor depth
+put stage address_slot id
+put expected address_slot value
+put cursor depth add get cursor depth 1
+end
+emit_text view entry
+dec id 16
+emit_text view initial
+dec add ulong 10000 ulong value 5
+emit_text view finish
+flush_bytes
+ret 0
+end

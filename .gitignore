@@ -1,0 +1,8 @@
+build/
+results/
+tools/
+data/
+*.o
+*.zst
+prog_*
+workload*.rs

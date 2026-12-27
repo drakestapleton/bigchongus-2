@@ -1,0 +1,57 @@
+{
+  "dataset_id": "drakestapleton/bigchongus-billion-lines",
+  "benchmark_name": "BigChongus 2: Same-Bytes Rust Compiler Comparison (rustc vs Omega 2.1)",
+  "license": "MIT",
+  "created_utc": "2026-12-27",
+  "omega_release_candidate": {
+    "version": "2.1.0-rc",
+    "kit_archive": "tools/BigChongus-2.1-native.tar.gz",
+    "omc_a64_sha256": "2992a1914dfc8aa7be6c68ebe13a0675399c5100747259cbf5f2ef942e758ef6",
+    "omc_x86_sha256": "d2ebb378409b44a99e90f88bbfd21d2b35d799fc46b18adc84e75e22b0ba7a7e",
+    "omc_macos_sha256": "5ee4aa39befb4447303c75a64bc93edc631c4ba28446a9b0bba39087609b142e"
+  },
+  "workloads": [
+    {
+      "rung": "10k",
+      "path": "data/10k.rs",
+      "compression": "none",
+      "lines": 10000,
+      "uncompressed_bytes": 560817,
+      "sha256": "e32241f3d4798f338d829cbd07c6fac7037d58982244ff5ebaffb7433edb7d52",
+      "expected_exit": 0,
+      "negative_control_exit": 1
+    },
+    {
+      "rung": "100k",
+      "path": "data/100k.rs",
+      "compression": "none",
+      "lines": 100000,
+      "uncompressed_bytes": 5375089,
+      "sha256": "4813faa7ce0aa1f332f4e435d300862ebb8d6425341a32f17ecde4e6edf37858",
+      "expected_exit": 0,
+      "negative_control_exit": 1
+    },
+    {
+      "rung": "1m",
+      "path": "data/1m.rs",
+      "compression": "none",
+      "lines": 1000000,
+      "uncompressed_bytes": 50003441,
+      "sha256": "7869509b359a16d89593c8a548d5cb479321efba9d1b160bcbc83e31bba278a5",
+      "expected_exit": 0,
+      "negative_control_exit": 1
+    },
+    {
+      "rung": "1b",
+      "path": "data/1b.rs.zst",
+      "compression": "zstd",
+      "lines": 1000000000,
+      "uncompressed_bytes": 57440915185,
+      "compressed_bytes": 11801506785,
+      "compressed_sha256": "f496ba42cf5220a14a00d43261f1bb138fadfb09b6589d7734543ab4606f5de6",
+      "uncompressed_sha256": "e1c7fc33171d1507d052ec870d6ed48657d050b323b6a6526e39f7ade4313d7d",
+      "expected_exit": 0,
+      "negative_control_exit": 1
+    }
+  ]
+}
