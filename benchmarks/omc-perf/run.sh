@@ -9,18 +9,30 @@
 #   sh bench/omc_perf/run.sh [--omc PATH] [--suite all|fire|forge] [--filter PAT] [--rounds 3] [--record LABEL] [--baseline LABEL]
 set -eu
 
-R="$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)"
-D="$R/bench/omc_perf"
+D="$(CDPATH= cd -- "$(dirname "$0")" && pwd)"
+R="$(CDPATH= cd -- "$D/../.." && pwd)"
 
 OS="$(uname -s)"
 ARCH="$(uname -m)"
-DEFAULT_OMC="$R/seed/out/omc"
+DEFAULT_OMC=""
 TARGET_HDR=""
 case "$OS-$ARCH" in
-  Darwin-arm64)  DEFAULT_OMC="$R/seed/out/omc-macos"; TARGET_HDR="target a64macos" ;;
-  Linux-aarch64) DEFAULT_OMC="$R/seed/out/omc"; TARGET_HDR="" ;;
-  Linux-x86_64)  DEFAULT_OMC="$R/seed/out/omc-x86_64"; TARGET_HDR="target x86linux" ;;
+  Darwin-arm64)  OM_NAME="omc-macos"; OM_TGT="a64macos"; TARGET_HDR="target a64macos" ;;
+  Linux-aarch64) OM_NAME="omc";       OM_TGT="a64linux"; TARGET_HDR="" ;;
+  Linux-x86_64)  OM_NAME="omc-x86_64"; OM_TGT="x86linux"; TARGET_HDR="target x86linux" ;;
+  *)             OM_NAME="omc";       OM_TGT="a64linux"; TARGET_HDR="" ;;
 esac
+for cand in \
+  "$R/tools/BigChongus-2.1/$OM_TGT/omc" \
+  "$R/seed/out/$OM_NAME" \
+  "$R/../omega-mv/seed/out/$OM_NAME" \
+  "$(command -v omc 2>/dev/null || true)" \
+  "$HOME/.local/bin/omc"; do
+  if [ -n "$cand" ] && [ -x "$cand" ]; then
+    DEFAULT_OMC="$cand"
+    break
+  fi
+done
 
 OMC="$DEFAULT_OMC"
 SUITE="all"

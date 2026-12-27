@@ -14,6 +14,7 @@ Measure compilers, runtimes, and systems code on **identical source bytes and ve
 
 - **Public 10K-1B Dataset (11.80 GB `1b.rs.zst`, pinned Omega 2.1 RC kit):** https://huggingface.co/datasets/drakestapleton/bigchongus-billion-lines
 - **Google Colab Notebook (x86-64):** [Open in Google Colab](https://colab.research.google.com/github/drakestapleton/bigchongus-2/blob/main/notebooks/BigChongus_2_Rust_vs_Omega21_Colab.ipynb) ([source .ipynb](notebooks/BigChongus_2_Rust_vs_Omega21_Colab.ipynb))
+- **Agent Runbook (How to Run Every Benchmark):** [AGENTS.md](AGENTS.md)
 - **Benchmark Runners:** [scripts/bench.sh](scripts/bench.sh) (Rust 10K-1B), [blood-vs-omega/250k-compile-race/repro.sh](blood-vs-omega/250k-compile-race/repro.sh) (Blood 250K), [crucible/gate_crucible.sh](crucible/gate_crucible.sh) & [crucible/run_v2.sh](crucible/run_v2.sh) (AIEN Crucible v1 & v2)
 
 ---
@@ -28,21 +29,31 @@ Measure compilers, runtimes, and systems code on **identical source bytes and ve
 
 ![BigChongus 2 1B live real-time ELF bitstream and Rust source stream](videos/hero-1b-bitstream.gif)
 
-### Full-Resolution 1920x840 30fps Recordings (Each Rung)
+### Full-Resolution 1920x840 30fps Recordings (Every Benchmark)
 
-All split-screen recordings are captured live at 1x real time (`Xvfb` + `tmux` + `ffmpeg x11grab`, synchronized start via `inotifywait`, byte-identical `workload.rs` SHA-256 on both panes). Official benchmark rankings below come from clean serial runs.
+All split-screen recordings are captured live at 1x real time (`Xvfb` + `tmux` + `ffmpeg x11grab`, synchronized start, verified SHA-256 parity). Official rankings below come from clean serial runs.
 
-| Rung | Lines / Source | Left Pane (Omega 2.1) | Right Pane (Fastest Rust Setup) | Full 1920x840 30fps Video |
+| Benchmark | Workload | Left Pane | Right Pane | Full 1920x840 30fps Video |
 | --- | --- | --- | --- | --- |
-| `10k` | 10,000 lines (561 KB) | `omc --mode rust --stream` | `rustc 1.98.1` LLVM + 256 CGUs + `mold` | [videos/bigchongus2-10k-omega-vs-rustc.mp4](videos/bigchongus2-10k-omega-vs-rustc.mp4) (163 KB) |
-| `100k` | 100,000 lines (5.38 MB) | `omc --mode rust --stream` | `rustc 1.98.1` LLVM + 256 CGUs + `mold` | [videos/bigchongus2-100k-omega-vs-rustc.mp4](videos/bigchongus2-100k-omega-vs-rustc.mp4) (347 KB) |
-| `1m` | 1,000,000 lines (50.0 MB) | `omc --mode rust --stream` | `rustc 1.100.0-nightly` Cranelift + 256 CGUs + `mold` | [videos/bigchongus2-1m-omega-vs-rustc.mp4](videos/bigchongus2-1m-omega-vs-rustc.mp4) (1.3 MB) |
-| `1b` | 1,000,000,000 lines (57.44 GB) | Live 7.78 GB ELF bitstream + execution | Live Rust input stream + `rustc` 4 GiB `BytePos` ceiling | Reproduce locally (`~5 min` on Spark): `./scripts/record_1b_bitstream.sh data/1b.rs.zst tools/BigChongus-2.1/a64linux 1b.mp4` |
-| `250k (Blood)` | 250,000 lines (14.38 MB Blood) | `omc --mode rust --stream` | `blood 0.0.23` (`blood build main -o app`) | [videos/bigchongus2-250k-blood-vs-omega.mp4](videos/bigchongus2-250k-blood-vs-omega.mp4) (133 KB) |
+| `10k` (Rust) | 10,000 lines (561 KB) | `omc --mode rust --stream` | `rustc 1.98.1` LLVM + 256 CGUs + `mold` | [videos/bigchongus2-10k-omega-vs-rustc.mp4](videos/bigchongus2-10k-omega-vs-rustc.mp4) (163 KB) |
+| `100k` (Rust) | 100,000 lines (5.38 MB) | `omc --mode rust --stream` | `rustc 1.98.1` LLVM + 256 CGUs + `mold` | [videos/bigchongus2-100k-omega-vs-rustc.mp4](videos/bigchongus2-100k-omega-vs-rustc.mp4) (347 KB) |
+| `1m` (Rust) | 1,000,000 lines (50.0 MB) | `omc --mode rust --stream` | `rustc 1.100.0-nightly` Cranelift + 256 CGUs + `mold` | [videos/bigchongus2-1m-omega-vs-rustc.mp4](videos/bigchongus2-1m-omega-vs-rustc.mp4) (1.3 MB) |
+| `1b` (Rust) | 1,000,000,000 lines (57.44 GB) | Live 7.78 GB ELF bitstream + execution | Live Rust input stream + `rustc` 4 GiB `BytePos` ceiling | Reproduce locally (`~5 min` on Spark): `./scripts/record_1b_bitstream.sh data/1b.rs.zst tools/BigChongus-2.1/a64linux 1b.mp4` |
+| `250k` (Blood) | 250,000 lines (14.38 MB Blood) | `omc --mode rust --stream` | `blood 0.0.23` (`blood build main -o app`) | [videos/bigchongus2-250k-blood-vs-omega.mp4](videos/bigchongus2-250k-blood-vs-omega.mp4) (133 KB) |
+| **AIEN Crucible** | 64 MiB multi-stage + 7/7 mutants | `gate_crucible.sh` + v2 14-module check | Live 4-language race (Omega, Rust `-O3`, C++20 GCC, Go) | [videos/crucible-v1-v2-race.mp4](videos/crucible-v1-v2-race.mp4) (206 KB) |
+| **Slow-Sort** | 3x 100 MB datasets + adversarial killers | Omega 257-way MSD radix + LCP + merge | Rust `sort_unstable` & GCC `libstdc++` (quadratic TIMEOUT) | [videos/slow-sort-race.mp4](videos/slow-sort-race.mp4) (407 KB) |
+| **Maze BFS Race** | 11x9 animated BFS + 250k solves | Live ANSI BFS wave + `omega_maze` (8.3 KB, 100% bounds) | Rust `-O3` `flat_control.rs` (4.5 MB, 100% bounds) | [videos/maze-race-live.mp4](videos/maze-race-live.mp4) (158 KB) |
+| **Prime Drag Race** | 5-second faithful 1-bit sieve to 1M | `cpu_base.om` live 5s sieve + bitmap count (`78,498`) | 13,164-check trial-division oracle + live sieve grid | [videos/prime-drag-race.mp4](videos/prime-drag-race.mp4) (357 KB) |
+| **OMC Perf (22)** | 7 Fire + 15 Forge workloads | All 22 compiled in 37 ms total, 22/22 `EXACT` | Live color Mandelbrot preview + NEON SIMD boost | [videos/omc-perf-22-workloads.mp4](videos/omc-perf-22-workloads.mp4) (330 KB) |
+| **OMC Efficiency** | 7 paired kernels (`.om` vs `.c`) | `omc` compile/run/size (9.5 KB total, 23 ms build) | `gcc -O3` compile/run/size (483 KB total, 416 ms build) | [videos/omc-efficiency-vs-gcc.mp4](videos/omc-efficiency-vs-gcc.mp4) (175 KB) |
+| **Hutter Compression** | 1.11 MB lossless rANS roundtrip | Single 9.2 KB ELF compresses `1.11 MB -> 177 KB` | Exact same binary `./hutter d` + `gzip -9` + CRC32 trap | [videos/hutter-compression.mp4](videos/hutter-compression.mp4) (158 KB) |
+| **Research Suites** | Math, Inference, Q36, Energy H2H | Zero-axiom `OMEV02` replay + 36 neg controls + scorer | Q36 FP8/BF16/RoPE controls + Energy H2H CPU tests | [videos/research-suites-verify.mp4](videos/research-suites-verify.mp4) (450 KB) |
 
 ---
 
 ## Blood vs. Omega (250,000 Lines, Spark ARM64)
+
+![Blood 0.0.23 vs Omega 2.1 live 250,000-line compile race](videos/hero-blood-250k.gif)
 
 Compile the **exact same 250,000-line Blood source file byte for byte** ([blood-vs-omega/250k-compile-race/main.blood](blood-vs-omega/250k-compile-race/main.blood), `14,375,089` bytes, SHA-256 `f5de1a0d1c91a66e...`) with `blood 0.0.23` and Omega 2.1 (`omc --mode rust --stream`), run both native executables to confirm exit `0`, and verify the changed-answer negative control exits `1`.
 
@@ -71,6 +82,10 @@ bash blood-vs-omega/250k-compile-race/repro.sh
 ---
 
 ## AIEN Crucible v1.0, v2.0, and v3.0 Spec (Cross-Language Compute and Correctness)
+
+![AIEN Crucible v1 and v2 live 4-language race and 7/7 mutant killer](videos/hero-crucible.gif)
+
+*Full 1920x840 30fps recording: [videos/crucible-v1-v2-race.mp4](videos/crucible-v1-v2-race.mp4) (206 KB). Left: `3/3` golden vectors + `7/7` mutants killed + honest Linux v2 `13/14 PARTIAL`. Right: Omega (`5.40 ms` build, `15.4 KB` ELF, `443.6 MiB/s`) neck-and-neck with Rust `-O3` (`458.0 MiB/s`, `4.5 MB`) and C++20 GCC `-O3` (`425.9 MiB/s`, `501 ms` build), all emitting the exact same 256-bit SHA-256 root.*
 
 Every language and compiler in [crucible/](crucible/) executes the exact same multi-stage workload, must emit the identical 256-bit SHA-256 digest, must reject adversarial malformed inputs (UTF-8 lone surrogates, integer overflow wraps, ReDoS patterns), and must kill injected single-bug mutants (`7/7` in v1, `42/42` across Omega/C++/Rust in v2). Pure (zero algorithmic stdlib helpers) and stdlib tracks are ranked separately.
 
@@ -115,20 +130,64 @@ Preserved from BigChongus 1 under [bigchongus-1/](bigchongus-1/) (Linux `aarch64
 
 ## Additional Cross-Language and Pure-Omega Benchmark Suites (`benchmarks/`)
 
-All first-party MIT-licensed benchmark suites harvested under [benchmarks/](benchmarks/):
+All first-party MIT-licensed benchmark suites harvested under [benchmarks/](benchmarks/) (see [AGENTS.md](AGENTS.md) for copy-pasteable run commands for every suite):
 
-| Suite | Path | Scope & Key Verified Results |
-| --- | --- | --- |
-| **Slow-Sort** | [benchmarks/slow-sort/](benchmarks/slow-sort/) | Beats GNU `sort`, BSD `sort`, GCC `libstdc++`, Clang `libc++`, and Rust `sort_unstable` across all 4x 100 MB datasets (Spark `1.74 s / 478 MiB` vs Rust `5.78 s`, GCC `4.25 s`; `0.48-0.52 s` on adversarial inputs where C++/Rust time out past `60 s`). |
-| **Maze BFS Race** | [benchmarks/maze-race/](benchmarks/maze-race/) | 11x9 BFS (250k solves, 100% bounds-checked `trap 3`) vs Rust `1.100.1`, Forge `v0.2.3`, Rattle + Track B `flat_control.rs`: Spark **`80.97 ms` (6.7 KB)** vs Rust `104.76 ms` (**1.29x**); Apple M2 **`89.98 ms`** vs Rust `134.75 ms` (**1.50x**); Colab x86 **`245.81 ms`** vs Rust `341.73 ms` (**1.39x**). |
-| **OMC Perf (22 workloads)** | [benchmarks/omc-perf/](benchmarks/omc-perf/) | 7 Fire + 15 Forge pure-Omega compute workloads (`matmul_neon`, `mandelbrot`, `nbody`, `sieve`, `sort`, `spectral_norm`, `threaded_interp`) with exact stdout parity and `HISTORY.tsv`. |
-| **OMC Efficiency + RM3** | [benchmarks/omc-efficiency/](benchmarks/omc-efficiency/) | Paired interleaved A/B `omc` vs `ng` vs `gcc -O2/-O3` across 11 kernels (`396/396` `fail=0`, Wolfram SHA-256 refs) + `rm3/` (`gate_rm3` 5/5 negative controls). |
-| **Prime Drag Race** | [benchmarks/prime-race/](benchmarks/prime-race/) | Dave Plummer-style sieve (`prime_race_impl.om`, `cpu_base.om`, trial-division oracle up to 2M, plus historical C/GB10 references). |
-| **Inference Cost** | [benchmarks/inference-cost/](benchmarks/inference-cost/) | Tokens-per-verified-program across 20 held-out tasks (Omega vs C vs Python vs Rust, `om2 diag` feedback, `verify-test.om` 3/3 mutants). |
-| **Hutter `enwik9`** | [benchmarks/hutter/](benchmarks/hutter/) | Pure-OM-2 1 GB lossless compression experiment (`247.6 MB`, `1.981 bpb`, 19 KB static ELF; honest non-prize distance). |
-| **Math Discovery** | [benchmarks/math-discovery/](benchmarks/math-discovery/) | Pure-OM-2 math/physics discovery harness + 5/5 zero-axiom Evidentia `OMEV02` counterexample proofs (GPU runs `BLOCKED_HARDWARE`/`NOT_RUN`). |
-| **Q36 Conformance** | [benchmarks/q36-conformance/](benchmarks/q36-conformance/) | Pure-OM-2 logit/rounding conformance audit suite. |
-| **Energy H2H** | [benchmarks/energy-h2h/](benchmarks/energy-h2h/) | Energy-per-answer loopback harness + Evidentia quantization proofs (GPU `NOT_RUN`). |
+| Suite | Path | Scope & Key Verified Results | Live Recording |
+| --- | --- | --- | --- |
+| **Slow-Sort** | [benchmarks/slow-sort/](benchmarks/slow-sort/) | Beats GNU `sort`, BSD `sort`, GCC `libstdc++`, Clang `libc++`, and Rust `sort_unstable` across all 4x 100 MB datasets (Spark `1.74 s / 478 MiB` vs Rust `5.78 s`, GCC `4.25 s`; `0.48-0.52 s` on adversarial inputs where C++/Rust time out past `60 s`). | [slow-sort-race.mp4](videos/slow-sort-race.mp4) |
+| **Maze BFS Race** | [benchmarks/maze-race/](benchmarks/maze-race/) | 11x9 BFS (250k solves, 100% bounds-checked `trap 3`) vs Rust `1.100.1`, Forge `v0.2.3`, Rattle + Track B `flat_control.rs`: Spark **`80.97 ms` (6.7 KB)** vs Rust `104.76 ms` (**1.29x**); Apple M2 **`89.98 ms`** vs Rust `134.75 ms` (**1.50x**); Colab x86 **`245.81 ms`** vs Rust `341.73 ms` (**1.39x**). | [maze-race-live.mp4](videos/maze-race-live.mp4) |
+| **OMC Perf (22 workloads)** | [benchmarks/omc-perf/](benchmarks/omc-perf/) | 7 Fire + 15 Forge pure-Omega compute workloads (`matmul_neon`, `mandelbrot`, `nbody`, `sieve`, `sort`, `spectral_norm`, `threaded_interp`) with exact stdout parity and `HISTORY.tsv`. | [omc-perf-22-workloads.mp4](videos/omc-perf-22-workloads.mp4) |
+| **OMC Efficiency + RM3** | [benchmarks/omc-efficiency/](benchmarks/omc-efficiency/) | Paired interleaved A/B `omc` vs `ng` vs `gcc -O2/-O3` across 11 kernels (`396/396` `fail=0`, Wolfram SHA-256 refs) + `rm3/` (`gate_rm3` 5/5 negative controls). | [omc-efficiency-vs-gcc.mp4](videos/omc-efficiency-vs-gcc.mp4) |
+| **Prime Drag Race** | [benchmarks/prime-race/](benchmarks/prime-race/) | Dave Plummer-style sieve (`prime_race_impl.om`, `cpu_base.om`, trial-division oracle up to 2M, plus historical C/GB10 references). | [prime-drag-race.mp4](videos/prime-drag-race.mp4) |
+| **Hutter `enwik9`** | [benchmarks/hutter/](benchmarks/hutter/) | Pure-OM-2 1 GB lossless compression experiment (`247.6 MB`, `1.981 bpb`, 9-19 KB static ELF; honest non-prize distance). | [hutter-compression.mp4](videos/hutter-compression.mp4) |
+| **Inference Cost** | [benchmarks/inference-cost/](benchmarks/inference-cost/) | Tokens-per-verified-program across 20 held-out tasks (Omega vs C vs Python vs Rust, `om2 diag` feedback, `scorer.om` negative controls). | [research-suites-verify.mp4](videos/research-suites-verify.mp4) |
+| **Math Discovery** | [benchmarks/math-discovery/](benchmarks/math-discovery/) | Pure-OM-2 math/physics discovery harness + 5/5 zero-axiom Evidentia `OMEV02` counterexample proofs (GPU runs `BLOCKED_HARDWARE`/`NOT_RUN`). | [research-suites-verify.mp4](videos/research-suites-verify.mp4) |
+| **Q36 Conformance** | [benchmarks/q36-conformance/](benchmarks/q36-conformance/) | Pure-OM-2 logit/rounding conformance audit suite (`E4M3FN`, `BF16`, `RoPE`, `FP64` host controls). | [research-suites-verify.mp4](videos/research-suites-verify.mp4) |
+| **Energy H2H** | [benchmarks/energy-h2h/](benchmarks/energy-h2h/) | Energy-per-answer loopback harness + Evidentia quantization proofs (GPU `NOT_RUN`). | [research-suites-verify.mp4](videos/research-suites-verify.mp4) |
+
+### Watch Each Benchmark Live
+
+#### Slow-Sort: Omega Radix + LCP + Merge vs. Rust `sort_unstable` & GCC `libstdc++` (3x 100 MB, Live Quadratic Blowups)
+
+![Slow-Sort live 3-round race: Omega finishes all 3x 100 MB while Rust and GCC hit quadratic timeout](videos/hero-slow-sort.gif)
+
+*Full video: [videos/slow-sort-race.mp4](videos/slow-sort-race.mp4) (407 KB). Watch Omega finish `random.txt` ~3x faster with 2.8x less RAM, then breeze through both adversarial killer inputs (`0.58s` and `0.90s`) while Rust `sort_unstable` and GCC `libstdc++` both hit quadratic `TIMEOUT`.*
+
+#### Maze BFS Race: Live 11x9 Animated Flood-Fill + 250,000-Solve Race (100% Bounds-Checked)
+
+![Maze BFS live flood-fill animation and 250,000-solve race: Omega 8.3 KB ELF vs Rust 4.5 MB](videos/hero-maze-race.gif)
+
+*Full video: [videos/maze-race-live.mp4](videos/maze-race-live.mp4) (158 KB). Live BFS wave from `omega_maze.om` followed by a simultaneous 250,000-solve race (`63.14 ms` / `8.3 KB` static ELF vs Rust `-O3` `flat_control.rs` `110.57 ms` / `4.5 MB`), exact SHA-256 trace match, and live out-of-bounds trap (`exit=103`).*
+
+#### Prime Drag Race: 5-Second Faithful 1-Bit Sieve + 13,164-Check Trial-Division Oracle
+
+![Prime Drag Race live 5-second sieve to 1,000,000 with live sieve map and 13,164 oracle checks](videos/hero-prime-race.gif)
+
+*Full video: [videos/prime-drag-race.mp4](videos/prime-drag-race.mp4) (357 KB). Pure-Omega `cpu_base.om` (`21.8 KB` static ELF) completes `3,256` fresh sieve passes in 5.00 s (`78,498` primes verified from exported bitmap) alongside `13,164` zero-failure trial-division checks.*
+
+#### OMC Perf: All 22 Fire + Forge Pure-Omega Workloads + Live Mandelbrot Preview
+
+![OMC Perf live 22-workload benchmark with color Mandelbrot preview and NEON SIMD speedup](videos/hero-omc-perf.gif)
+
+*Full video: [videos/omc-perf-22-workloads.mp4](videos/omc-perf-22-workloads.mp4) (330 KB). All 22 binaries compile in `37.28 ms` combined (`2.30 KB` average static ELF), pass `22/22 EXACT`, and show `matmul` -> `matmul_neon` jumping `2.86x` via AArch64 NEON SIMD.*
+
+#### OMC Efficiency: 7 Paired Kernels (`.om` vs. `gcc -O3`) with Exact Parity and Honest Loop Trade-Offs
+
+![OMC Efficiency live 7-kernel race: Omega vs GCC -O3 compile speed, binary size, and exact parity](videos/hero-omc-efficiency.gif)
+
+*Full video: [videos/omc-efficiency-vs-gcc.mp4](videos/omc-efficiency-vs-gcc.mp4) (175 KB). `omc` builds all 7 kernels in `22.8 ms` (`9.5 KB` total ELF) vs GCC `-O3` `415.8 ms` (`482.8 KB` total) with `7/7 EXACT` output parity and transparent runtime comparison.*
+
+#### Hutter Lossless Compression: One 9.2 KB Static Binary Compresses, Decompresses (`d`), and Catches 1-Byte Corruption
+
+![Hutter lossless compression live roundtrip: single 9.2 KB ELF compresses 1.11 MB to 177 KB and catches bit-flip](videos/hero-hutter.gif)
+
+*Full video: [videos/hutter-compression.mp4](videos/hutter-compression.mp4) (158 KB). `hutter.om` compiles in `4.98 ms` to a `9.2 KB` standalone ELF, compresses `1.11 MB -> 177 KB` (`1.253 bpb` vs `gzip -9` `438 KB / 3.095 bpb`), roundtrips bit-exact via `./hutter d`, and rejects a 1-byte archive flip via CRC32 (`exit 11`).*
+
+#### Pure-Omega Research Suites: Math Discovery (`OMEV02`), Inference Cost, Q36 Conformance, and Energy H2H
+
+![Pure-Omega Research Suites live verification: Evidentia OMEV02 proof replay, scorer, Q36 FP8, and Energy H2H](videos/hero-research-suites.gif)
+
+*Full video: [videos/research-suites-verify.mp4](videos/research-suites-verify.mp4) (450 KB). Live CPU verification of zero-axiom Evidentia `OMEV02` proof replay (`57` decls, `36/36` adversarial negative controls), Inference Cost `scorer.om` + corrupted-attempt trap, Q36 FP8/BF16/RoPE controls (`exit 141/133/67`), and Energy H2H loopback/trial suites.*
 
 ---
 
