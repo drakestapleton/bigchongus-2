@@ -1,31 +1,66 @@
 # BigChongus 2: Same-Bytes Rust Compiler Comparison (`rustc` vs Omega 2.1)
 
-Compile the **exact same Rust file byte for byte** with `rustc`, then swap out `rustc` for **Omega 2.1** (`omc --mode rust --stream`) on the identical bytes and compare compile time, peak RAM, binary size, execution time, and verification side by side.
+Compile the **exact same Rust file byte for byte** with `rustc` (including Rust's fastest LLVM + `mold` + 256 codegen units and nightly Cranelift + `mold` setups), then swap out `rustc` for **Omega 2.1** (`omc --mode rust --stream`) on the identical bytes and compare compile time, peak RAM, binary size, execution time, and verification side by side.
 
-This is our second compiler comparison. Every workload from 10,000 lines up to 1,000,000,000 lines (`57.44 GB` uncompressed Rust source) is publicly hosted on Hugging Face with pinned SHA-256 digests:
-
-- **Public Dataset (Hugging Face):** https://huggingface.co/datasets/drakestapleton/bigchongus-billion-lines
+- **Public Dataset (10K to 1B lines, 11.80 GB `1b.rs.zst`, pinned Omega 2.1 RC kit):** https://huggingface.co/datasets/drakestapleton/bigchongus-billion-lines
 - **Google Colab Notebook (x86-64):** [Open in Google Colab](https://colab.research.google.com/github/drakestapleton/bigchongus-2/blob/main/notebooks/BigChongus_2_Rust_vs_Omega21_Colab.ipynb) ([source .ipynb](notebooks/BigChongus_2_Rust_vs_Omega21_Colab.ipynb))
 - **CLI Benchmark Runner (Linux ARM64 / x86-64 / macOS ARM64):** [scripts/bench.sh](scripts/bench.sh)
 
-## Headline Results (Verified on 2026-12-27 UTC)
+---
 
-### 1. Head-to-Head on Spark ARM64 (`PHYSICAL`, `Linux aarch64`, 20-core Grace Cortex-X925/A725, 128 GiB RAM)
+## Live Side-by-Side Terminal Recordings
 
-Same unmodified Rust file (`workload.rs`, SHA-256 checked before and after both compilers). `rustc 1.98.1` compiles at `-C opt-level=0` (its fastest debug profile) using the 3-line pure Rust [driver.rs](driver.rs). Omega 2.1.0 RC (`omc` SHA-256 `2992a191...`) compiles the exact same `workload.rs` via `omc --mode rust --stream --target a64linux`. Full raw logs: [receipts/spark-a64linux/summary.tsv](receipts/spark-a64linux/summary.tsv).
+### 100,000 Lines (5.38 MB Rust): Omega 2.1 vs Fastest Tuned `rustc 1.98.1` (`LLVM + 256 CGUs + mold`)
 
-| Rung | Lines | Source Bytes | Compiler | Compile Wall | Peak RSS | Binary Size | Exec Time | Exit / Neg Exit |
-| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | --- |
-| `10k` | 10,000 | 560,817 B | `rustc 1.98.1` | 2,057 ms | 226.7 MiB | 6.60 MiB | 6 ms | `0` / `1` |
-| `10k` | 10,000 | 560,817 B | **Omega 2.1 RC** | **10 ms** (206x faster) | **1.0 MiB** (226x less) | **82 KiB** | 8 ms | `0` / `1` |
-| `100k` | 100,000 | 5,375,089 B | `rustc 1.98.1` | 15,109 ms | 1.14 GiB | 24.8 MiB | 35 ms | `0` / `1` |
-| `100k` | 100,000 | 5,375,089 B | **Omega 2.1 RC** | **28 ms** (540x faster) | **2.6 MiB** (455x less) | **735 KiB** | 4 ms | `0` / `1` |
-| `1m` | 1,000,000 | 50,003,441 B | `rustc 1.98.1` | 114,213 ms (1m 54s) | 8.79 GiB | 185.4 MiB | 257 ms | `0` / `1` |
-| `1m` | 1,000,000 | 50,003,441 B | **Omega 2.1 RC** | **194 ms** (589x faster) | **8.5 MiB** (1,058x less) | **6.83 MiB** | 18 ms | `0` / `1` |
-| `1b` | 1,000,000,000 | 57,440,915,185 B | `rustc 1.98.1` | `NOT_RUN` | `NOT_RUN` | `NOT_RUN` | `NOT_RUN` | Exceeds whole-crate RAM/time ceiling |
-| `1b` | 1,000,000,000 | 57,440,915,185 B | **Omega 2.1 RC** | **163,927 ms** (2m 43.9s)* | **1.58 GiB** | **7.25 GiB** | **57.5 s** | `0` / `1` (1B tail, 1M coeff, 1M syntax=61) |
+![BigChongus 2 100K live side-by-side: Omega 2.1 vs tuned rustc LLVM + mold](videos/hero-100k.gif)
 
-*\*The `1b` wall time (`163,927 ms`) includes live `zstd -dcq` decompression of the 11.80 GB compressed archive into 57.44 GB of Rust source piped straight into `omc`. Peak RSS (`1,661,508 KiB` = `1.58 GiB`) is measured on the `omc` process itself: 5.5x less RAM to compile 1,000x more code than `rustc` used on `1m`.*
+### 1,000,000,000 Lines (57.44 GB Rust): Live Real-Time ELF Bitstream (Left) & Live Rust Source Stream (Right)
+
+![BigChongus 2 1B live real-time ELF bitstream and Rust source stream](videos/hero-1b-bitstream.gif)
+
+### Full-Resolution 1920x840 30fps Recordings (Each Rung)
+
+All split-screen recordings are captured live at 1x real time (`Xvfb` + `tmux` + `ffmpeg x11grab`, synchronized start via `inotifywait`, byte-identical `workload.rs` SHA-256 on both panes). Official benchmark rankings below come from clean serial runs.
+
+| Rung | Lines / Source | Left Pane (Omega 2.1) | Right Pane (Fastest Rust Setup) | Full 1920x840 30fps Video |
+| --- | --- | --- | --- | --- |
+| `10k` | 10,000 lines (561 KB) | `omc --mode rust --stream` | `rustc 1.98.1` LLVM + 256 CGUs + `mold` | [videos/bigchongus2-10k-omega-vs-rustc.mp4](videos/bigchongus2-10k-omega-vs-rustc.mp4) (163 KB) |
+| `100k` | 100,000 lines (5.38 MB) | `omc --mode rust --stream` | `rustc 1.98.1` LLVM + 256 CGUs + `mold` | [videos/bigchongus2-100k-omega-vs-rustc.mp4](videos/bigchongus2-100k-omega-vs-rustc.mp4) (347 KB) |
+| `1m` | 1,000,000 lines (50.0 MB) | `omc --mode rust --stream` | `rustc 1.100.0-nightly` Cranelift + 256 CGUs + `mold` | [videos/bigchongus2-1m-omega-vs-rustc.mp4](videos/bigchongus2-1m-omega-vs-rustc.mp4) (1.3 MB) |
+| `1b` | 1,000,000,000 lines (57.44 GB) | Live 7.78 GB ELF bitstream + execution | Live Rust input stream + `rustc` 4 GiB `BytePos` ceiling | Reproduce locally (`~5 min` on Spark): `./scripts/record_1b_bitstream.sh data/1b.rs.zst tools/BigChongus-2.1/a64linux 1b.mp4` |
+
+---
+
+## Verified Serial Benchmark Results (`Verified on 2026-12-27` UTC)
+
+### 1. Four-Way Comparison on Spark ARM64 (`PHYSICAL`, `Linux aarch64`, 20-core Grace Cortex-X925/A725, 128 GiB RAM)
+
+To avoid kneecapping `rustc`, we measured **three** real Rust configurations alongside Omega 2.1 on the exact same byte-identical `workload.rs` files:
+1. **`rustc 1.98.1` default LLVM:** `-C opt-level=0` (standard debug build)
+2. **`rustc 1.98.1` tuned LLVM + `mold`:** `-C opt-level=0 -C debuginfo=0 -C overflow-checks=no -C panic=abort -C codegen-units=256 -C link-arg=-fuse-ld=mold`
+3. **`rustc 1.100.0-nightly` Cranelift + `mold`:** `-Z codegen-backend=cranelift -C opt-level=0 -C debuginfo=0 -C overflow-checks=no -C panic=abort -C codegen-units=256 -C link-arg=-fuse-ld=mold`
+4. **Omega 2.1 RC (`2992a191...`):** `omc --mode rust --stream --target a64linux`
+
+Raw receipts: [receipts/spark-a64linux/summary.tsv](receipts/spark-a64linux/summary.tsv) and [receipts/spark-a64linux/tuned_rustc.tsv](receipts/spark-a64linux/tuned_rustc.tsv).
+
+| Rung | Lines / Bytes | Compiler Configuration | Compile Wall | Peak RSS | Binary Size | Exec Wall | Exit / Neg |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- |
+| `10k` | 10,000 / 561 KB | `rustc 1.98.1` default LLVM | 2,057 ms | 226.7 MiB | 6.60 MiB | 6 ms | `0` / `1` |
+| `10k` | 10,000 / 561 KB | `rustc nightly` Cranelift + 256 CGUs + `mold` | 1,053 ms | 184.2 MiB | 5.37 MiB | 5 ms | `0` / `1` |
+| `10k` | 10,000 / 561 KB | `rustc 1.98.1` tuned LLVM + 256 CGUs + `mold` | 616 ms | 160.7 MiB | 4.73 MiB | 4 ms | `0` / `1` |
+| `10k` | 10,000 / 561 KB | **Omega 2.1 RC (`--mode rust --stream`)** | **10 ms** (62x vs fastest Rust) | **1.0 MiB** (160x less) | **82 KiB** | 8 ms | `0` / `1` |
+| `100k` | 100,000 / 5.38 MB | `rustc 1.98.1` default LLVM | 15,109 ms | 1.14 GiB | 24.8 MiB | 35 ms | `0` / `1` |
+| `100k` | 100,000 / 5.38 MB | `rustc nightly` Cranelift + 256 CGUs + `mold` | 4,580 ms | 982.2 MiB | 13.7 MiB | 11 ms | `0` / `1` |
+| `100k` | 100,000 / 5.38 MB | `rustc 1.98.1` tuned LLVM + 256 CGUs + `mold` | 4,257 ms | 737.2 MiB | 7.87 MiB | 8 ms | `0` / `1` |
+| `100k` | 100,000 / 5.38 MB | **Omega 2.1 RC (`--mode rust --stream`)** | **28 ms** (152x vs fastest Rust) | **2.6 MiB** (287x less) | **735 KiB** | 4 ms | `0` / `1` |
+| `1m` | 1,000,000 / 50.0 MB | `rustc 1.98.1` default LLVM | 114,213 ms (1m 54s) | 8.79 GiB | 185.4 MiB | 257 ms | `0` / `1` |
+| `1m` | 1,000,000 / 50.0 MB | `rustc 1.98.1` tuned LLVM + 256 CGUs + `mold` | 39,939 ms (39.9s) | 5.98 GiB | 39.7 MiB | 36 ms | `0` / `1` |
+| `1m` | 1,000,000 / 50.0 MB | `rustc nightly` Cranelift + 256 CGUs + `mold` | 31,800 ms (31.8s) | 7.89 GiB | 88.9 MiB | 59 ms | `0` / `1` |
+| `1m` | 1,000,000 / 50.0 MB | **Omega 2.1 RC (`--mode rust --stream`)** | **194 ms** (164x vs fastest Rust) | **8.5 MiB** (721x-950x less) | **6.83 MiB** | 18 ms | `0` / `1` |
+| `1b` | 1,000,000,000 / 57.44 GB | `rustc` (LLVM or Cranelift) | `NOT_RUN` | `NOT_RUN` | `NOT_RUN` | `NOT_RUN` | Exceeds `rustc` 4 GiB `SourceMap` `BytePos(u32)` limit |
+| `1b` | 1,000,000,000 / 57.44 GB | **Omega 2.1 RC (`--mode rust --stream`)** | **163,927 ms** (2m 43.9s)* | **1.58 GiB** (`1,661,508 KiB`) | **7.25 GiB** (`d0d56bac...`) | **57.5 s** | `0` / `1` (+ 1M coeff `1`, syntax `61`) |
+
+*\*The `1b` serial wall time (`163,927 ms`) includes live `zstd -dcq` decompression of the 11.80 GB archive into 57.44 GB of Rust source piped straight into `omc`. Peak RSS (`1.58 GiB`) is measured on `omc` itself: 3.8x less RAM than tuned `rustc` LLVM + `mold` uses on 1M lines, while compiling 1,000x more code.*
 
 ### 2. Cloud x86-64 1-Billion-Line Verification (`CLOUD_X86_VM`, Intel Xeon @ 2.30 GHz)
 
@@ -36,38 +71,21 @@ Verified on `2026-12-27` UTC with Omega 2.1.0 RC `x86linux/omc` (`d2ebb378409b..
 - **Output ELF64 x86-64 Binary:** `7,785,262,304` bytes, SHA-256 `599219abf575b704e565a7302fd6f3b840956be4fdb95b7b90705861a935666e`
 - **Execution Time:** `20.34 s`, exit `0`
 - **Negative Controls:** 1B altered tail exited `1` (exact 3-byte diff in `diffs`), 1M altered coefficient exited `1`, 1M malformed syntax exited `61` at line `1000001` with original `program` preserved
-- **Cloud x86-64 `rustc` ladder:** `NOT_RUN` from this ARM64 host (`agy 1.6.4 --remote-agent` does not yet support non-interactive `--print`). Open [notebooks/BigChongus_2_Rust_vs_Omega21_Colab.ipynb](notebooks/BigChongus_2_Rust_vs_Omega21_Colab.ipynb) on Google Colab to run the live x86-64 `rustc` vs Omega 2.1 ladder and 1B benchmark directly in your browser.
+- **Cloud x86-64 `rustc` ladder:** `NOT_RUN` from this ARM64 host (`agy 1.6.4 --remote-agent` does not yet support non-interactive `--print`). Open [BigChongus_2_Rust_vs_Omega21_Colab.ipynb](https://colab.research.google.com/github/drakestapleton/bigchongus-2/blob/main/notebooks/BigChongus_2_Rust_vs_Omega21_Colab.ipynb) on Google Colab to run the live x86-64 `rustc` vs Omega 2.1 ladder and 1B benchmark directly in your browser.
 
-## How the Same-Bytes Swap Works
+---
 
-Every workload file (`workload.rs`) is pure scalar Rust generated in postorder by [source/stream.om](source/stream.om):
-- Leaf functions execute deterministic `u32` arithmetic chains (`((v * a + b) ^ c) % 65521`).
-- Internal nodes call 16 child functions in sequence and check every intermediate return value against its expected checkpoint.
-- `pub fn main() -> u8` checks the final root answer and returns `0` on match or `1` on mismatch.
+## Fairness, Scope, and Architecture Transparency
 
-Because `workload.rs` exports `pub fn main() -> u8`, **Side A (`rustc`)** compiles it with zero edits through the 3-line pure Rust [driver.rs](driver.rs):
+We want this comparison to stand up to strict compiler-engineering scrutiny. Here is what is identical and what differs:
 
-```rust
-mod workload;
+1. **Identical bytes, hardware, and pass/fail contract:** Every rung (`10k`, `100k`, `1m`, `1b`) feeds the exact same unmodified `workload.rs` file (SHA-256 verified before and after both builds) into `rustc` (via the 3-line pure Rust [driver.rs](driver.rs)) and Omega 2.1 (`omc --mode rust --stream`). Both produce standalone native executables that must exit `0` on the valid input and exit `1` when the final comparison constant is mutated.
+2. **No sandbagging `rustc`:** We benchmarked `rustc` in three modes, including its fastest production configuration (`-C opt-level=0 -C debuginfo=0 -C overflow-checks=no -C panic=abort -C codegen-units=256 -C link-arg=-fuse-ld=mold`) and its fastest experimental compile-speed backend (`nightly` Cranelift + `256 CGUs` + `mold`), using all 20 cores. The live side-by-side videos pit Omega 2.1 against **whichever Rust setup was fastest on that rung**.
+3. **Why `rustc` has no streaming mode:** `rustc` loads the entire crate into an in-memory `SourceMap` indexed by 32-bit `BytePos(u32)` offsets, imposing a hard **4 GiB (`4,294,967,295` B)** limit on a single crate's source bytes regardless of RAM. That is why `1b` (`57.44 GB`) is `NOT_RUN` for `rustc`.
+4. **General-purpose compiler vs specialized streaming backend:** `rustc` compiles full Rust (macros, name resolution, type inference, trait solving, borrow checking, MIR, and LLVM/Cranelift codegen). Omega 2.1's `--mode rust --stream` is a single-pass streaming frontend for this scalar Rust subset (`u32` arithmetic, function calls, checkpoint `if`s). This benchmark measures end-to-end compilation and execution on this connected scalar Rust workload; it does not claim full Rust language coverage.
+5. **What Omega 2.1 emits (audited transparently):** Every Omega 2.1 binary is checked by an independent pure-Omega binary reader ([source/layout.om](source/layout.om), [source/layout-spark.om](source/layout-spark.om), [source/layout-apple.om](source/layout-apple.om)). At 1B lines, Omega 2.1 deduplicates function bodies into **4 native machine-code templates (`10,624 B` ARM64 / `10,520 B` x86-64)** paired with **7,785,251,628 B of per-function operand and checkpoint records** in one flat ELF64 executable, executing all `910,521,512` arithmetic steps and all `17,895,697` functions at runtime (confirmed by negative controls and 20-57s of real CPU execution).
 
-fn main() -> std::process::ExitCode {
-    std::process::ExitCode::from(workload::main())
-}
-```
-
-```bash
-# Side A: rustc compiles workload.rs (SHA-256 verified before and after)
-rustc -C opt-level=0 driver.rs -o prog_rustc && ./prog_rustc
-
-# Side B: swap rustc for Omega 2.1 on the EXACT SAME workload.rs bytes
-./omc --mode rust --stream --target a64linux --out prog_omega < workload.rs && ./prog_omega
-```
-
-## Architecture Transparency (What Omega 2.1 Emits)
-
-Every Omega 2.1 binary is audited by an independent pure-Omega binary reader ([source/layout.om](source/layout.om) for x86-64 Linux, [source/layout-spark.om](source/layout-spark.om) for ARM64 Linux, [source/layout-apple.om](source/layout-apple.om) for Apple Silicon macOS). At 1,000,000,000 lines, the audited structure is:
-
-| Audit Metric | Value (ARM64 Spark) | Value (x86-64 Cloud VM) |
+| Independent ELF Audit Metric (1B Lines) | ARM64 Spark (`a64linux`) | x86-64 Cloud VM (`x86linux`) |
 | --- | ---: | ---: |
 | `helper_functions` | 17,895,697 | 17,895,697 |
 | `leaf_functions` | 16,777,216 | 16,777,216 |
@@ -78,9 +96,27 @@ Every Omega 2.1 binary is audited by an independent pure-Omega binary reader ([s
 | `executable_total_bytes` | 7,785,262,408 B | 7,785,262,304 B |
 | `compact_arithmetic_steps` | 910,521,512 (100%) | 910,521,512 (100%) |
 
-Omega 2.1's streaming Rust frontend compiles the 17.9M functions into **4 deduplicated native machine-code templates (~10.5 KB)** paired with **7.78 GB of per-function operand and checkpoint records** inside one native ELF64 executable. Every arithmetic step and every checkpoint is parsed from the Rust source stream, encoded into the binary, audited, and executed at runtime (as proven by flipping a single coefficient or comparison constant and observing exit `1`).
+---
 
-This comparison measures complete end-to-end build and run paths on this specific connected scalar Rust workload. `rustc` is a general-purpose whole-crate compiler with borrow checking, trait resolution, full language coverage, and LLVM code generation; Omega 2.1's `--mode rust --stream` is a specialized streaming scalar Rust compiler mode designed for linear-time, low-memory compilation of massive files.
+## How the Same-Bytes Swap Works
+
+```rust
+// driver.rs (3-line pure Rust entry wrapper; workload.rs stays 100% untouched)
+mod workload;
+
+fn main() -> std::process::ExitCode {
+    std::process::ExitCode::from(workload::main())
+}
+```
+
+```bash
+# Side A: tuned rustc compiles workload.rs (SHA-256 verified before and after)
+rustc -C opt-level=0 -C debuginfo=0 -C overflow-checks=no -C panic=abort \
+      -C codegen-units=256 -C link-arg=-fuse-ld=mold driver.rs -o prog_rustc && ./prog_rustc
+
+# Side B: swap rustc for Omega 2.1 on the EXACT SAME workload.rs bytes
+./omc --mode rust --stream --target a64linux --out prog_omega < workload.rs && ./prog_omega
+```
 
 ## Reproduce Locally (Linux x86-64 / ARM64 or macOS ARM64)
 
@@ -93,21 +129,20 @@ Prerequisites: `bash`, `curl`, `sha256sum` (or `shasum`), `zstd`, GNU `/usr/bin/
 # Run the full 1-billion-line Omega 2.1 benchmark (downloads 11.80 GB 1b.rs.zst from Hugging Face; allow >= 35 GB free disk)
 ./scripts/bench.sh 1b
 
-# Or generate workloads locally instead of downloading from Hugging Face (byte-identical SHA-256 verified)
-./scripts/bench.sh --source gen ladder
+# Verify downloaded dataset files independently
+./scripts/verify_dataset.sh data/
 ```
 
-To verify downloaded dataset files independently:
+To record your own live side-by-side videos (requires `Xvfb`, `tmux`, `gnome-terminal`, `inotifywait`, `ffmpeg`):
 
 ```bash
-./scripts/verify_dataset.sh data/
-# Add VERIFY_DECOMPRESSED=1 to also hash the full 57.44 GB decompressed 1b.rs.zst stream
-VERIFY_DECOMPRESSED=1 ./scripts/verify_dataset.sh data/
+./scripts/record_side_by_side.sh 100k data/100k.rs tools/BigChongus-2.1/a64linux out-100k.mp4 llvm-tuned
+./scripts/record_1b_bitstream.sh data/1b.rs.zst tools/BigChongus-2.1/a64linux out-1b.mp4
 ```
 
 ## Reproduce in Google Colab (Free x86-64 CPU Runtime)
 
-1. Open [notebooks/BigChongus_2_Rust_vs_Omega21_Colab.ipynb](notebooks/BigChongus_2_Rust_vs_Omega21_Colab.ipynb) in Google Colab (standard CPU runtime, no GPU needed).
+1. Open [BigChongus_2_Rust_vs_Omega21_Colab.ipynb](https://colab.research.google.com/github/drakestapleton/bigchongus-2/blob/main/notebooks/BigChongus_2_Rust_vs_Omega21_Colab.ipynb) in Google Colab (standard CPU runtime, no GPU needed).
 2. Run **Cell 1** to verify `x86_64`, install `zstd`/`time`/`rustc`, and download + SHA-256 verify the pinned Omega 2.1.0 RC kit from Hugging Face.
 3. Run **Cell 2** for the live side-by-side `rustc` vs Omega 2.1 ladder (`10k`, `100k`, `1m`).
 4. Run **Cell 3** for the live 1-billion-line (`57.44 GB`) Omega 2.1 benchmark, labeled 10-line ELF audit, `program.sha256`, peak RSS, execution time, and all negative controls.

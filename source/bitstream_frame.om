@@ -1,0 +1,110 @@
+om2
+note SPDX-License-Identifier: MIT
+note Format up to 140 raw bytes from stdin into 28 ANSI-colored terminal lines
+note (5 bytes = 82 cols per row) showing 64-bit byte offset, live binary bitstream, and hex.
+global inbuf uchar 140
+global outbuf uchar 8192
+global pos ulong 1
+global argbuf uchar 32
+text hex "0123456789abcdef"
+text s_off "[38;5;242m0x"
+text s_sep "[38;5;238m | "
+text s_bit "[1;36m"
+text s_hex "[38;5;220m"
+text s_end "[0m\n"
+
+fn putc ch uchar to void
+p = get pos 0
+if lt p len outbuf
+put outbuf p ch
+put pos 0 add p 1
+end
+end
+
+fn put_ansi s view uchar * to void
+putc uchar 27
+for i ulong len s bound 64
+putc get s i
+end
+end
+
+fn put_hex_byte b ulong to void
+putc get hex and shr b 4 15
+putc get hex and b 15
+end
+
+fn put_hex_u64 v ulong to void
+for i ulong 16 bound 16
+shift = mul sub ulong 15 i 4
+nib = and shr v shift 15
+putc get hex nib
+end
+end
+
+fn put_bits b ulong to void
+for i ulong 8 bound 8
+shift = sub ulong 7 i
+bit = and shr b shift 1
+if eq bit 0
+putc uchar 48
+else
+putc uchar 49
+end
+end
+end
+
+fn main to int
+off = ulong 0
+if ge argcnt 2
+an = argread 1 argbuf 0 len argbuf
+if gt an 0
+for i ulong ulong an bound 32
+ch = get argbuf i
+if and ge ch 48 le ch 57
+off = add mul off 10 sub ulong ch 48
+end
+end
+end
+end
+got = ulong 0
+while lt got 140 bound 140
+n = read 0 inbuf got sub ulong 140 got
+if le n 0
+break
+end
+got = add got ulong n
+end
+rows = div got 5
+for r ulong rows bound 28
+base = mul r 5
+put_ansi view s_off
+put_hex_u64 add off base
+put_ansi view s_sep
+put_ansi view s_bit
+for j ulong 5 bound 5
+put_bits ulong get inbuf add base j
+if lt j 4
+putc uchar 32
+end
+end
+put_ansi view s_sep
+put_ansi view s_hex
+for j ulong 5 bound 5
+put_hex_byte ulong get inbuf add base j
+if lt j 4
+putc uchar 32
+end
+end
+put_ansi view s_end
+end
+p = get pos 0
+i = ulong 0
+while lt i p bound 8192
+w = write int 1 outbuf i sub p i
+if le w 0
+exit 74
+end
+i = add i ulong w
+end
+ret 0
+end

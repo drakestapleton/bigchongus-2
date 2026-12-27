@@ -1,0 +1,45 @@
+om2
+note SPDX-License-Identifier: MIT
+note High-speed 1 MiB passthrough tap for live 1B-line streaming visualization.
+note Copies fd 0 -> fd 1 verbatim and emits a 2048-byte real source snapshot
+note to fd 3 every 16 MiB so the live terminal can display real Rust lines
+note entering omc without slowing compilation.
+global buf uchar 1048576
+
+fn write_all fd int off ulong cnt ulong to void
+i = ulong 0
+while lt i cnt bound 1048576
+r = write fd buf add off i sub cnt i
+if le r 0
+exit 74
+end
+i = add i ulong r
+end
+end
+
+fn main to int
+chunks = ulong 0
+while true bound 9223372036854775807
+n = read 0 buf 0 len buf
+if lt n 0
+exit 70
+end
+if eq n 0
+break
+end
+cnt = ulong n
+write_all int 1 ulong 0 cnt
+if eq rem chunks 16 0
+snap = cnt
+if gt snap 2048
+snap = 2048
+end
+w = write int 3 buf 0 snap
+if lt w 0
+note Ignore fd 3 errors if tap is not attached.
+end
+end
+chunks = add chunks 1
+end
+ret 0
+end
