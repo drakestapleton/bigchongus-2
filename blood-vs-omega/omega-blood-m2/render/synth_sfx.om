@@ -282,12 +282,14 @@ text tk_ao "attn_omega_ms"
 text tk_ab "attn_blood_ms"
 text tk_to "ttft_omega_ms"
 text tk_tb "ttft_blood_ms"
+text tk_co "compile_omega_ms"
+text tk_cb "compile_blood_ms"
 
 fn load_metrics to void
-  put mval 0 ulong 295
-  put mval 1 ulong 840
-  put mval 2 ulong 9200
-  put mval 3 ulong 31000
+  put mval 0 ulong 474
+  put mval 1 ulong 951
+  put mval 2 ulong 7900
+  put mval 3 ulong 458200
   ac = argcnt
   if lt ac 2
     ret
@@ -340,10 +342,10 @@ fn load_metrics to void
         if match_key ls klen view tk_ab
           put mval 1 v
         end
-        if match_key ls klen view tk_to
+        if or match_key ls klen view tk_co match_key ls klen view tk_to
           put mval 2 v
         end
-        if match_key ls klen view tk_tb
+        if or match_key ls klen view tk_cb match_key ls klen view tk_tb
           put mval 3 v
         end
       end
@@ -371,11 +373,11 @@ fn load_metrics to void
     if gt rt 0.92
       rt = 0.92
     end
-    if lt rt 0.15
-      rt = 0.15
+    if lt rt 0.03
+      rt = 0.03
     end
-    note Beat 7 starts at 13.0s, spans 1.75s active dial
-    t_t = add 13.0 mul 1.75 rt
+    note Beat 7 starts at 13.0s, spans 1.72s active dial
+    t_t = add 13.0 mul 1.72 rt
     put ist 2 ulong mul t_t 48000.0
   end
 end

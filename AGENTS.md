@@ -74,7 +74,7 @@ OMC=/path/to/omc BLOOD=/path/to/blood TASKSET="taskset -c 16-19" \
   bash blood-vs-omega/250k-compile-race/repro.sh
 ```
 
-- **Apple M2 full-compiler swap (`blood-vs-omega/omega-blood-m2/`):** Staged artifacts (`baseline.json`, `UPSTREAM_SHA256.txt`, Metal kernels, pure-Omega renderer). Do not claim final M2 head-to-head qualification until physical Apple M2 receipts are landed.
+- **Apple M2 full-compiler swap (`blood-vs-omega/omega-blood-m2/` & `receipts/macos-m2-omega-blood/`):** Verified physical Apple M2 results (`330 KB` vs `667 KB`, `68.1 ms` vs `2,701.9 ms` cold compile, `4.79 ms` vs `9.49 ms` shared-prefix attention, `288` vs `235 tok/s` 16-agent decode, `9/9` parity, honest short-prompt warm TTFT `479.4` vs `380.9 ms`), 38s 1080p60 video (`videos/omega-blood-m2-vs-bloodcpp.mp4`), and 8 photographs (`photos/`). See `receipts/macos-m2-omega-blood/run.txt` for exact Apple M2 reproduction commands.
 
 ### 2.3 BigChongus 1 Archive (`bigchongus-1/`)
 

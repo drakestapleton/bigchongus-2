@@ -54,8 +54,8 @@ blood_kb	999
 omega_kb	111
 attn_blood_ms	12.00
 attn_omega_ms	2.00
-ttft_blood_ms	400
-ttft_omega_ms	80
+compile_blood_ms	4000
+compile_omega_ms	50
 toks_blood	200
 toks_omega	500
 demo_toks	350
@@ -67,6 +67,12 @@ EOF
 "$WORK/render_video" --metrics "$WORK/alt_metrics.tsv" --demo "$DIR/placeholder_demo_capture.txt" --frame 480 --ppm "$WORK/f480_alt.ppm"
 halt="$(sha256sum "$WORK/f480_alt.ppm" | awk '{print $1}')"
 [ "$ha" != "$halt" ] || { echo "FAIL: mutated metrics.tsv produced identical frame!" >&2; exit 1; }
+# Also verify Beat 7 & Beat 8 COLD COMPILE dials/slam react dynamically to compile_*_ms
+"$WORK/render_video" --metrics "$DIR/placeholder_metrics.tsv" --demo "$DIR/placeholder_demo_capture.txt" --frame 960 --ppm "$WORK/f960_def.ppm"
+"$WORK/render_video" --metrics "$WORK/alt_metrics.tsv" --demo "$DIR/placeholder_demo_capture.txt" --frame 960 --ppm "$WORK/f960_alt.ppm"
+h960a="$(sha256sum "$WORK/f960_def.ppm" | awk '{print $1}')"
+h960b="$(sha256sum "$WORK/f960_alt.ppm" | awk '{print $1}')"
+[ "$h960a" != "$h960b" ] || { echo "FAIL: mutated compile_*_ms produced identical Beat 8 frame!" >&2; exit 1; }
 # Verify top-center pixel (960, 24) has NO preview badge when data_badge is omitted (dimmed black BG vs cyan badge)
 "$WORK/render_video" --metrics "$WORK/alt_metrics.tsv" --demo "$DIR/placeholder_demo_capture.txt" --frame 2100 --ppm "$WORK/f2100_nobadge.ppm"
 "$WORK/render_video" --metrics "$DIR/placeholder_metrics.tsv" --demo "$DIR/placeholder_demo_capture.txt" --frame 2100 --ppm "$WORK/f2100_badge.ppm"

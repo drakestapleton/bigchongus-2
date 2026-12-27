@@ -107,8 +107,8 @@ fn init_default_metrics to void
   put m_num 1 ulong 15800
   put m_num 2 ulong 840
   put m_num 3 ulong 295
-  put m_num 4 ulong 31000
-  put m_num 5 ulong 9200
+  put m_num 4 ulong 458200
+  put m_num 5 ulong 7900
   put m_num 6 ulong 13800
   put m_num 7 ulong 26400
   put m_num 8 ulong 24200
@@ -183,11 +183,11 @@ fn load_metrics_file to void
           set_mslot_buf 3 vs vlen
           put m_num 3 parse_m_dec100 vs le_p
         end
-        if m_key_eq ls klen view mk_ttft_b
+        if or m_key_eq ls klen view mk_comp_b m_key_eq ls klen view mk_ttft_b
           set_mslot_buf 4 vs vlen
           put m_num 4 parse_m_dec100 vs le_p
         end
-        if m_key_eq ls klen view mk_ttft_o
+        if or m_key_eq ls klen view mk_comp_o m_key_eq ls klen view mk_ttft_o
           set_mslot_buf 5 vs vlen
           put m_num 5 parse_m_dec100 vs le_p
         end

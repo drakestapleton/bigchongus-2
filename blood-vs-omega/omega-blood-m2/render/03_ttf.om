@@ -809,6 +809,18 @@ fn sb_fixed2 v100 ulong to void
   sb_byte uchar add rem f 10 48
 end
 
+note Format millisecond integer ms as "<ms> ms" when < 1000, or "<S.CC> s" when >= 1000
+fn sb_ms_or_sec ms ulong to void
+  if ge ms 1000
+    cs = div add ms 5 10
+    sb_fixed2 cs
+    sb_str view tx_sec
+  else
+    sb_u64 ms
+    sb_str view tx_ms
+  end
+end
+
 fn next_slot pos ulong n ulong to ulong
   b0 = ulong get sbuf pos
   if lt b0 128
