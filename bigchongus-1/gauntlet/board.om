@@ -1,0 +1,257 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Read only the archived nine-round v1 protocol. Recheck order, exits,
+note median values and ranks before rendering the comparison.
+global one uchar 1
+global raw uchar *
+global start_at ulong 124
+global ends ulong 124
+global values ulong 27
+global medians ulong 3
+global rank_order ulong 3
+global seen uint 3
+global digits uchar 20
+text om "omc"
+text rs "rustc"
+text bl "blood"
+text top "round"
+text bottom "rank"
+text a "<tr><td>"
+text b "</td><th scope='row'>"
+text c "</th><td class='bar'><meter min='0' max='"
+text d "' value='"
+text e "'></meter></td><td>"
+text f "</td></tr>\n"
+text dot "."
+text zero "0"
+text unit " ms"
+text row "<tr><th scope='row'>"
+text cell "</td><td>"
+text first "</th><td>"
+text table_end "</tbody></table>"
+text detail "<details><summary>All nine rounds in milliseconds</summary><div class='scroll'><table><thead><tr><th>Round</th><th>omc</th><th>rustc</th><th>blood</th></tr></thead><tbody>"
+text closer "</div></details>\n"
+
+fn say s view uchar * to void
+if ne write int 1 s ulong 0 len s long len s
+exit 74
+end
+end
+
+fn number v ulong to void
+p = ulong 20
+n = v
+while gt p 0 bound 20
+p = sub p 1
+put digits p uchar add ulong 48 rem n 10
+n = div n 10
+if eq n 0
+break
+end
+end
+if ne write int 1 digits p sub ulong 20 p long sub ulong 20 p
+exit 74
+end
+end
+
+fn ms v ulong to void
+u = div add v 500 1000
+number div u 1000
+say dot
+frac = rem u 1000
+if lt frac 100
+say zero
+end
+if lt frac 10
+say zero
+end
+number frac
+end
+
+fn same idx ulong s view uchar * to bool
+p = get start_at idx
+if ne sub get ends idx p len s
+ret false
+end
+for i ulong len s bound 65536
+if ne get raw add p i get s i
+ret false
+end
+end
+ret true
+end
+
+fn tool idx ulong to ulong
+if same idx om
+ret 0
+end
+if same idx rs
+ret 1
+end
+if same idx bl
+ret 2
+end
+exit 65
+end
+
+fn parse_num idx ulong to ulong
+p = get start_at idx
+q = get ends idx
+if or eq p q gt sub q p 18
+exit 65
+end
+n = ulong 0
+while lt p q bound 18
+v = ulong get raw p
+if or lt v 48 gt v 57
+exit 65
+end
+n = add mul n 10 sub v 48
+p = add p 1
+end
+ret n
+end
+
+fn main to int
+count = ulong 0
+p = ulong 0
+pos = ulong 0
+cols = ulong 0
+while true bound 9223372036854775807
+k = read int 0 one 0 ulong 1
+if lt k 0
+ret 65
+end
+if eq k 0
+break
+end
+v = get one 0
+if ge count 124
+ret 65
+end
+if or eq v 9 eq v 10
+put start_at count p
+put ends count pos
+count = add count 1
+cols = add cols 1
+if eq v 10
+if lt count 113
+if ne cols 4
+ret 65
+end
+else
+if ne cols 3
+ret 65
+end
+end
+cols = 0
+end
+p = pos
+else
+if ge pos len raw
+rc = enlarge raw add pos 4096
+if lt rc 0
+ret 70
+end
+end
+put raw pos v
+pos = add pos 1
+end
+end
+if or ne count 124 ne cols 0
+ret 65
+end
+if not and same 0 top same 112 bottom
+ret 65
+end
+for i ulong 27 bound 27
+off = add ulong 4 mul i 4
+round = div i 3
+id = tool add off 1
+if or ne parse_num off add round 1 ne id rem add round i 3
+ret 66
+end
+duration = parse_num add off 2
+if or eq duration 0 ne parse_num add off 3 0
+ret 67
+end
+put values add mul round 3 id duration
+end
+last_time = ulong 0
+for j ulong 3 bound 3
+idx = add ulong 115 mul j 3
+id = tool add idx 1
+m = parse_num add idx 2
+if or ne get seen id 0 lt m last_time
+ret 68
+end
+put seen id 1
+put rank_order j id
+smaller = ulong 0
+larger = ulong 0
+for k ulong 9 bound 9
+t = get values add mul k 3 id
+if lt t m
+smaller = add smaller 1
+end
+if gt t m
+larger = add larger 1
+end
+end
+if or gt smaller 4 gt larger 4
+ret 69
+end
+place = ulong 1
+for z ulong j bound 3
+if lt get medians get rank_order z m
+place = add place 1
+end
+end
+if ne place parse_num idx
+ret 70
+end
+put medians id m
+last_time = m
+end
+for j ulong 3 bound 3
+id = get rank_order j
+say a
+number parse_num add ulong 115 mul j 3
+say b
+if eq id 0
+say om
+else
+if eq id 1
+say rs
+else
+say bl
+end
+end
+say c
+number last_time
+say d
+number get medians id
+say e
+ms get medians id
+say unit
+say f
+end
+say table_end
+say detail
+for n ulong 9 bound 9
+say row
+number add n 1
+say first
+for t ulong 3 bound 3
+if gt t 0
+say cell
+end
+ms get values add mul n 3 t
+end
+say f
+end
+say table_end
+say closer
+ret 0
+end

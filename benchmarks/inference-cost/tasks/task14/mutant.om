@@ -1,0 +1,5 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+fn power_mod_u32 a uint b uint to uint
+ret mul a b
+end

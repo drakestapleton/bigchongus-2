@@ -1,0 +1,1 @@
+nice -n 19 ionice -c3 prlimit --as=85899345920 -- rustc --crate-type lib --emit=obj -C panic=abort -C overflow-checks=no -C symbol-mangling-version=v0 main.blood -o bench.o

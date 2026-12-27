@@ -1,0 +1,8 @@
+2026-12-26T23:48:20Z
+Linux aarch64
+9f4b27ad09d5f7016b11beb22a0517377d06ab81f6bdfc233c1df297c75a2af7  omc
+93d72c9881f910c1af62eb9d905cd66b2e900be76bf2818aa61c9a84d985215c  stream
+stream 1000000000000 | omc --mode rust --out bench
+omc: uncol I/O error
+generator and compiler exit codes: 124 61
+2026-12-26T23:48:29Z

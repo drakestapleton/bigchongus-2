@@ -1,0 +1,18 @@
+pack
+572c156281b4f9369c10f15f32eb02d40ef4190a89953f255d56ee68c4e6de84  main.blood
+ok: built main -> bl
+pack om 1
+pack bl 1
+pack rs 1
+sort
+e0b9c789fb7e8dbf5d65bc55f06c5718de6333b0e17a425d70eb54d1df3fe749  main.blood
+ok: built main -> bl
+sort om 1
+sort bl 1
+sort rs 1
+shuffle
+eb06962bb596e750d6cd593da453792fbfecdad7be517eebb222f561371c82a7  main.blood
+ok: built main -> bl
+shuffle om 1
+shuffle bl 1
+shuffle rs 1

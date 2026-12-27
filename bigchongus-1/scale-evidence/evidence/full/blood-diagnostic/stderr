@@ -1,0 +1,23 @@
+blood trap: arena_out_of_memory in std.bytes.to_str (expr 4)
+backtrace:
+  #0 __blood_rt_trap (0xc30b31120854)
+  #1 std.rt.buf_alloc_checked_aligned (0xc30b335579a4)
+  #2 std.rt.str_copy_bytes_heap (0xc30b33560afc)
+  #3 std.bytes.to_str (0xc30b33597970)
+  #4 blood_blood.drive.qv2_text (0xc30b31ea16d8)
+  #5 blood_blood.drive.capture_file (0xc30b3313f048)
+  #6 blood_blood.drive.query_v2_capture_with_ops (0xc30b3313ffa4)
+  #7 blood_blood.drive.query_v2_capture_profiled (0xc30b31e27e3c)
+  #8 blood_blood.drive.qv2_run_in_resident_body_0d2addb57983bf33c5867 (0xc30b326295c4)
+  #9 blood_blood.drive.qv2_run_with_warnings_034111e24347f958f62db96c (0xc30b327dcd38)
+  #10 blood_blood.drive.qv2_run_observing_cc_70a25f5985bf095bcd0001acc (0xc30b31fe7798)
+  #11 blood_blood.drive.qv2_run_in_with_5e20c5cd7358387c2d117499eca4ca (0xc30b32588074)
+  #12 blood_blood.drive.qv2_run_in_742399db60481134f8d128d3da574cc6cce (0xc30b32efbed8)
+  #13 blood_blood.drive.dispatch_query_v2 (0xc30b31a8bcf0)
+  #14 blood_blood.drive.drive_run_parsed (0xc30b32bbcf6c)
+  #15 blood_blood.drive.drive_route_with_db_origin (0xc30b32255884)
+  #16 blood_blood.drive.main (0xc30b3164f41c)
+  #17 main (0xc30b3150d614)
+  #18 0xf464008c84c0
+  #19 0xf464008c8594
+  #20 _start (0xc30b3150d4ec)

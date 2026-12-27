@@ -1,0 +1,66 @@
+BigChongus   |   Linux AArch64 and x86-64   |   MIT
+
+Extract BigChongus.tar.gz in a fresh directory. Run from inside BigChongus.
+Use only tools you trust. The runner launches programs from PATH and
+executes the resulting binaries. It replaces its own chonker-* outputs.
+
+    sha256sum -c SHA256SUMS
+    ./race-$(uname -m) all > my-results.tsv
+    cat my-results.tsv
+
+You can run just one tool with omc, blood or rustc instead of all.
+You need GNU coreutils and the selected compilers on PATH. The Rust path
+also uses GNU nm and cc. Blood needs its standard store and Clang/LLD.
+Install the compilers separately. The kit contains the benchmark tools.
+To rebuild the runner with native Omega, run
+
+    omc --out my-race <race.om
+    ./my-race all
+
+The source is main.blood in all three cases. Keep its final LF.
+The runner verifies the source and package metadata before and after
+every build. It rotates the starting compiler through nine serial rounds.
+The median covers process start through linked executable. Regular caches
+remain enabled. The output test and hash checks are outside the timer.
+Any failed build, hash check or nonzero program exit stops the run.
+Each function consumes the prior state. Code in main checks each result.
+Change the final expected state by one to test the refusal. The original
+input manifest must reject the change. A manually compiled altered file
+should exit 1 on execution.
+
+Manual commands for one pass, from this directory
+
+    omc --mode rust --out chonker-om <main.blood
+    blood build main -o chonker-blood
+    rustc --crate-type lib --emit=obj -C panic=abort -C overflow-checks=no -C symbol-mangling-version=v0 main.blood -o chonker.o
+    symbol=$(nm --defined-only -j chonker.o | grep '4main$')
+    cc chonker.o "-Wl,--defsym=main=$symbol" -o chonker-rust
+
+Rust treats this main as a public library function. Its native executable
+entry rules require another return type. The linker aliases the existing
+symbol to main without editing source. This relies on the tested Linux ABI
+returning the low byte as process status. It is not a portable Rust ABI.
+No calculation exceeds u32. Profiles and runtime dependencies differ.
+Use these results only for this workload, OS, machine and tool versions.
+
+To regenerate the input and the earlier depth stress case
+
+    omc --out generate <chonker.om
+    ./generate | cmp main.blood -
+    ./generate depth > depth.txt.fixture
+
+For the depth test, rename depth.txt.fixture to main.blood in a separate working copy and
+use the manual commands. Keep depth results apart from the timed ranking.
+To share results include the TSV, platform, versions, tool hashes, load
+and cache conditions. The runner stores its output locally.
+
+Separate six-language gauntlet (requires omc)
+
+    omc --out gauntlet < gauntlet.om
+    ./gauntlet "$(command -v omc)"
+
+Run in a fresh kit directory. The script compiles six small fixtures
+with omc in C, Rust, Python, JavaScript, Zig and Go modes. Each stage
+passes its exit byte to the next. A native Omega calculation checks every
+result. The script replaces gauntlet.src and gauntlet.bin as it goes.
+This is a frontend interoperability check, separate from timing BigChongus.

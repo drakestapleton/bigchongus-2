@@ -1,0 +1,5 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+fn max3_i32 a int b int c int to int
+ret a
+end

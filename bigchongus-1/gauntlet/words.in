@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: MIT
+// Deterministic word stream. Odd multipliers permute all positions modulo 256.
+pub fn original(base: u32, pos: u32) -> u32 {
+    let x: u32 = base * 256 + pos;
+    let t: u32 = (x * 4051 + 73) % 65521;
+    return word((t * t % 65521) % 16);
+}
+pub fn shuffled(base: u32, pos: u32) -> u32 {
+    return original(base, (pos * 149 + 37) % 256);
+}
+pub fn pack4(a: u32, b: u32, c: u32, d: u32) -> u32 {
+    return code(a) + code(b) * 16 + code(c) * 256 + code(d) * 4096;
+}
+// One histogram lane holds four independent byte counters.
+pub fn lane(w: u32, group: u32) -> u32 {
+    let id: u32 = code(w);
+    if id == group { return 1; };
+    if id == group + 1 { return 256; };
+    if id == group + 2 { return 65536; };
+    if id == group + 3 { return 16777216; };
+    return 0;
+}
+pub fn readback(base: u32, pos: u32, group: u32) -> u32 {
+    let a: u32 = shuffled(base, pos);
+    let b: u32 = shuffled(base, pos + 1);
+    let c: u32 = shuffled(base, pos + 2);
+    let d: u32 = shuffled(base, pos + 3);
+    let packet: u32 = pack4(a,b,c,d);
+    let e: u32 = word(packet % 16);
+    let f: u32 = word(packet / 16 % 16);
+    let g: u32 = word(packet / 256 % 16);
+    let h: u32 = word(packet / 4096);
+    if e != a { return 4294967295; };
+    if f != b { return 4294967295; };
+    if g != c { return 4294967295; };
+    if h != d { return 4294967295; };
+    return lane(e,group) + lane(f,group) + lane(g,group) + lane(h,group);
+}
+pub fn merge(x: u32, y: u32) -> u32 {
+    if x == 4294967295 { return x; };
+    if y == 4294967295 { return y; };
+    return x + y;
+}
+pub fn histogram(base: u32, pos: u32, size: u32, group: u32) -> u32 {
+    if size == 4 { return readback(base,pos,group); };
+    let half: u32 = size / 2;
+    return merge(histogram(base,pos,half,group),histogram(base,pos+half,half,group));
+}
+pub fn population(x: u32) -> u32 {
+    return x % 256 + x / 256 % 256 + x / 65536 % 256 + x / 16777216;
+}
+pub fn selectword(x: u32, group: u32, rank: u32) -> u32 {
+    let one: u32 = x % 256;
+    let two: u32 = one + x / 256 % 256;
+    let three: u32 = two + x / 65536 % 256;
+    if rank < one { return word(group); };
+    if rank < two { return word(group+1); };
+    if rank < three { return word(group+2); };
+    return word(group+3);
+}
+// Counting sort, read at the requested rank without allocating a second list.
+pub fn sorted(a: u32, b: u32, c: u32, d: u32, rank: u32) -> u32 {
+    let one: u32 = population(a);
+    let two: u32 = one + population(b);
+    let three: u32 = two + population(c);
+    if rank < one { return selectword(a,0,rank); };
+    if rank < two { return selectword(b,4,rank-one); };
+    if rank < three { return selectword(c,8,rank-two); };
+    return selectword(d,12,rank-three);
+}
+// A second permutation reads all ranks. Rebuild one lane of the sorted result.
+pub fn again(a: u32, b: u32, c: u32, d: u32, group: u32, node: u32) -> u32 {
+    if node >= 256 {
+        let pos: u32 = (node * 91 + 13) % 256;
+        if pos > 0 {
+            if sorted(a,b,c,d,pos-1) > sorted(a,b,c,d,pos) { return 4294967295; };
+        };
+        return lane(sorted(a,b,c,d,pos),group);
+    };
+    return merge(again(a,b,c,d,group,node*2),again(a,b,c,d,group,node*2+1));
+}
+pub fn block(base: u32, e: u32, f: u32, g: u32, h: u32) -> u32 {
+    let a: u32 = histogram(base,0,256,0);
+    let b: u32 = histogram(base,0,256,4);
+    let c: u32 = histogram(base,0,256,8);
+    let d: u32 = histogram(base,0,256,12);
+    if a != e { return 1; };
+    if b != f { return 2; };
+    if c != g { return 3; };
+    if d != h { return 4; };
+    if again(a,b,c,d,0,1) != a { return 5; };
+    if again(a,b,c,d,4,1) != b { return 6; };
+    if again(a,b,c,d,8,1) != c { return 7; };
+    if again(a,b,c,d,12,1) != d { return 8; };
+    return 0;
+}

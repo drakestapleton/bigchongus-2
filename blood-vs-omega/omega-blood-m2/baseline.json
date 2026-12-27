@@ -331,7 +331,7 @@
       "all_finite": true
     },
     "gate0_mm_8rows_28L": {
-      "cmd": "./gate0_run mm /Users/drakestapleton/work/blood-challenge/models/l32-3b-q4_0.gguf /tmp/gate0_fixtures_seed7 /tmp/gate0_out/mm.bin",
+      "cmd": "./gate0_run mm ~/work/blood-challenge/models/l32-3b-q4_0.gguf /tmp/gate0_fixtures_seed7 /tmp/gate0_out/mm.bin",
       "runs": [
         {
           "run": 1,

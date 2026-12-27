@@ -1,0 +1,5 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+fn isqrt_u32 x uint to uint
+ret div x 2
+end

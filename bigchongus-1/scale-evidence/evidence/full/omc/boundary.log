@@ -1,0 +1,8 @@
+16777215 control/input-16777215
+84df069a878b9c66ed98fac22bba537c30f28f4c189b3633c221b733af0d45e6  control/input-16777215
+omc exit 0
+program exit 0
+16777216 control/input-16777216
+63e6f91ab0454e10b9c461237b354bb2aa6362300e52c7e600f82002a38ae2f8  control/input-16777216
+omc: uncol I/O error
+omc exit 61

@@ -1,0 +1,28 @@
+BigChongus Words | Linux | MIT
+
+Extract BigChongus-Words.tar.gz in a fresh directory, enter BigChongus-Words
+and use the same runner as the arithmetic test. Run only trusted tools.
+
+This edition uses one main.blood that is valid in both languages. There
+is no preprocessing or translation between compiler invocations. Omega
+uses its Rust frontend. This tests the shared subset, including recursive
+calls, unsigned arithmetic and branching. It does not establish support
+for arbitrary Blood programs.
+
+Each block of 256 words is shuffled by an affine permutation. Dictionary
+coding packs four ASCII words into the low 16 bits of a u32. Decoding
+must reproduce every word in memory. The program streams four passes
+over each block to count the words. A counting sort answers rank queries.
+A second permutation visits every sorted rank, checks adjacent ordering
+and sorts by counting again. Both histograms must agree with the direct
+array counts generated in Omega. No disk I/O or global sort is measured.
+
+To reproduce the exact fixture with Omega
+    omc --out generate < words.om
+    ./generate < words.in | cmp main.blood -
+    ./generate count
+
+In separate copies, change code(b) * 16 to code(b) * 15, group+3 to
+group+2 in selectword, or node * 91 to node * 90. For each single edit
+the manifest should fail. With the manual commands in RUN.txt, each altered
+program should compile and return 1. The reference exits are in controls.log.

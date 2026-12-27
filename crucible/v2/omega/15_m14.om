@@ -1,0 +1,282 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note bench/aien_crucible/v2/omega/15_m14.om
+note Module M14: Strict IEEE-754 Matrix Multiply (f64+f32) & Radix-2 1D FFT.
+note Uses pinned octant-reduced Horner Taylor sin/cos hex constants (NO libm, NO FMA, NO FTZ).
+note Uses shared sc_u64_0..1 (f64 A, BT, FFT re/im via bitcast) and sc_u32_0..1 (f32 A, BT via bitcast).
+note Streams matmul C directly into SHA-256 (standalone Pure Omega matrix pool) with stack row_a for unit-stride dot product.
+
+text m14_t_mat "mat="
+text m14_t_fft ",fft="
+text m14_t_end ",fma=off,ftz=0"
+
+fn m14_poly_sin r f64 to f64
+  t = mul r r
+  p = bitcast f64 ulong 0xbc62f49b46814157
+  p = add bitcast f64 ulong 0x3ce952c77030ad4a mul t p
+  p = add bitcast f64 ulong 0xbd6ae7f3e733b81f mul t p
+  p = add bitcast f64 ulong 0x3de6124613a86d09 mul t p
+  p = add bitcast f64 ulong 0xbe5ae64567f544e4 mul t p
+  p = add bitcast f64 ulong 0x3ec71de3a556c734 mul t p
+  p = add bitcast f64 ulong 0xbf2a01a01a01a01a mul t p
+  p = add bitcast f64 ulong 0x3f81111111111111 mul t p
+  p = add bitcast f64 ulong 0xbfc5555555555555 mul t p
+  p = add bitcast f64 ulong 0x3ff0000000000000 mul t p
+  ret mul r p
+end
+
+fn m14_poly_cos r f64 to f64
+  t = mul r r
+  p = bitcast f64 ulong 0xbca6827863b97d97
+  p = add bitcast f64 ulong 0x3d2ae7f3e733b81f mul t p
+  p = add bitcast f64 ulong 0xbda93974a8c07c9d mul t p
+  p = add bitcast f64 ulong 0x3e21eed8eff8d898 mul t p
+  p = add bitcast f64 ulong 0xbe927e4fb7789f5c mul t p
+  p = add bitcast f64 ulong 0x3efa01a01a01a01a mul t p
+  p = add bitcast f64 ulong 0xbf56c16c16c16c17 mul t p
+  p = add bitcast f64 ulong 0x3fa5555555555555 mul t p
+  p = add bitcast f64 ulong 0xbfe0000000000000 mul t p
+  p = add bitcast f64 ulong 0x3ff0000000000000 mul t p
+  ret p
+end
+
+fn m14_twiddle_re j ulong ln ulong to f64
+  two_pi = bitcast f64 ulong 0x401921fb54442d18
+  q = div mul 8 j ln
+  if eq q 0
+    r = mul two_pi div f64 j f64 ln
+    ret m14_poly_cos r
+  end
+  if eq q 1
+    jr = sub div ln 4 j
+    r = mul two_pi div f64 jr f64 ln
+    ret m14_poly_sin r
+  end
+  if eq q 2
+    jr = sub j div ln 4
+    r = mul two_pi div f64 jr f64 ln
+    ret neg m14_poly_sin r
+  end
+  jr = sub div ln 2 j
+  r = mul two_pi div f64 jr f64 ln
+  ret neg m14_poly_cos r
+end
+
+fn m14_twiddle_im j ulong ln ulong to f64
+  two_pi = bitcast f64 ulong 0x401921fb54442d18
+  q = div mul 8 j ln
+  v = f64 0.0f64
+  if eq q 0
+    r = mul two_pi div f64 j f64 ln
+    v = neg m14_poly_sin r
+  else
+    if eq q 1
+      jr = sub div ln 4 j
+      r = mul two_pi div f64 jr f64 ln
+      v = neg m14_poly_cos r
+    else
+      if eq q 2
+        jr = sub j div ln 4
+        r = mul two_pi div f64 jr f64 ln
+        v = neg m14_poly_cos r
+      else
+        jr = sub div ln 2 j
+        r = mul two_pi div f64 jr f64 ln
+        v = neg m14_poly_sin r
+      end
+    end
+  end
+  if ne MUT_M14 0
+    ret neg v
+  end
+  ret v
+end
+
+fn m14_mm_all n ulong to void
+  row_a = new f64 512 0.0f64
+  row_a32 = new f32 512 0.0f32
+  sha_init 0
+  for i ulong n bound 1024
+    rb = mul i n
+    for k ulong n bound 1024
+      put row_a k bitcast f64 ulong get sc_u64_0 add rb k
+    end
+    for j ulong n bound 1024
+      cb = mul j n
+      acc = f64 0.0f64
+      k = ulong 0
+      while lt k n bound 1024
+        p0 = mul get row_a k bitcast f64 ulong get sc_u64_1 add cb k
+        acc = add acc p0
+        p1 = mul get row_a add k 1 bitcast f64 ulong get sc_u64_1 add cb add k 1
+        acc = add acc p1
+        p2 = mul get row_a add k 2 bitcast f64 ulong get sc_u64_1 add cb add k 2
+        acc = add acc p2
+        p3 = mul get row_a add k 3 bitcast f64 ulong get sc_u64_1 add cb add k 3
+        acc = add acc p3
+        k = add k 4
+      end
+      sha_u64_le 0 canon_f64_bits acc
+    end
+  end
+  sha_init 1
+  for i ulong n bound 1024
+    rb = mul i n
+    for k ulong n bound 1024
+      put row_a32 k bitcast f32 uint get sc_u32_0 add rb k
+    end
+    for j ulong n bound 1024
+      cb = mul j n
+      acc32 = f32 0.0f32
+      k = ulong 0
+      while lt k n bound 1024
+        p0 = mul get row_a32 k bitcast f32 uint get sc_u32_1 add cb k
+        acc32 = add acc32 p0
+        p1 = mul get row_a32 add k 1 bitcast f32 uint get sc_u32_1 add cb add k 1
+        acc32 = add acc32 p1
+        p2 = mul get row_a32 add k 2 bitcast f32 uint get sc_u32_1 add cb add k 2
+        acc32 = add acc32 p2
+        p3 = mul get row_a32 add k 3 bitcast f32 uint get sc_u32_1 add cb add k 3
+        acc32 = add acc32 p3
+        k = add k 4
+      end
+      sha_u32_le 1 canon_f32_bits acc32
+    end
+  end
+end
+
+fn run_m14 to void
+  pr = get g_profile 0
+  n = ulong 256
+  l = ulong 16384
+  if eq pr 0
+    n = ulong 64
+    l = ulong 1024
+  else
+    if eq pr 2
+      n = ulong 512
+      l = ulong 131072
+    end
+  end
+  nn = mul n n
+  f64_need = nn
+  if gt l f64_need
+    f64_need = l
+  end
+  e1 = enlarge sc_u64_0 f64_need
+  e2 = enlarge sc_u64_1 f64_need
+  e4 = enlarge sc_u32_0 nn
+  e5 = enlarge sc_u32_1 nn
+  if or ne e1 0 or ne e2 0 or ne e4 0 ne e5 0
+    trap 11
+  end
+  s = mod_seed 14
+  d1024 = f64 1024.0f64
+  for idx ulong nn bound 524288
+    s = add s 0x9e3779b97f4a7c15
+    vi = sub int rem sm64_mix s 2001 1000
+    vf = div f64 vi d1024
+    put sc_u64_0 idx bitcast ulong vf
+    put sc_u32_0 idx bitcast uint f32 vf
+  end
+  note Store B already transposed into sc_u64_1 / sc_u32_1 for unit-stride ascending k dot product
+  for r ulong n bound 1024
+    for c ulong n bound 1024
+      s = add s 0x9e3779b97f4a7c15
+      vi = sub int rem sm64_mix s 2001 1000
+      vf = div f64 vi d1024
+      tidx = add mul c n r
+      put sc_u64_1 tidx bitcast ulong vf
+      put sc_u32_1 tidx bitcast uint f32 vf
+    end
+  end
+  m14_mm_all n
+  hc = new uchar 32 0
+  hc32 = new uchar 32 0
+  sha_final 0 hc
+  sha_final 1 hc32
+  note Sub-test B: Radix-2 Cooley-Tukey 1D FFT reusing sc_u64_0 (re) and sc_u64_1 (im)
+  for idx ulong l bound 262144
+    s = add s 0x9e3779b97f4a7c15
+    vi = sub int rem sm64_mix s 2001 1000
+    put sc_u64_0 idx bitcast ulong div f64 vi d1024
+    put sc_u64_1 idx ulong 0
+  end
+  note In-place bit-reversal permutation
+  j = ulong 0
+  i = ulong 1
+  while lt i l bound 262144
+    bit = shr l 1
+    while ne and j bit 0 bound 32
+      j = xor j bit
+      bit = shr bit 1
+    end
+    j = xor j bit
+    if lt i j
+      tr = get sc_u64_0 i
+      put sc_u64_0 i get sc_u64_0 j
+      put sc_u64_0 j tr
+      ti = get sc_u64_1 i
+      put sc_u64_1 i get sc_u64_1 j
+      put sc_u64_1 j ti
+    end
+    i = add i 1
+  end
+  note Butterfly stages: jj outer, start inner -> 7x fewer twiddle evaluations
+  ln = ulong 2
+  while le ln l bound 32
+    half = shr ln 1
+    jj = ulong 0
+    while lt jj half bound 131072
+      wr = m14_twiddle_re jj ln
+      wi = m14_twiddle_im jj ln
+      start = ulong 0
+      while lt start l bound 262144
+        ia = add start jj
+        ib = add ia half
+        ur = bitcast f64 ulong get sc_u64_0 ia
+        ui = bitcast f64 ulong get sc_u64_1 ia
+        vr = bitcast f64 ulong get sc_u64_0 ib
+        vi = bitcast f64 ulong get sc_u64_1 ib
+        tr = sub mul wr vr mul wi vi
+        ti = add mul wr vi mul wi vr
+        put sc_u64_0 ia bitcast ulong add ur tr
+        put sc_u64_1 ia bitcast ulong add ui ti
+        put sc_u64_0 ib bitcast ulong sub ur tr
+        put sc_u64_1 ib bitcast ulong sub ui ti
+        start = add start ln
+      end
+      jj = add jj 1
+    end
+    ln = shl ln 1
+  end
+  sha_init 2
+  for idx ulong l bound 262144
+    sha_u64_le 2 canon_f64_bits bitcast f64 ulong get sc_u64_0 idx
+  end
+  for idx ulong l bound 262144
+    sha_u64_le 2 canon_f64_bits bitcast f64 ulong get sc_u64_1 idx
+  end
+  hf = new uchar 32 0
+  sha_final 2 hf
+  sha_init 3
+  sha_u32_le 3 uint n
+  sha_u32_le 3 uint l
+  sha_bytes 3 hc 0 32
+  sha_bytes 3 hc32 0 32
+  sha_bytes 3 hf 0 32
+  dig = new uchar 32 0
+  sha_final 3 dig
+  p = ulong 0
+  if eq MUT_M14 0
+    p = begin_mod_line 14 n st_exact dig 1
+  else
+    p = begin_mod_line 14 n st_float dig 0
+  end
+  p = ob_txt p m14_t_mat
+  p = ob_u64 p n
+  p = ob_txt p m14_t_fft
+  p = ob_u64 p l
+  p = ob_txt p m14_t_end
+  emit_flush p
+end

@@ -1,0 +1,5 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+fn gcd_u32 a uint b uint to uint
+ret add a b
+end

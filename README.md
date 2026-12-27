@@ -1,10 +1,20 @@
-# BigChongus 2: Same-Bytes Rust Compiler Comparison (`rustc` vs Omega 2.1)
+# BigChongus 2: Universal Compiler and Systems Benchmark Suite (Omega 2.1 vs Rust, Blood, and 17 Languages)
 
-Compile the **exact same Rust file byte for byte** with `rustc` (including Rust's fastest LLVM + `mold` + 256 codegen units and nightly Cranelift + `mold` setups), then swap out `rustc` for **Omega 2.1** (`omc --mode rust --stream`) on the identical bytes and compare compile time, peak RAM, binary size, execution time, and verification side by side.
+![BigChongus 2 Universal Compiler and Systems Benchmark](assets/social-preview.jpg)
 
-- **Public Dataset (10K to 1B lines, 11.80 GB `1b.rs.zst`, pinned Omega 2.1 RC kit):** https://huggingface.co/datasets/drakestapleton/bigchongus-billion-lines
+Measure compilers, runtimes, and systems code on **identical source bytes and verifiable outputs** instead of toy microbenchmarks. BigChongus 2 brings together all verified Omega 2.1 compiler and systems benchmark suites in one repository:
+
+1. **Same-Bytes Rust (`rustc` vs Omega 2.1, 10K to 1B lines):** Compile the exact same Rust file byte for byte with `rustc` (default LLVM `-O0`, tuned LLVM + `mold`, LLVM `-O3` + `mold`, and nightly Cranelift + `mold`) and Omega 2.1 (`omc --mode rust --stream`), comparing compile time, peak compile RAM, binary size, execution time, runtime RAM, and negative controls.
+2. **Same-Bytes Blood (`blood` vs Omega 2.1):**
+   - **250,000-line Spark ARM64 compile race** ([blood-vs-omega/250k-compile-race/](blood-vs-omega/250k-compile-race/)): `blood 0.0.23` vs Omega 2.1 on the exact same 14.38 MB `main.blood` file (with 500k sizing trial, reversed-order timing, and changed-answer control).
+   - **Apple Silicon M2 full-compiler swap** ([blood-vs-omega/omega-blood-m2/](blood-vs-omega/omega-blood-m2/)): compiling unmodified `blood.cpp` CLI `.blood` sources on Apple M2 (verified baseline, Metal kernels, and pure-Omega 1080p60 renderer staged; final head-to-head qualification receipts and video pending).
+3. **BigChongus 1 Archive ([bigchongus-1/](bigchongus-1/)):** Earlier rotated 9-round Blood vs Rust vs Omega arithmetic/word races, 6-language gauntlet (`c -> rust -> python -> js -> zig -> go`), and 1B-line (`57.4 GB`) lossless roundtrip and threshold evidence (`2,102` vs `2,103`).
+4. **AIEN Crucible v1.0, v2.0, and v3.0 Spec ([crucible/](crucible/)):** Real-world cross-language compute, parsing, crypto, SQL, bytecode, and FFT/matrix benchmarks across 17 languages and compilers with bit-exact 256-bit SHA-256 verification, anti-cheat nonce seeding, constant-time checks, and 42/42 mutant killing (v3.0 is `SPEC_ONLY` / `NOT_RUN`).
+5. **Cross-Language & Pure-Omega Benchmark Catalog ([benchmarks/](benchmarks/)):** Slow-Sort (`4x 100 MB` datasets), Maze BFS Race (250k solves vs Rust/Forge/Rattle), OMC Perf (22 workloads), OMC Efficiency + RM3 (interleaved A/B vs GCC), Prime Drag Race, plus pure-Omega research suites (Inference Cost, Hutter `enwik9`, Math Discovery, Q36 Conformance, Energy H2H).
+
+- **Public 10K-1B Dataset (11.80 GB `1b.rs.zst`, pinned Omega 2.1 RC kit):** https://huggingface.co/datasets/drakestapleton/bigchongus-billion-lines
 - **Google Colab Notebook (x86-64):** [Open in Google Colab](https://colab.research.google.com/github/drakestapleton/bigchongus-2/blob/main/notebooks/BigChongus_2_Rust_vs_Omega21_Colab.ipynb) ([source .ipynb](notebooks/BigChongus_2_Rust_vs_Omega21_Colab.ipynb))
-- **CLI Benchmark Runner (Linux ARM64 / x86-64 / macOS ARM64):** [scripts/bench.sh](scripts/bench.sh)
+- **Benchmark Runners:** [scripts/bench.sh](scripts/bench.sh) (Rust 10K-1B), [blood-vs-omega/250k-compile-race/repro.sh](blood-vs-omega/250k-compile-race/repro.sh) (Blood 250K), [crucible/gate_crucible.sh](crucible/gate_crucible.sh) & [crucible/run_v2.sh](crucible/run_v2.sh) (AIEN Crucible v1 & v2)
 
 ---
 
@@ -57,6 +67,68 @@ bash blood-vs-omega/250k-compile-race/repro.sh
 ```
 
 *Apple Silicon M2 full-compiler challenge (`blood-vs-omega/omega-blood-m2/`): Verified physical Apple M2 `blood_cpp` baseline (`baseline.json`, `UPSTREAM_SHA256.txt`, `upstream_gguf/`), optimized Metal compute kernels (`kernels/`), and pure-Omega 1080p60 video renderer (`render/`) are staged under [blood-vs-omega/omega-blood-m2/](blood-vs-omega/omega-blood-m2/). Final head-to-head M2 qualification receipts and video will be added once end-to-end qualification completes.*
+
+---
+
+## AIEN Crucible v1.0, v2.0, and v3.0 Spec (Cross-Language Compute and Correctness)
+
+Every language and compiler in [crucible/](crucible/) executes the exact same multi-stage workload, must emit the identical 256-bit SHA-256 digest, must reject adversarial malformed inputs (UTF-8 lone surrogates, integer overflow wraps, ReDoS patterns), and must kill injected single-bug mutants (`7/7` in v1, `42/42` across Omega/C++/Rust in v2). Pure (zero algorithmic stdlib helpers) and stdlib tracks are ranked separately.
+
+- **Specifications & histories:** [crucible/README.md](crucible/README.md), [crucible/SPEC.md](crucible/SPEC.md) (v1.0), [crucible/SPEC_V2.md](crucible/SPEC_V2.md) (v2.0), [crucible/SPEC_V3.md](crucible/SPEC_V3.md) (v3.0: **`SPEC_ONLY` / `NOT_RUN`**, task runner `v3/tasks.om` and timed AI trials not yet implemented), [crucible/HISTORY.tsv](crucible/HISTORY.tsv), [crucible/HISTORY_V2.tsv](crucible/HISTORY_V2.tsv)
+
+### Crucible v2.0 Highlights (`Verified on 2026-12-22`, Apple M2 `Darwin_arm64`, 14/14 Modules, `CT_PASS`)
+
+| Contender | Mode | `standard` p50 (ms) | `standard` RSS (KiB) | `quick` p50 (ms) | `quick` RSS (KiB) | Build (ms) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| **Omega (`omc` Rung-6)** | pure | **842.30** | **13,456** | **54.01** | **2,688** | **100.10** |
+| Swift (`-O`) | pure | 1,077.33 | 23,104 | 87.56 | 3,920 | 10,036.43 |
+| Go (`gc stdlib`) | stdlib | 1,081.00 | 21,072 | 68.79 | 12,112 | 582.12 |
+| C++20 Clang (`-O3`) | pure | 1,083.68 | 15,376 | 90.88 | 2,768 | 1,734.14 |
+| C++20 GCC 15 (`-O3`) | pure | 1,151.06 | 16,752 | 104.06 | 8,672 | 4,164.79 |
+| Rust LLVM (`-O3`) | pure | 1,566.28 | 14,608 | 148.28 | 3,488 | 3,117.96 |
+
+*Crucible v1.0 64 MiB (`n=262144`, 3 rounds, Apple M2): Omega `170.46 ms` (`375.5 MiB/s`, build `14.79 ms`) ahead of Rust 1.100.1 LLVM `-O3` (`172.85 ms`), C++20 Clang `-O3` (`180.00 ms`), and GFortran 15 `-O3` (`184.76 ms`). Verified on Spark ARM64 (`2026-12-27`): `sh crucible/gate_crucible.sh` passes `3/3` golden vectors and kills `7/7` mutants.*
+
+```sh
+# Verify Crucible v1 golden vectors (4096, 65536, 262144) and 7/7 single-bug mutants
+sh crucible/gate_crucible.sh
+
+# Benchmark installed compilers on Crucible v1 (64 MiB) or v2 (14 modules)
+sh crucible/run.sh --size 65536 --rounds 1 --only omega
+sh crucible/run_v2.sh --profile quick --mode pure --only omega --rounds 1 --warmup 0
+```
+
+---
+
+## BigChongus 1 Archive (Gauntlet, Words, and Scale Evidence)
+
+Preserved from BigChongus 1 under [bigchongus-1/](bigchongus-1/) (Linux `aarch64`, 9 serial rotated rounds on identical bytes, plus lossless roundtrip and threshold evidence):
+
+| Workload | Source & Receipts | Verified Result | Video |
+| --- | --- | --- | --- |
+| Arithmetic Chain (9 rotated rounds) | [bigchongus-1/gauntlet/rounds.tsv](bigchongus-1/gauntlet/rounds.tsv) ([RUN.txt](bigchongus-1/gauntlet/RUN.txt)) | **`omc` `63.9 ms`** vs `blood` `158.2 ms` (**2.48x**) vs `rustc` `377.4 ms` (**5.91x**) | [videos/bigchongus1-blood.mp4](videos/bigchongus1-blood.mp4), [videos/bigchongus1-rustc.mp4](videos/bigchongus1-rustc.mp4) |
+| Words (9 rotated rounds) | [bigchongus-1/gauntlet/words.tsv](bigchongus-1/gauntlet/words.tsv) ([WORDS.txt](bigchongus-1/gauntlet/WORDS.txt)) | **`omc` `40.3 ms`** vs `blood` `98.8 ms` (**2.45x**) vs `rustc` `210.6 ms` (**5.23x**) | Same suite |
+| 6-Language Gauntlet | [bigchongus-1/gauntlet/gauntlet.tsv](bigchongus-1/gauntlet/gauntlet.tsv) ([controls.log](bigchongus-1/gauntlet/controls.log)) | `c -> rust -> python -> js -> zig -> go` PASS; `depth.txt` + `controls.log` preserve honest failure controls | - |
+| Scale & Threshold Evidence | [bigchongus-1/scale-evidence/](bigchongus-1/scale-evidence/) ([REPORT.md](bigchongus-1/scale-evidence/evidence/full/REPORT.md)) | 1B-line (`57.4 GB`) lossless roundtrip hashes, 1M-line `zstd`/`gzip`/`bzip2`/`xz` timings, exact `2,102` vs `2,103` threshold log | - |
+
+---
+
+## Additional Cross-Language and Pure-Omega Benchmark Suites (`benchmarks/`)
+
+All first-party MIT-licensed benchmark suites harvested under [benchmarks/](benchmarks/):
+
+| Suite | Path | Scope & Key Verified Results |
+| --- | --- | --- |
+| **Slow-Sort** | [benchmarks/slow-sort/](benchmarks/slow-sort/) | Beats GNU `sort`, BSD `sort`, GCC `libstdc++`, Clang `libc++`, and Rust `sort_unstable` across all 4x 100 MB datasets (Spark `1.74 s / 478 MiB` vs Rust `5.78 s`, GCC `4.25 s`; `0.48-0.52 s` on adversarial inputs where C++/Rust time out past `60 s`). |
+| **Maze BFS Race** | [benchmarks/maze-race/](benchmarks/maze-race/) | 11x9 BFS (250k solves, 100% bounds-checked `trap 3`) vs Rust `1.100.1`, Forge `v0.2.3`, Rattle + Track B `flat_control.rs`: Spark **`80.97 ms` (6.7 KB)** vs Rust `104.76 ms` (**1.29x**); Apple M2 **`89.98 ms`** vs Rust `134.75 ms` (**1.50x**); Colab x86 **`245.81 ms`** vs Rust `341.73 ms` (**1.39x**). |
+| **OMC Perf (22 workloads)** | [benchmarks/omc-perf/](benchmarks/omc-perf/) | 7 Fire + 15 Forge pure-Omega compute workloads (`matmul_neon`, `mandelbrot`, `nbody`, `sieve`, `sort`, `spectral_norm`, `threaded_interp`) with exact stdout parity and `HISTORY.tsv`. |
+| **OMC Efficiency + RM3** | [benchmarks/omc-efficiency/](benchmarks/omc-efficiency/) | Paired interleaved A/B `omc` vs `ng` vs `gcc -O2/-O3` across 11 kernels (`396/396` `fail=0`, Wolfram SHA-256 refs) + `rm3/` (`gate_rm3` 5/5 negative controls). |
+| **Prime Drag Race** | [benchmarks/prime-race/](benchmarks/prime-race/) | Dave Plummer-style sieve (`prime_race_impl.om`, `cpu_base.om`, trial-division oracle up to 2M, plus historical C/GB10 references). |
+| **Inference Cost** | [benchmarks/inference-cost/](benchmarks/inference-cost/) | Tokens-per-verified-program across 20 held-out tasks (Omega vs C vs Python vs Rust, `om2 diag` feedback, `verify-test.om` 3/3 mutants). |
+| **Hutter `enwik9`** | [benchmarks/hutter/](benchmarks/hutter/) | Pure-OM-2 1 GB lossless compression experiment (`247.6 MB`, `1.981 bpb`, 19 KB static ELF; honest non-prize distance). |
+| **Math Discovery** | [benchmarks/math-discovery/](benchmarks/math-discovery/) | Pure-OM-2 math/physics discovery harness + 5/5 zero-axiom Evidentia `OMEV02` counterexample proofs (GPU runs `BLOCKED_HARDWARE`/`NOT_RUN`). |
+| **Q36 Conformance** | [benchmarks/q36-conformance/](benchmarks/q36-conformance/) | Pure-OM-2 logit/rounding conformance audit suite. |
+| **Energy H2H** | [benchmarks/energy-h2h/](benchmarks/energy-h2h/) | Energy-per-answer loopback harness + Evidentia quantization proofs (GPU `NOT_RUN`). |
 
 ---
 

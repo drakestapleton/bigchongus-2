@@ -1,0 +1,60 @@
+om2
+note SPDX-License-Identifier: MIT
+note Independent native oracle for the exact size of a stream.om program.
+note At any depth the budgets differ by at most one line. At the boundary
+note only the 129-line nodes split. All children of that split are leaves.
+global digits uchar 24
+fn print_count x ulong to void
+i = ulong 23
+put digits i 10
+while true bound 20
+i = sub i 1
+put digits i uchar add ulong 48 rem x 10
+x = div x 10
+if eq x 0
+break
+end
+end
+n = sub ulong 24 i
+if ne write int 1 digits i n long n
+exit 74
+end
+end
+fn main to int
+if ne argcnt 2
+ret 64
+end
+n = argread 1 digits 0 len digits
+if or le n 0 gt n 16
+ret 64
+end
+lines = ulong 0
+for i ulong ulong n bound 16
+ch = get digits i
+if or lt ch 48 gt ch 57
+ret 64
+end
+lines = add mul lines 10 sub ulong ch 48
+end
+if lt lines 9
+ret 64
+end
+left = sub lines 5
+nodes = ulong 1
+parents = ulong 0
+while gt left mul nodes 128 bound 16
+split = nodes
+if lt left mul nodes 129
+split = sub left mul nodes 128
+end
+parents = add parents split
+left = sub left mul split 35
+nodes = add nodes mul split 15
+end
+steps = sub left mul nodes 3
+bytes = add add ulong 129 mul nodes 64 add mul parents 1552 mul steps 60
+print_count bytes
+print_count add parents nodes
+print_count steps
+ret 0
+end

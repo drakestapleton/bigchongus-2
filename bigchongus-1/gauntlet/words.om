@@ -1,0 +1,148 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton
+note Sorted four-byte ASCII dictionary. Derive both lookup directions and
+note an independent direct-array oracle for each generated block.
+text dict "archbearbirdblueboatbookdawnfirefishfroggrayleafmoonrainsnowstar"
+text header "// SPDX-License-Identifier: MIT\n// BigChongus Words. Four ASCII bytes per word, most significant first.\n"
+text start "pub fn word(i: u32) -> u32 {\n"
+text rev "pub fn code(i: u32) -> u32 {\n"
+text cond "    if i == "
+text body " { return "
+text close "; }; // "
+text nl "\n"
+text done "    return 4294967295;\n}\n"
+text batchfn "pub fn batch"
+text signature "() -> u32 {\n"
+text blockcall "    if block("
+text paren "("
+text comma ", "
+text callbatch "    if batch"
+text entry "pub fn main() -> u8 {\n"
+text neq ") != 0"
+text fail " { return 1; };\n"
+text finish "    return 0;\n}\n"
+global digits uchar 10
+global freq uint 16
+global buf uchar 4096
+fn emit_text s view uchar * to void
+if ne write int 1 s ulong 0 len s long len s
+trap 1
+end
+end
+
+fn decimal value uint to void
+n = value
+i = ulong 10
+while gt i 0 bound 10
+i = sub i 1
+put digits i uchar add uint 48 rem n 10
+n = div n 10
+if eq n 0
+break
+end
+end
+if ne write int 1 digits i sub ulong 10 i long sub ulong 10 i
+trap 1
+end
+end
+
+fn lookup reverse uint to void
+if eq reverse 0
+emit_text view start
+else
+emit_text view rev
+end
+for j ulong 16 bound 16
+p = mul j 4
+value = uint 0
+for k ulong 4 bound 4
+value = add mul value 256 uint get dict add p k
+end
+emit_text view cond
+if eq reverse 0
+decimal uint j
+emit_text view body
+decimal value
+else
+decimal value
+emit_text view body
+decimal uint j
+end
+emit_text view close
+if ne write int 1 dict p 4 4
+trap 2
+end
+emit_text view nl
+end
+emit_text view done
+end
+
+fn main to int
+width = uint 64
+span = uint 256
+if eq argcnt 2
+decimal mul mul width width span
+emit_text view nl
+ret 0
+end
+emit_text view header
+lookup 0
+lookup 1
+while true bound 9223372036854775807
+n = read int 0 buf 0 len buf
+if eq n 0
+break
+end
+if lt n 0
+ret 74
+end
+if ne write int 1 buf 0 ulong n n
+ret 74
+end
+end
+for batch_id uint width bound 64
+emit_text view batchfn
+decimal batch_id
+emit_text view signature
+for b uint width bound 64
+block_id = add mul batch_id width b
+for i ulong 16 bound 16
+put freq i 0
+end
+for j uint span bound 256
+x = add mul block_id span j
+t = rem add mul x 4051 73 65521
+key = ulong rem rem mul t t 65521 16
+put freq key add get freq key 1
+end
+emit_text view blockcall
+decimal block_id
+for group ulong 4 bound 4
+packed = uint 0
+for i ulong 4 bound 4
+v = get freq add mul group 4 sub ulong 3 i
+if ge v 256
+ret 65
+end
+packed = add mul packed 256 v
+end
+emit_text view comma
+decimal packed
+end
+emit_text view neq
+emit_text view fail
+end
+emit_text view finish
+end
+emit_text view entry
+for j uint width bound 64
+emit_text view callbatch
+decimal j
+emit_text view paren
+emit_text view neq
+emit_text view fail
+end
+emit_text view finish
+ret 0
+end

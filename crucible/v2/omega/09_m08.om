@@ -1,0 +1,436 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note bench/aien_crucible/v2/omega/09_m08.om
+note Module M08: Fragmented OS & Loopback I/O (100% Pure OM-2, portable Darwin + Linux).
+note Sub-test A: Loopback TCP (127.0.0.1:0) or POSIX pipe with odd-prime CHUNKS=[1,3,5,7,13,17,29,31].
+note Sub-test B: Atomic write + optional fsync + rename + stat(mode,size) + re-read + unlink.
+note Uses shared sc_u8_0 (buf), sc_u8_1 (rbuf), sc_u8_2 (fbuf) + block sha_sc_u8_1/2.
+
+global m8_chk uchar 8
+
+text m8_t_bytes "bytes="
+text m8_t_io_t ",io=tcp"
+text m8_t_io_p ",io=pipe"
+text m8_t_fs_1 ",fsync=on"
+text m8_t_fs_0 ",fsync=off"
+text m8_t_pr ",partial_reads="
+text m8_t_end ",chunks=odd_prime"
+text m8_p_pfx "/tmp/crucible_v2_m08_"
+text m8_p_tmp ".tmp"
+text m8_p_dat ".dat"
+text m8_p_dir "/tmp"
+
+fn m8_i32_le b view uchar * o ulong to int inline
+  v0 = uint get b o
+  v1 = shl uint get b add o 1 8
+  v2 = shl uint get b add o 2 16
+  v3 = shl uint get b add o 3 24
+  ret int or or v0 v1 or v2 v3
+end
+
+fn m8_build_tmp to ulong
+  p = ulong 0
+  n1 = len m8_p_pfx
+  for i ulong n1 bound 64
+    put m8_tmp p get m8_p_pfx i
+    p = add p 1
+  end
+  sd = get g_seed 0
+  for i ulong 16
+    shv = mul sub 15 i 4
+    put m8_tmp p get c_hex and shr sd shv 15
+    p = add p 1
+  end
+  put m8_tmp p 95
+  p = add p 1
+  pid_v = ulong getpid
+  for i ulong 8
+    shv = mul sub 7 i 4
+    put m8_tmp p get c_hex and shr pid_v shv 15
+    p = add p 1
+  end
+  n2 = len m8_p_tmp
+  for i ulong n2 bound 16
+    put m8_tmp p get m8_p_tmp i
+    p = add p 1
+  end
+  put m8_tmp p 0
+  ret p
+end
+
+fn m8_build_fin to ulong
+  p = ulong 0
+  n1 = len m8_p_pfx
+  for i ulong n1 bound 64
+    put m8_fin p get m8_p_pfx i
+    p = add p 1
+  end
+  sd = get g_seed 0
+  for i ulong 16
+    shv = mul sub 15 i 4
+    put m8_fin p get c_hex and shr sd shv 15
+    p = add p 1
+  end
+  put m8_fin p 95
+  p = add p 1
+  pid_v = ulong getpid
+  for i ulong 8
+    shv = mul sub 7 i 4
+    put m8_fin p get c_hex and shr pid_v shv 15
+    p = add p 1
+  end
+  n2 = len m8_p_dat
+  for i ulong n2 bound 16
+    put m8_fin p get m8_p_dat i
+    p = add p 1
+  end
+  put m8_fin p 0
+  ret p
+end
+
+fn m8_copy_out src_off ulong n ulong to void inline
+  for i ulong n bound 4096
+    put m8_wbuf i get sc_u8_0 add src_off i
+  end
+end
+
+fn m8_send_chunked fd ulong is_sock ulong total ulong to void
+  put m8_chk 0 1
+  put m8_chk 1 3
+  put m8_chk 2 5
+  put m8_chk 3 7
+  put m8_chk 4 13
+  put m8_chk 5 17
+  put m8_chk 6 29
+  put m8_chk 7 31
+  limit = total
+  if and ne MUT_M08 0 gt limit 0
+    limit = sub limit 1
+  end
+  pos = ulong 0
+  ci = ulong 0
+  buf_base = ulong 0
+  buf_end = ulong 0
+  while lt pos limit bound 33554432
+    want = ulong get m8_chk and ci 7
+    ci = add ci 1
+    rem_b = sub limit pos
+    if lt rem_b want
+      want = rem_b
+    end
+    if gt add pos want buf_end
+      chunk_fill = sub limit pos
+      if gt chunk_fill 4096
+        chunk_fill = ulong 4096
+      end
+      m8_copy_out pos chunk_fill
+      buf_base = pos
+      buf_end = add pos chunk_fill
+    end
+    boff = sub pos buf_base
+    off = ulong 0
+    while lt off want bound 64
+      w = long 0
+      if ne is_sock 0
+        w = os_sock_send fd add boff off sub want off
+      else
+        w = os_fd_write fd add boff off sub want off
+      end
+      if le w 0
+        ret
+      end
+      off = add off ulong w
+    end
+    pos = add pos want
+  end
+end
+
+fn m8_recv_all fd ulong is_sock ulong total ulong pr_out edit ulong 1 to ulong
+  pos = ulong 0
+  pr = ulong 0
+  while true bound 33554432
+    want = ulong 4096
+    if lt pos total
+      rem_b = sub total pos
+      if lt rem_b want
+        want = rem_b
+      end
+    end
+    r = long 0
+    if ne is_sock 0
+      r = os_sock_recv fd want
+    else
+      r = os_fd_read fd want
+    end
+    if le r 0
+      break
+    end
+    got = ulong r
+    if lt pos total
+      if lt got sub total pos
+        pr = add pr 1
+      end
+    end
+    take = got
+    if gt add pos take total
+      take = sub total pos
+    end
+    for i ulong take bound 4096
+      put sc_u8_1 add pos i get m8_wbuf i
+    end
+    pos = add pos got
+  end
+  put pr_out 0 pr
+  ret pos
+end
+
+fn m8_write_all_fd fd ulong total ulong to ulong
+  pos = ulong 0
+  while lt pos total bound 33554432
+    want = sub total pos
+    if gt want 4096
+      want = ulong 4096
+    end
+    m8_copy_out pos want
+    off = ulong 0
+    while lt off want bound 4096
+      w = os_fd_write fd off sub want off
+      if le w 0
+        ret 0
+      end
+      off = add off ulong w
+    end
+    pos = add pos want
+  end
+  ret 1
+end
+
+fn m8_read_all_fd fd ulong total ulong to ulong
+  pos = ulong 0
+  while true bound 33554432
+    r = os_fd_read fd 4096
+    if le r 0
+      break
+    end
+    got = ulong r
+    take = got
+    if gt add pos take total
+      take = sub total pos
+    end
+    for i ulong take bound 4096
+      put sc_u8_1 add pos i get m8_wbuf i
+    end
+    pos = add pos got
+  end
+  ret pos
+end
+
+fn run_m08 to void
+  os_init
+  pr = get g_profile 0
+  stream_bytes = ulong 1048576
+  if eq pr 0
+    stream_bytes = ulong 65536
+  else
+    if eq pr 2
+      stream_bytes = ulong 16777216
+    end
+  end
+  io_pipe = get g_io 0
+  do_fsync = get g_fsync 0
+  e1 = enlarge sc_u8_0 stream_bytes
+  e2 = enlarge sc_u8_1 stream_bytes
+  if or ne e1 0 ne e2 0
+    trap 11
+  end
+  s = mod_seed 8
+  pos = ulong 0
+  while lt pos stream_bytes bound 33554432
+    s = add s 0x9e3779b97f4a7c15
+    wv = sm64_mix s
+    take = sub stream_bytes pos
+    if ge take 8
+      put sc_u8_0 pos uchar and wv 255
+      put sc_u8_0 add pos 1 uchar and shr wv 8 255
+      put sc_u8_0 add pos 2 uchar and shr wv 16 255
+      put sc_u8_0 add pos 3 uchar and shr wv 24 255
+      put sc_u8_0 add pos 4 uchar and shr wv 32 255
+      put sc_u8_0 add pos 5 uchar and shr wv 40 255
+      put sc_u8_0 add pos 6 uchar and shr wv 48 255
+      put sc_u8_0 add pos 7 uchar and shr wv 56 255
+      pos = add pos 8
+    else
+      for j ulong take bound 8
+        put sc_u8_0 add pos j uchar and shr wv mul j 8 255
+      end
+      pos = add pos take
+    end
+  end
+  partial_reads = new ulong 1 0
+  recv_len = ulong 0
+  io_bad = ulong 0
+  if eq io_pipe 0
+    note Sub-test A (TCP loopback 127.0.0.1:0)
+    lfd_s = os_tcp_listen
+    if lt lfd_s 0
+      io_bad = ulong 1
+    else
+      lfd = ulong lfd_s
+      pid = os_fork
+      if eq pid 0
+        os_fd_close lfd
+        cfd_s = os_tcp_connect
+        if ge cfd_s 0
+          cfd = ulong cfd_s
+          m8_send_chunked cfd 1 stream_bytes
+          rsh = os_sock_shutdown cfd 1
+          os_fd_close cfd
+        end
+        os_exit 0
+      else
+        if gt pid 0
+          afd_s = os_tcp_accept lfd
+          if ge afd_s 0
+            afd = ulong afd_s
+            recv_len = m8_recv_all afd 1 stream_bytes partial_reads
+            os_fd_close afd
+          else
+            io_bad = ulong 1
+          end
+          rw = os_waitpid ulong pid
+        else
+          io_bad = ulong 1
+        end
+        os_fd_close lfd
+      end
+    end
+  else
+    note Sub-test A (POSIX pipe)
+    rp = os_pipe_open
+    if ne rp 0
+      io_bad = ulong 1
+    else
+      rfd = ulong m8_i32_le m8_pfd 0
+      wfd = ulong m8_i32_le m8_pfd 4
+      pid = os_fork
+      if eq pid 0
+        os_fd_close rfd
+        m8_send_chunked wfd 0 stream_bytes
+        os_fd_close wfd
+        os_exit 0
+      else
+        if gt pid 0
+          os_fd_close wfd
+          recv_len = m8_recv_all rfd 0 stream_bytes partial_reads
+          os_fd_close rfd
+          rw = os_waitpid ulong pid
+        else
+          io_bad = ulong 1
+        end
+      end
+    end
+  end
+  if ne recv_len stream_bytes
+    io_bad = ulong 1
+  else
+    for i ulong stream_bytes bound 33554432
+      if ne get sc_u8_1 i get sc_u8_0 i
+        io_bad = ulong 1
+        break
+      end
+    end
+  end
+  sha_init 0
+  sha_sc_u8_1 0 stream_bytes
+  hr = new uchar 32 0
+  sha_final 0 hr
+  note Sub-test B: Atomic write + optional fsync + rename + stat + re-read + unlink
+  tlen = m8_build_tmp
+  flen = m8_build_fin
+  tfd_s = os_file_creat_tmp tlen
+  stat_ok = ulong 0
+  if lt tfd_s 0
+    io_bad = ulong 1
+  else
+    tfd = ulong tfd_s
+    wok = m8_write_all_fd tfd stream_bytes
+    if eq wok 0
+      io_bad = ulong 1
+    end
+    if ne do_fsync 0
+      os_fd_fsync tfd
+    end
+    os_fd_close tfd
+    if eq MUT_M08 0
+      rrn = os_file_rename_tf tlen flen
+      if ne rrn 0
+        io_bad = ulong 1
+      end
+    end
+    if ne do_fsync 0
+      nd = len m8_p_dir
+      for i ulong nd bound 8
+        put m8_dir i get m8_p_dir i
+      end
+      put m8_dir nd 0
+      os_dir_fsync_m8 nd
+    end
+    if ne os_file_stat_fin flen stream_bytes 0
+      stat_ok = ulong 1
+    else
+      io_bad = ulong 1
+    end
+    rfd_s = os_file_open_fin flen
+    if ge rfd_s 0
+      f_len = m8_read_all_fd ulong rfd_s stream_bytes
+      os_fd_close ulong rfd_s
+      if ne f_len stream_bytes
+        io_bad = ulong 1
+      else
+        for i ulong stream_bytes bound 33554432
+          if ne get sc_u8_1 i get sc_u8_0 i
+            io_bad = ulong 1
+            break
+          end
+        end
+      end
+    else
+      io_bad = ulong 1
+    end
+    os_file_unlink_fin flen
+    os_file_unlink_tmp tlen
+  end
+  sha_init 1
+  sha_sc_u8_1 1 stream_bytes
+  hf = new uchar 32 0
+  sha_final 1 hf
+  sha_init 2
+  sha_u64_le 2 stream_bytes
+  sha_bytes 2 hr 0 32
+  sha_bytes 2 hf 0 32
+  sha_u8 2 uchar stat_ok
+  dig = new uchar 32 0
+  sha_final 2 dig
+  p = ulong 0
+  if and eq io_bad 0 ne stat_ok 0
+    p = begin_mod_line 8 stream_bytes st_exact dig 1
+  else
+    p = begin_mod_line 8 stream_bytes st_io dig 0
+  end
+  p = ob_txt p m8_t_bytes
+  p = ob_u64 p stream_bytes
+  if eq io_pipe 0
+    p = ob_txt p m8_t_io_t
+  else
+    p = ob_txt p m8_t_io_p
+  end
+  if ne do_fsync 0
+    p = ob_txt p m8_t_fs_1
+  else
+    p = ob_txt p m8_t_fs_0
+  end
+  p = ob_txt p m8_t_pr
+  p = ob_u64 p get partial_reads 0
+  p = ob_txt p m8_t_end
+  emit_flush p
+end

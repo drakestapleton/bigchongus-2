@@ -1,0 +1,5 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+fn sum_digits_u32 n uint to uint
+ret rem n 10
+end

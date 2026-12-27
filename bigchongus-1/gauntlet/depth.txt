@@ -1,0 +1,13 @@
+Sat Dec 26 23:32:27 UTC 2026
+37db8585bb350e8ad6cb50b6a864f5a0791b45e5cc1fa86233f01c3621488138  main.blood
+bbb5dfdc8bb7814f69ece8f6667c25f8c26f1b11d2fb267e15e6285d3d0e73d9  package.blood
+  6918 321285 main.blood
+uncol: line 6659: error 1: capacity exceeded [mode=rust; tok=;; target=a64linux]
+omc status=61
+[load] rejected syntax_error: nesting exceeds maximum resolve depth (main.blood) at main.blood:6656:8
+    --> main.blood:6656:8
+     |
+6656 |     if s254 != 12904 { return 1; };
+blood status=1
+rustc link and run status=0
+Sat Dec 26 23:32:28 UTC 2026

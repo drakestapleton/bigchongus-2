@@ -1,0 +1,404 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Linux exec packets use the 65536 byte argv and 4096 byte env wire formats.
+global av uchar 65536
+global ev uchar 4096
+global scratch uchar 4096
+global status uchar 4
+global sizes ulong 2
+global digits uchar 20
+global times ulong 27
+global order ulong 3
+global opt uchar 16
+text path_key "PATH="
+text home_key "HOME="
+text tmp_key "TMPDIR="
+text env_path "/usr/bin/env"
+text verify "sha256sum --quiet -c inputs.sha256"
+text source_file "main.blood"
+text omcmd "omc --mode rust --out chonker-om"
+text rustcmd "rustc --crate-type lib --emit=obj -C panic=abort -C overflow-checks=no -C symbol-mangling-version=v0 main.blood -o chonker.o"
+text bloodcmd "blood build main -o chonker-blood"
+text symbols "nm --defined-only -j chonker.o"
+text linkcmd "cc chonker.o -o chonker-rust"
+text alias_prefix "-Wl,--defsym=main="
+text suffix "4main"
+text obj "chonker.o"
+text symfile "chonker.symbols"
+text outom "./chonker-om"
+text outrust "./chonker-rust"
+text outblood "./chonker-blood"
+text omname "omc"
+text rsname "rustc"
+text blname "blood"
+text every "all"
+text usage "Usage: ./race [all|omc|rustc|blood]\n"
+text opening "round\tcompiler\tbuild_ns\texit\n"
+text closing "rank\tcompiler\tmedian_ns\n"
+text sep "\t"
+text ok "\t0\n"
+text nl "\n"
+text err "Run stopped. Check tool paths, input hashes and diagnostics.\n"
+
+fn show s view uchar * to void
+if ne write int 1 s ulong 0 len s long len s
+exit 74
+end
+end
+
+fn number v ulong to void
+i = ulong 20
+n = v
+while gt i 0 bound 20
+i = sub i 1
+put digits i uchar add ulong 48 rem n 10
+n = div n 10
+if eq n 0
+break
+end
+end
+if ne write int 1 digits i sub ulong 20 i long sub ulong 20 i
+exit 74
+end
+end
+
+fn stop_run to void
+z = write int 2 err ulong 0 len err
+exit 1
+end
+
+fn prefix t view uchar * n ulong to bool
+if lt n len t
+ret false
+end
+for i ulong len t bound 4096
+if ne get scratch i get t i
+ret false
+end
+end
+ret true
+end
+
+fn environment to void
+p = ulong 2
+c = ulong 0
+for i ulong ulong envcnt bound 9223372036854775807
+k = envread i scratch 0 len scratch
+if gt k 0
+n = ulong k
+if or prefix path_key n or prefix home_key n prefix tmp_key n
+if gt add p add n 2 len ev
+stop_run
+end
+put ev p uchar and n 255
+put ev add p 1 uchar shr n 8
+for j ulong n bound 4096
+put ev add add p 2 j get scratch j
+end
+p = add p add 2 n
+c = add c 1
+end
+end
+end
+put ev 0 uchar c
+put ev 1 uchar shr c 8
+put sizes 1 p
+end
+
+fn pack cmd view uchar * to void
+put av 0 1
+put av 1 0
+put av 2 uchar len env_path
+put av 3 0
+for j ulong len env_path bound 65536
+put av add j 4 get env_path j
+end
+p = add ulong 4 len env_path
+i = ulong 0
+while lt i len cmd bound 65536
+b = i
+while lt i len cmd bound 65536
+if eq get cmd i 32
+break
+end
+i = add i 1
+end
+n = sub i b
+put av p uchar and n 255
+put av add p 1 uchar shr n 8
+for j ulong n bound 65536
+put av add add p 2 j get cmd add b j
+end
+p = add p add n 2
+put av 0 add get av 0 uchar 1
+i = add i 1
+end
+put sizes 0 p
+end
+
+fn spawn_tool input_fd int output_fd int to void
+pid = fork
+if lt pid 0
+stop_run
+end
+if eq pid 0
+if ge input_fd 0
+if ne dupfd input_fd 0 0 long 0
+exit 127
+end
+end
+if ge output_fd 0
+if ne dupfd output_fd 1 0 long 1
+exit 127
+end
+else
+if ne dupfd 2 1 0 long 1
+exit 127
+end
+end
+z = execenv av 0 get sizes 0 ev 0 get sizes 1
+exit 127
+end
+if ge input_fd 0
+z1 = fclose input_fd
+end
+if ge output_fd 0
+z2 = fclose output_fd
+end
+if ne waitpid int pid status 0 4 0 pid
+stop_run
+end
+if or ne get status 0 0 ne get status 1 0
+stop_run
+end
+end
+
+fn run_tool cmd view uchar * to void
+pack cmd
+spawn_tool -1 -1
+end
+
+note Rust exposes a library function. Find the v0 symbol with final component
+note main and make it the C runtime entry. Linux observes its low exit byte.
+fn rust_link to void
+pack symbols
+fd = fopen symfile 0 len symfile 524865 384
+if lt fd 0
+stop_run
+end
+spawn_tool -1 int fd
+pack linkcmd
+fd2 = fopen symfile 0 len symfile 524288 0
+if lt fd2 0
+stop_run
+end
+p = get sizes 0
+for i ulong len alias_prefix bound 65536
+put av add add p 2 i get alias_prefix i
+end
+b = add add p 2 len alias_prefix
+q = b
+found = false
+while true bound 9223372036854775807
+k = read int fd2 scratch 0 len scratch
+if lt k 0
+stop_run
+end
+if eq k 0
+break
+end
+for j ulong ulong k bound 4096
+c = get scratch j
+if eq c 10
+if ge sub q b len suffix
+hit = true
+for t ulong len suffix bound 65536
+if ne get av add sub q len suffix t get suffix t
+hit = false
+end
+end
+if hit
+found = true
+break
+end
+end
+q = b
+else
+put av q c
+q = add q 1
+end
+end
+if found
+break
+end
+end
+z = fclose int fd2
+if not found
+stop_run
+end
+n = sub sub q p 2
+put av p uchar and n 255
+put av add p 1 uchar shr n 8
+put av 0 add get av 0 uchar 1
+put sizes 0 q
+spawn_tool -1 -1
+end
+
+fn label_name id ulong to void
+if eq id 0
+show omname
+else
+if eq id 1
+show rsname
+else
+show blname
+end
+end
+end
+
+fn attempt id ulong round ulong to void
+run_tool verify
+if eq id 0
+z0 = unlink outom 0 len outom
+else
+if eq id 1
+z1 = unlink outrust 0 len outrust
+z2 = unlink obj 0 len obj
+z3 = unlink symfile 0 len symfile
+else
+z4 = unlink outblood 0 len outblood
+end
+end
+begin_ns = ulong monons
+if eq id 0
+pack omcmd
+fi = fopen source_file 0 len source_file 524288 0
+if lt fi 0
+stop_run
+end
+spawn_tool int fi -1
+else
+if eq id 1
+run_tool rustcmd
+rust_link
+else
+run_tool bloodcmd
+end
+end
+end_ns = ulong monons
+if le end_ns begin_ns
+stop_run
+end
+run_tool verify
+if eq id 0
+run_tool outom
+else
+if eq id 1
+run_tool outrust
+else
+run_tool outblood
+end
+end
+duration = sub end_ns begin_ns
+number add round 1
+show sep
+label_name id
+show sep
+number duration
+show ok
+base = mul id 9
+j = round
+while gt j 0 bound 9
+prior = get times add base sub j 1
+if le prior duration
+break
+end
+put times add base j prior
+j = sub j 1
+end
+put times add base j duration
+end
+
+fn chosen name view uchar * n long to bool
+if ne n long len name
+ret false
+end
+for j ulong len name bound 16
+if ne get name j get opt j
+ret false
+end
+end
+ret true
+end
+
+fn median id ulong to ulong
+ret get times add mul id 9 4
+end
+
+fn main to int
+selected = ulong 3
+if gt argcnt 2
+show usage
+ret 64
+end
+if eq argcnt 2
+k = argread 1 opt 0 len opt
+if chosen omname k
+selected = 0
+end
+if chosen rsname k
+selected = 1
+end
+if chosen blname k
+selected = 2
+end
+if and eq selected 3 not chosen every k
+show usage
+ret 64
+end
+end
+environment
+show opening
+for i ulong 9 bound 9
+for j ulong 3 bound 3
+id = rem add i j 3
+if or eq selected 3 eq selected id
+attempt id i
+end
+end
+end
+show closing
+for t ulong 3 bound 3
+j = t
+while gt j 0 bound 3
+prev = get order sub j 1
+if le median prev median t
+break
+end
+put order j prev
+j = sub j 1
+end
+put order j t
+end
+for idx ulong 3 bound 3
+id = get order idx
+if or eq selected 3 eq selected id
+place = ulong 1
+for m ulong 3 bound 3
+if lt median m median id
+if eq selected 3
+place = add place 1
+end
+end
+end
+number place
+show sep
+label_name id
+show sep
+number median id
+show nl
+end
+end
+ret 0
+end

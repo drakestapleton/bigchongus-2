@@ -1,0 +1,89 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+global cr_tab f64 4000
+
+fn put_u64 v ulong to void
+  b = new uchar 32 0
+  i = ulong 0
+  if eq v 0
+    put b 0 48
+    i = ulong 1
+  else
+    while gt v 0 bound 32
+      put b i uchar add 48 rem v 10
+      v = div v 10
+      i = add i 1
+    end
+  end
+  o = new uchar 33 0
+  for j ulong i bound 32
+    put o j get b sub sub i 1 j
+  end
+  put o i 10
+  w = write 1 o 0 add i 1
+end
+
+fn main to int
+  sum = ulong 0
+  inv = div f64 2.0 f64 4000.0
+  for x ulong 4000
+    put cr_tab x sub mul f64 x inv f64 1.5
+  end
+  vzero = vsplat v2f64 f64 0.0
+  four = f64 4.0
+  for y ulong 4000
+    ci = sub mul f64 y inv f64 1.0
+    vci = vsplat v2f64 ci
+    for xb ulong 500
+      bv = ulong 0
+      x0 = mul xb 8
+      for p ulong 4
+        vcr = vload v2f64 cr_tab add x0 mul p 2
+        vzr = vzero
+        vzi = vzero
+        vtr = vzero
+        vti = vzero
+        for i ulong 10
+          vzi = vadd vmul vadd vzr vzr vzi vci
+          vzr = vadd vsub vtr vti vcr
+          vtr = vmul vzr vzr
+          vti = vmul vzi vzi
+          vzi = vadd vmul vadd vzr vzr vzi vci
+          vzr = vadd vsub vtr vti vcr
+          vtr = vmul vzr vzr
+          vti = vmul vzi vzi
+          vzi = vadd vmul vadd vzr vzr vzi vci
+          vzr = vadd vsub vtr vti vcr
+          vtr = vmul vzr vzr
+          vti = vmul vzi vzi
+          vzi = vadd vmul vadd vzr vzr vzi vci
+          vzr = vadd vsub vtr vti vcr
+          vtr = vmul vzr vzr
+          vti = vmul vzi vzi
+          vzi = vadd vmul vadd vzr vzr vzi vci
+          vzr = vadd vsub vtr vti vcr
+          vtr = vmul vzr vzr
+          vti = vmul vzi vzi
+          vs = vadd vtr vti
+          if not or le vext vs 0 four le vext vs 1 four
+            break
+          end
+        end
+        vs2 = vadd vtr vti
+        b0 = ulong 0
+        if le vext vs2 0 four
+          b0 = ulong 2
+        end
+        b1 = ulong 0
+        if le vext vs2 1 four
+          b1 = ulong 1
+        end
+        bv = or shl bv 2 or b0 b1
+      end
+      sum = add mul sum 31 bv
+    end
+  end
+  put_u64 sum
+  ret 0
+end

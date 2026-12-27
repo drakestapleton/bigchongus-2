@@ -1,0 +1,2 @@
+nice -n 19 ionice -c3 prlimit --as=85899345920 -- omc --mode rust --out omc-program
+stdin=main.blood

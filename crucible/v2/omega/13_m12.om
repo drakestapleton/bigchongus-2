@@ -1,0 +1,360 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note bench/aien_crucible/v2/omega/13_m12.om
+note Module M12: Cooperative / Async Event Loop (deterministic min-heap + FIFO channels).
+note Exact direct rendezvous handoff per SPEC_V2.md (1028bbfa7).
+
+
+note Binary min-heap keyed by (wake_tick ASC, task_id ASC)
+note Shared layout: sc_u64_0..1 (d1, d2), sc_u64_2 (pv @ 0, h_tick @ m12_nt),
+note sc_u64_3 (rx @ 0, cbuf @ m12_nt), sc_u32_0 (t_ch @ 0, t_nxt @ nt, comp @ 2*nt),
+note sc_u32_1 (h_tid @ 0, c_hd..rwt @ hcap + k*n_ch), sc_u8_0 (t_st).
+global m12_hsz ulong 1
+global m12_nt ulong 1
+global m12_nch ulong 1
+global m12_hcap ulong 1
+
+text m12_t_tasks "tasks="
+text m12_t_ch ",ch="
+text m12_t_tick ",final_tick="
+text m12_t_dl ",deadlock=0"
+
+fn m12_heap_lt i ulong j ulong to ulong inline
+  nt = get m12_nt 0
+  ti = get sc_u64_2 add nt i
+  tj = get sc_u64_2 add nt j
+  if lt ti tj
+    ret 1
+  end
+  if gt ti tj
+    ret 0
+  end
+  if lt get sc_u32_1 i get sc_u32_1 j
+    ret 1
+  end
+  ret 0
+end
+
+fn m12_heap_push tick ulong tid uint to void
+  nt = get m12_nt 0
+  i = get m12_hsz 0
+  put sc_u64_2 add nt i tick
+  put sc_u32_1 i tid
+  put m12_hsz 0 add i 1
+  if ne MUT_M12 0
+    ret
+  end
+  while gt i 0 bound 64
+    par = shr sub i 1 1
+    if ne m12_heap_lt i par 0
+      tt = get sc_u64_2 add nt par
+      td = get sc_u32_1 par
+      put sc_u64_2 add nt par get sc_u64_2 add nt i
+      put sc_u32_1 par get sc_u32_1 i
+      put sc_u64_2 add nt i tt
+      put sc_u32_1 i td
+      i = par
+    else
+      break
+    end
+  end
+end
+
+fn m12_heap_pop_tick to ulong
+  nt = get m12_nt 0
+  sz = get m12_hsz 0
+  if ne MUT_M12 0
+    ret get sc_u64_2 add nt sub sz 1
+  end
+  ret get sc_u64_2 nt
+end
+
+fn m12_heap_pop_tid to uint
+  nt = get m12_nt 0
+  sz = sub get m12_hsz 0 1
+  if ne MUT_M12 0
+    put m12_hsz 0 sz
+    ret get sc_u32_1 sz
+  end
+  tid = get sc_u32_1 0
+  put m12_hsz 0 sz
+  if gt sz 0
+    put sc_u64_2 nt get sc_u64_2 add nt sz
+    put sc_u32_1 0 get sc_u32_1 sz
+    i = ulong 0
+    while true bound 64
+      l = add mul i 2 1
+      r = add l 1
+      sm = i
+      if and lt l sz ne m12_heap_lt l sm 0
+        sm = l
+      end
+      if and lt r sz ne m12_heap_lt r sm 0
+        sm = r
+      end
+      if eq sm i
+        break
+      end
+      tt = get sc_u64_2 add nt i
+      td = get sc_u32_1 i
+      put sc_u64_2 add nt i get sc_u64_2 add nt sm
+      put sc_u32_1 i get sc_u32_1 sm
+      put sc_u64_2 add nt sm tt
+      put sc_u32_1 sm td
+      i = sm
+    end
+  end
+  ret tid
+end
+
+fn m12_sw_push ch ulong tid uint n_tasks ulong to void
+  hc = get m12_hcap 0
+  nc = get m12_nch 0
+  swh_o = add hc mul nc 2
+  swt_o = add hc mul nc 3
+  put sc_u32_0 add n_tasks ulong tid uint n_tasks
+  hd = ulong get sc_u32_1 add swh_o ch
+  if eq hd n_tasks
+    put sc_u32_1 add swh_o ch tid
+    put sc_u32_1 add swt_o ch tid
+  else
+    tl = ulong get sc_u32_1 add swt_o ch
+    put sc_u32_0 add n_tasks tl tid
+    put sc_u32_1 add swt_o ch tid
+  end
+end
+
+fn m12_sw_pop ch ulong n_tasks ulong to ulong
+  hc = get m12_hcap 0
+  nc = get m12_nch 0
+  swh_o = add hc mul nc 2
+  swt_o = add hc mul nc 3
+  hd = ulong get sc_u32_1 add swh_o ch
+  nx = get sc_u32_0 add n_tasks hd
+  put sc_u32_1 add swh_o ch nx
+  if eq ulong nx n_tasks
+    put sc_u32_1 add swt_o ch uint n_tasks
+  end
+  ret hd
+end
+
+fn m12_rw_push ch ulong tid uint n_tasks ulong to void
+  hc = get m12_hcap 0
+  nc = get m12_nch 0
+  rwh_o = add hc mul nc 4
+  rwt_o = add hc mul nc 5
+  put sc_u32_0 add n_tasks ulong tid uint n_tasks
+  hd = ulong get sc_u32_1 add rwh_o ch
+  if eq hd n_tasks
+    put sc_u32_1 add rwh_o ch tid
+    put sc_u32_1 add rwt_o ch tid
+  else
+    tl = ulong get sc_u32_1 add rwt_o ch
+    put sc_u32_0 add n_tasks tl tid
+    put sc_u32_1 add rwt_o ch tid
+  end
+end
+
+fn m12_rw_pop ch ulong n_tasks ulong to ulong
+  hc = get m12_hcap 0
+  nc = get m12_nch 0
+  rwh_o = add hc mul nc 4
+  rwt_o = add hc mul nc 5
+  hd = ulong get sc_u32_1 add rwh_o ch
+  nx = get sc_u32_0 add n_tasks hd
+  put sc_u32_1 add rwh_o ch nx
+  if eq ulong nx n_tasks
+    put sc_u32_1 add rwt_o ch uint n_tasks
+  end
+  ret hd
+end
+
+fn m12_cbuf_push ch ulong val ulong to void
+  nt = get m12_nt 0
+  hc = get m12_hcap 0
+  nc = get m12_nch 0
+  hd = ulong get sc_u32_1 add hc ch
+  ln = ulong get sc_u32_1 add add hc nc ch
+  slot = and add hd ln 7
+  put sc_u64_3 add nt add mul ch 8 slot val
+  put sc_u32_1 add add hc nc ch uint add ln 1
+end
+
+fn m12_cbuf_pop ch ulong to ulong
+  nt = get m12_nt 0
+  hc = get m12_hcap 0
+  nc = get m12_nch 0
+  hd = ulong get sc_u32_1 add hc ch
+  ln = ulong get sc_u32_1 add add hc nc ch
+  v = get sc_u64_3 add nt add mul ch 8 hd
+  put sc_u32_1 add hc ch uint and add hd 1 7
+  put sc_u32_1 add add hc nc ch uint sub ln 1
+  ret v
+end
+
+fn run_m12 to void
+  pr = get g_profile 0
+  n_tasks = ulong 32768
+  n_ch = ulong 128
+  if eq pr 0
+    n_tasks = ulong 4096
+    n_ch = ulong 32
+  else
+    if eq pr 2
+      n_tasks = ulong 100000
+      n_ch = ulong 512
+    end
+  end
+  hcap = mul n_tasks 2
+  put m12_nt 0 n_tasks
+  put m12_nch 0 n_ch
+  put m12_hcap 0 hcap
+  ec = enlarge sc_u64_0 n_tasks
+  et = enlarge sc_u64_1 n_tasks
+  ec = or ec et
+  et = enlarge sc_u64_2 add n_tasks hcap
+  ec = or ec et
+  et = enlarge sc_u64_3 add n_tasks mul n_ch 8
+  ec = or ec et
+  et = enlarge sc_u32_0 mul n_tasks 3
+  ec = or ec et
+  et = enlarge sc_u32_1 add hcap mul n_ch 6
+  ec = or ec et
+  et = enlarge sc_u8_0 n_tasks
+  ec = or ec et
+  if ne ec 0
+    trap 11
+  end
+  ln_o = add hcap n_ch
+  swh_o = add hcap mul n_ch 2
+  swt_o = add hcap mul n_ch 3
+  rwh_o = add hcap mul n_ch 4
+  rwt_o = add hcap mul n_ch 5
+  for c ulong n_ch bound 1024
+    put sc_u32_1 add hcap c 0
+    put sc_u32_1 add ln_o c 0
+    put sc_u32_1 add swh_o c uint n_tasks
+    put sc_u32_1 add swt_o c uint n_tasks
+    put sc_u32_1 add rwh_o c uint n_tasks
+    put sc_u32_1 add rwt_o c uint n_tasks
+  end
+  put m12_hsz 0 0
+  s = mod_seed 12
+  for i ulong n_tasks bound 262144
+    s = add s 0x9e3779b97f4a7c15
+    d1 = add 1 and sm64_mix s 31
+    s = add s 0x9e3779b97f4a7c15
+    d2 = add 1 and sm64_mix s 15
+    s = add s 0x9e3779b97f4a7c15
+    pv = sm64_mix s
+    put sc_u64_0 i d1
+    put sc_u64_1 i d2
+    put sc_u64_2 i pv
+    put sc_u64_3 i 0
+    put sc_u32_0 i uint rem shr i 1 n_ch
+    put sc_u8_0 i 1
+    m12_heap_push d1 uint i
+  end
+  cur_tick = ulong 0
+  completed = ulong 0
+  ch_sum = ulong 0
+  comp_o = mul n_tasks 2
+  while gt get m12_hsz 0 0 bound 1000000
+    cur_tick = m12_heap_pop_tick
+    tid = ulong m12_heap_pop_tid
+    st = get sc_u8_0 tid
+    if eq st 1
+      ch = ulong get sc_u32_0 tid
+      if eq and tid 1 0
+        note Producer
+        if and eq get sc_u32_1 add ln_o ch 0 lt ulong get sc_u32_1 add rwh_o ch n_tasks
+          rw = m12_rw_pop ch n_tasks
+          put sc_u64_3 rw get sc_u64_2 tid
+          put sc_u8_0 rw 2
+          m12_heap_push add cur_tick get sc_u64_1 rw uint rw
+          put sc_u8_0 tid 2
+          m12_heap_push add cur_tick get sc_u64_1 tid uint tid
+        else
+          if lt get sc_u32_1 add ln_o ch 8
+            m12_cbuf_push ch get sc_u64_2 tid
+            put sc_u8_0 tid 2
+            m12_heap_push add cur_tick get sc_u64_1 tid uint tid
+          else
+            m12_sw_push ch uint tid n_tasks
+          end
+        end
+      else
+        note Consumer
+        if gt get sc_u32_1 add ln_o ch 0
+          v = m12_cbuf_pop ch
+          put sc_u64_3 tid v
+          put sc_u8_0 tid 2
+          m12_heap_push add cur_tick get sc_u64_1 tid uint tid
+          if lt ulong get sc_u32_1 add swh_o ch n_tasks
+            sw = m12_sw_pop ch n_tasks
+            m12_cbuf_push ch get sc_u64_2 sw
+            put sc_u8_0 sw 2
+            m12_heap_push add cur_tick get sc_u64_1 sw uint sw
+          end
+        else
+          if lt ulong get sc_u32_1 add swh_o ch n_tasks
+            sw = m12_sw_pop ch n_tasks
+            put sc_u64_3 tid get sc_u64_2 sw
+            put sc_u8_0 tid 2
+            m12_heap_push add cur_tick get sc_u64_1 tid uint tid
+            put sc_u8_0 sw 2
+            m12_heap_push add cur_tick get sc_u64_1 sw uint sw
+          else
+            m12_rw_push ch uint tid n_tasks
+          end
+        end
+      end
+    else
+      note Step 2 complete
+      put sc_u32_0 add comp_o completed uint tid
+      completed = add completed 1
+      if eq and tid 1 0
+        ch_sum = add ch_sum get sc_u64_2 tid
+      else
+        ch_sum = add ch_sum get sc_u64_3 tid
+      end
+    end
+  end
+  bad = ulong 0
+  if ne completed n_tasks
+    bad = ulong 1
+  end
+  for c ulong n_ch bound 1024
+    if or ne get sc_u32_1 add ln_o c 0 or ne ulong get sc_u32_1 add swh_o c n_tasks ne ulong get sc_u32_1 add rwh_o c n_tasks
+      bad = ulong 1
+    end
+  end
+  sha_init 0
+  for i ulong completed bound 262144
+    sha_u32_le 0 get sc_u32_0 add comp_o i
+  end
+  hc = new uchar 32 0
+  sha_final 0 hc
+  sha_init 1
+  sha_u32_le 1 uint n_tasks
+  sha_u32_le 1 uint n_ch
+  sha_u64_le 1 cur_tick
+  sha_u64_le 1 ch_sum
+  sha_bytes 1 hc 0 32
+  dig = new uchar 32 0
+  sha_final 1 dig
+  p = ulong 0
+  if and eq bad 0 eq MUT_M12 0
+    p = begin_mod_line 12 n_tasks st_exact dig 1
+  else
+    p = begin_mod_line 12 n_tasks st_cheat dig 0
+  end
+  p = ob_txt p m12_t_tasks
+  p = ob_u64 p n_tasks
+  p = ob_txt p m12_t_ch
+  p = ob_u64 p n_ch
+  p = ob_txt p m12_t_tick
+  p = ob_u64 p cur_tick
+  p = ob_txt p m12_t_dl
+  emit_flush p
+end

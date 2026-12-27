@@ -1,0 +1,92 @@
+{
+  "started": "2026-12-26T23:47:27.955035+00:00",
+  "system": "Linux",
+  "release": "7.0.0-1019-nvidia",
+  "machine": "aarch64",
+  "inputs": {
+    "main.blood": "fad0a856d6d751d62ad2fd28f17b35670d866aeced05342be0aef0afabee9640",
+    "package.blood": "bbb5dfdc8bb7814f69ece8f6667c25f8c26f1b11d2fb267e15e6285d3d0e73d9"
+  },
+  "runner": "8bf1f2dd78f6a4ca39c93ff4c5847fc1f29c9d180142c7fa8aacebc4c86736b5",
+  "tools": {
+    "omc": "9f4b27ad09d5f7016b11beb22a0517377d06ab81f6bdfc233c1df297c75a2af7",
+    "rustc": "d4217a981a778bfe445c0a29c408f5a25a92e9bb5222701579ad5a35bd913e8f",
+    "blood": "1e9308bf76b430d596d14e7ef3ce03ffa31bfe4649ea1707eff56235e813797e",
+    "nm": "338d018c73ef394539da2566405a1f2f50a808e3c15ef72e9b48dd2f0b0d262f",
+    "cc": "a20520ee21543f243d40636a9181a142c45ecd989de31ab86b99a8ea5ada870d"
+  },
+  "trials": [
+    {
+      "round": 1,
+      "compiler": "rustc",
+      "build_ns": 109893295,
+      "exit": 0,
+      "binary_sha256": "ad7b02b1d3ee9f64352995362c7c959e16c204c3d88785e39649299409b936ca",
+      "commands": [
+        [
+          "rustc",
+          "--crate-type",
+          "lib",
+          "--emit=obj",
+          "-C",
+          "panic=abort",
+          "-C",
+          "overflow-checks=no",
+          "-C",
+          "symbol-mangling-version=v0",
+          "main.blood",
+          "-o",
+          "bench.o"
+        ],
+        [
+          "nm",
+          "--defined-only",
+          "-j",
+          "bench.o"
+        ],
+        [
+          "cc",
+          "bench.o",
+          "-Wl,--defsym=main=_RNvCsdrFCCNwcWax_4main4main",
+          "-o",
+          "bench-program"
+        ]
+      ]
+    },
+    {
+      "round": 1,
+      "compiler": "blood",
+      "build_ns": 429001483,
+      "exit": 0,
+      "binary_sha256": "b968358bf73feeaac7166841184a5f91257f8e19469c501273fcea4ddd6e65c7",
+      "commands": [
+        [
+          "blood",
+          "build",
+          "main",
+          "-o",
+          "bench-program"
+        ]
+      ]
+    }
+  ],
+  "median_ns": {
+    "rustc": 109893295,
+    "blood": 429001483
+  },
+  "failures": {
+    "omc": {
+      "round": 1,
+      "compiler": "omc",
+      "command": [
+        "omc",
+        "--mode",
+        "rust",
+        "--out",
+        "bench-program"
+      ],
+      "exit": 61
+    }
+  },
+  "finished": "2026-12-26T23:47:28.544851+00:00"
+}

@@ -1,0 +1,9 @@
+e32373a436843033015f7bde0e21c25044ee0b38
+release_version	2.0.4
+omc_a64_sha256	9f4b27ad09d5f7016b11beb22a0517377d06ab81f6bdfc233c1df297c75a2af7
+9f4b27ad09d5f7016b11beb22a0517377d06ab81f6bdfc233c1df297c75a2af7  seed/out/omc
+main:seed/omc/uni/uni_uncol.om:660:  if not uf_ens_src add u_in 1
+main:seed/omc/uni/uni_uncol.om:661:    u_w1 = write 2 uu_e_io 0 len uu_e_io
+main:seed/uncol/uncol_front.om:85:const UF_MAX_SRC ulong 16777216
+main:seed/uncol/uncol_front.om:1040:fn uf_ens_src u_need ulong to bool
+main:seed/uncol/uncol_front.om:1041:  if gt u_need UF_MAX_SRC

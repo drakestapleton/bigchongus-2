@@ -1,0 +1,18 @@
+{
+  "lines": 1000000,
+  "bytes": 50003441,
+  "stages": 69905,
+  "arithmetic_steps": 650472,
+  "started": "2026-12-26T23:43:59.474875+00:00",
+  "machine": "aarch64",
+  "system": "Linux",
+  "action": "compress",
+  "generator_source_sha256": "8046b07fc42f26aea61e0f39adf4f792ddc96347708ab3f706d3e9b940a24303",
+  "generator_sha256": "93d72c9881f910c1af62eb9d905cd66b2e900be76bf2818aa61c9a84d985215c",
+  "elapsed_ns": 138949614,
+  "codec": "zstd",
+  "compressed_bytes": 8644888,
+  "sha256": "7869509b359a16d89593c8a548d5cb479321efba9d1b160bcbc83e31bba278a5",
+  "ratio": 5.784162964285946,
+  "finished": "2026-12-26T23:43:59.615417+00:00"
+}

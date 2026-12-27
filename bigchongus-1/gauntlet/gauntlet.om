@@ -1,0 +1,193 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Six frontend fixtures in one executable script. Each # is the previous
+note executable's status byte. The native oracle checks each handoff.
+text c_mode "c"
+text c_src "int main() { int x = #; int i = 1; while (i <= 64) { x = (x * 17 + i) % 251; i = i + 1; } return x; }\n"
+text rs_mode "rust"
+text rs_src "fn main() -> i32 { let mut x: i32 = #; let mut i: i32 = 1; while i <= 64 { x = (x + i * i) % 251; i = i + 1; } return x; }\n"
+text py_mode "python"
+text py_src "def main():\n    x = #\n    i = 1\n    while i <= 64:\n        x = (x * 5 + 7 * i) % 251\n        i = i + 1\n    return x\n"
+text js_mode "js"
+text js_src "function main() { let x = #; let i = 1; while (i <= 64) { x = (x * 3 + 11) % 251; i = i + 1; } return x; }\n"
+text zig_mode "zig"
+text zig_src "pub fn main() i32 { var x: i32 = #; var i: i32 = 1; while (i <= 64) { x = (x * x + i) % 251; i = i + 1; } return x; }\n"
+text go_mode "go"
+text go_src "package main\nfunc main() int {\n x := #\n i := 1\n for i <= 64 {\n x = (x * 7 + i * i) % 251\n i = i + 1\n }\n return x\n}\n"
+text mflag "--mode"
+text oflag "--out"
+text exe "./gauntlet.bin"
+text src "./gauntlet.src"
+text tab "\t"
+text nl "\n"
+text heading "mode\tinput\toutput\n"
+text usage "Usage: ./gauntlet /absolute/path/to/omc\n"
+text failure "Stage failed. See gauntlet.src and the compiler diagnostic.\n"
+global path uchar 65536
+global packet uchar 65536
+global digits uchar 10
+global status uchar 4
+global info ulong 2
+
+fn write_bytes fd int s view uchar * to void
+if ne write fd s 0 len s long len s
+exit 74
+end
+end
+
+fn decimal fd int v uint to void
+p = ulong 10
+n = v
+while gt p 0 bound 10
+p = sub p 1
+put digits p uchar add uint 48 rem n 10
+n = div n 10
+if eq n 0
+break
+end
+end
+if ne write fd digits p sub ulong 10 p long sub ulong 10 p
+exit 74
+end
+end
+
+fn fail_stage to void
+write_bytes 2 failure
+exit 1
+end
+
+fn push_arg s view uchar * n ulong to void
+p = get info 1
+if gt add p add n 2 len packet
+fail_stage
+end
+put packet p uchar and n 255
+put packet add p 1 uchar shr n 8
+for j ulong n bound 65536
+put packet add add p 2 j get s j
+end
+put info 1 add add p 2 n
+put packet 0 add get packet 0 uchar 1
+end
+
+fn launch fd int to uint
+pid = fork
+if lt pid 0
+fail_stage
+end
+if eq pid 0
+if ge fd 0
+if ne dupfd fd 0 0 long 0
+exit 127
+end
+end
+rc = execprog packet 0 get info 1
+exit 255
+end
+if ge fd 0
+closed = fclose fd
+end
+if ne waitpid int pid status 0 4 0 pid
+fail_stage
+end
+if ne get status 0 0
+fail_stage
+end
+ret uint get status 1
+end
+
+fn expected stage uint value uint to uint
+x = value
+i = uint 1
+while le i 64 bound 64
+if eq stage 0
+x = add mul x 17 i
+end
+if eq stage 1
+x = add x mul i i
+end
+if eq stage 2
+x = add mul x 5 mul i 7
+end
+if eq stage 3
+x = add mul x 3 11
+end
+if eq stage 4
+x = add mul x x i
+end
+if eq stage 5
+x = add mul x 7 mul i i
+end
+x = rem x 251
+i = add i 1
+end
+ret x
+end
+
+fn step lang view uchar * program view uchar * stage uint value uint to uint
+u = unlink src 0 len src
+v = unlink exe 0 len exe
+fd = fopen src 0 len src 524481 384
+if lt fd 0
+fail_stage
+end
+for i ulong len program bound 65536
+if eq get program i 35
+decimal int fd value
+else
+if ne write int fd program i 1 long 1
+fail_stage
+end
+end
+end
+close_result = fclose int fd
+fi = fopen src 0 len src 524288 0
+if lt fi 0
+fail_stage
+end
+put packet 0 0
+put info 1 2
+push_arg path get info 0
+push_arg mflag len mflag
+push_arg lang len lang
+push_arg oflag len oflag
+push_arg exe len exe
+if ne launch int fi 0
+fail_stage
+end
+put packet 0 0
+put info 1 2
+push_arg exe len exe
+x = launch -1
+write_bytes 1 lang
+write_bytes 1 tab
+decimal 1 value
+write_bytes 1 tab
+decimal 1 x
+write_bytes 1 nl
+if ne x expected stage value
+fail_stage
+end
+ret x
+end
+
+fn main to int
+if ne argcnt 2
+write_bytes 2 usage
+ret 64
+end
+k = argread 1 path 0 len path
+if le k 0
+ret 64
+end
+put info 0 ulong k
+write_bytes 1 heading
+x = step c_mode c_src 0 73
+x = step rs_mode rs_src 1 x
+x = step py_mode py_src 2 x
+x = step js_mode js_src 3 x
+x = step zig_mode zig_src 4 x
+x = step go_mode go_src 5 x
+ret 0
+end

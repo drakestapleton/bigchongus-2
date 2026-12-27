@@ -1,0 +1,120 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note One dependency chain. The oracle computes each checkpoint using unsigned
+note 32-bit arithmetic. The largest intermediate fits in this type.
+global digits uchar 10
+global checks uint *
+text banner "// SPDX-License-Identifier: MIT\n// Chonker 01. Each stage consumes the preceding result.\n"
+text fun "pub fn stage"
+text open_fn "(v0: u32) -> u32 {\n"
+text binding "    let v"
+text expr ": u32 = ((v"
+text muls " * "
+text plus " + "
+text mask ") ^ "
+text modulo ") % 65521;\n"
+text conditional "    if v"
+text threshold " < 32768 { return v"
+text arm " + 13; };\n    return v"
+text tail " - 11;\n}\n"
+text entry "pub fn main() -> u8 {\n    let s0: u32 = 73;\n"
+text state "    let s"
+text fn_call ": u32 = stage"
+text arg "(s"
+text check ");\n    if s"
+text diff " != "
+text fail " { return 1; };\n"
+text done "    return 0;\n}\n"
+
+fn emit_text s view uchar * to void
+if ne write int 1 s ulong 0 len s long len s
+trap 1
+end
+end
+
+fn decimal value uint to void
+n = value
+i = ulong 10
+while gt i 0 bound 10
+i = sub i 1
+put digits i uchar add uint 48 rem n 10
+n = div n 10
+if eq n 0
+break
+end
+end
+if ne write int 1 digits i sub ulong 10 i long sub ulong 10 i
+trap 1
+end
+end
+
+fn main to int
+stages = uint 240
+steps = uint 32
+if eq argcnt 2
+stages = 384
+steps = 12
+end
+if gt argcnt 2
+ret 64
+end
+r = enlarge checks ulong stages
+if lt r 0
+ret 70
+end
+emit_text view banner
+v = uint 73
+for i uint stages bound 384
+emit_text view fun
+decimal i
+emit_text view open_fn
+for j uint steps bound 32
+k = add mul i steps j
+a = add uint 3 rem mul k 29 251
+b = add uint 7 rem mul k 811 65003
+c = add uint 1 rem mul k 313 65519
+v = rem xor add mul v a b c 65521
+emit_text view binding
+decimal add j 1
+emit_text view expr
+decimal j
+emit_text view muls
+decimal a
+emit_text view plus
+decimal b
+emit_text view mask
+decimal c
+emit_text view modulo
+end
+if lt v 32768
+v = add v 13
+else
+v = sub v 11
+end
+put checks ulong i v
+emit_text view conditional
+decimal steps
+emit_text view threshold
+decimal steps
+emit_text view arm
+decimal steps
+emit_text view tail
+end
+emit_text view entry
+for t uint stages bound 384
+emit_text view state
+decimal add t 1
+emit_text view fn_call
+decimal t
+emit_text view arg
+decimal t
+emit_text view check
+decimal add t 1
+emit_text view diff
+decimal get checks ulong t
+emit_text view fail
+end
+emit_text view done
+ret 0
+end

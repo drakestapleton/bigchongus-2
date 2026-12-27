@@ -1,0 +1,32 @@
+Sat Dec 26 23:44:32 UTC 2026
+Linux 7.0.0-1019-nvidia aarch64
+rustc 1.98.1 (48a229cea 2026-09-01)
+blood 0.0.23 (#b1d2108a, store vintage #ce5d0f30)
+9f4b27ad09d5f7016b11beb22a0517377d06ab81f6bdfc233c1df297c75a2af7  omc
+d4217a981a778bfe445c0a29c408f5a25a92e9bb5222701579ad5a35bd913e8f  rustc
+1e9308bf76b430d596d14e7ef3ce03ffa31bfe4649ea1707eff56235e813797e  blood
+ 2102 91513 main.blood
+dbe967a71562effd3b814fe394088b845b37082898d422cc7d980b33c8ee020d  main.blood
+241
+omc exit 0
+program exit 0
+rustc + cc program exit 0
+ok: built main -> blood-2102
+blood program exit 0
+ 2103 89285 main.blood
+fad0a856d6d751d62ad2fd28f17b35670d866aeced05342be0aef0afabee9640  main.blood
+257
+uncol: line 2100: error 5: unsupported construct [unknown or unsupported function call; mode=rust; tok=f0000000000000257; target=a64linux]
+omc exit 61
+rustc + cc program exit 0
+ok: built main -> blood-2103
+blood program exit 0
+ 10000 560817 main.blood
+e32241f3d4798f338d829cbd07c6fac7037d58982244ff5ebaffb7433edb7d52  main.blood
+273
+uncol: line 9929: error 5: unsupported construct [unknown or unsupported function call; mode=rust; tok=f0000000000000257; target=a64linux]
+omc exit 61
+rustc + cc program exit 0
+ok: built main -> blood-10000
+blood program exit 0
+Sat Dec 26 23:44:34 UTC 2026

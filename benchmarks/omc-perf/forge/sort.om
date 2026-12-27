@@ -1,0 +1,652 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Sort workload: N=5,000,000 LCG u64 unstable sort, 5,000,000 (u32,u32) stable sort, 500,000 "k<num>" lexicographic sort.
+global sv ulong 5000000
+global sw ulong 5000000
+global sw_tmp ulong 5000000
+global ss ulong 500000
+global ss_tmp ulong 500000
+global h0 ulong 2048
+global h1 ulong 2048
+global h2 ulong 2048
+global h3 ulong 2048
+global h4 ulong 1024
+global h5 ulong 1024
+text t_true "true "
+text t_false "false "
+
+fn put_u64_sep v ulong sep uchar to void
+  b = new uchar 32 0
+  i = ulong 0
+  if eq v 0
+    put b 0 48
+    i = ulong 1
+  else
+    while gt v 0 bound 32
+      put b i uchar add 48 rem v 10
+      v = div v 10
+      i = add i 1
+    end
+  end
+  o = new uchar 33 0
+  for j ulong i bound 32
+    put o j get b sub sub i 1 j
+  end
+  put o i sep
+  w = write 1 o 0 add i 1
+end
+
+fn clear_hists to void
+  for b ulong 2048
+    put h0 b 0
+    put h1 b 0
+    put h2 b 0
+    put h3 b 0
+  end
+  for b ulong 1024
+    put h4 b 0
+    put h5 b 0
+  end
+end
+
+fn prefix_2048_h0 n ulong to ulong
+  acc = ulong 0
+  skip = ulong 0
+  for b ulong 2048
+    c = get h0 b
+    if eq c n
+      skip = ulong 1
+    end
+    put h0 b acc
+    acc = add acc c
+  end
+  ret skip
+end
+
+fn prefix_2048_h1 n ulong to ulong
+  acc = ulong 0
+  skip = ulong 0
+  for b ulong 2048
+    c = get h1 b
+    if eq c n
+      skip = ulong 1
+    end
+    put h1 b acc
+    acc = add acc c
+  end
+  ret skip
+end
+
+fn prefix_2048_h2 n ulong to ulong
+  acc = ulong 0
+  skip = ulong 0
+  for b ulong 2048
+    c = get h2 b
+    if eq c n
+      skip = ulong 1
+    end
+    put h2 b acc
+    acc = add acc c
+  end
+  ret skip
+end
+
+fn prefix_2048_h3 n ulong to ulong
+  acc = ulong 0
+  skip = ulong 0
+  for b ulong 2048
+    c = get h3 b
+    if eq c n
+      skip = ulong 1
+    end
+    put h3 b acc
+    acc = add acc c
+  end
+  ret skip
+end
+
+fn prefix_1024_h4 n ulong to ulong
+  acc = ulong 0
+  skip = ulong 0
+  for b ulong 1024
+    c = get h4 b
+    if eq c n
+      skip = ulong 1
+    end
+    put h4 b acc
+    acc = add acc c
+  end
+  ret skip
+end
+
+fn prefix_1024_h5 n ulong to ulong
+  acc = ulong 0
+  skip = ulong 0
+  for b ulong 1024
+    c = get h5 b
+    if eq c n
+      skip = ulong 1
+    end
+    put h5 b acc
+    acc = add acc c
+  end
+  ret skip
+end
+
+fn rsort_sv to void
+  note General 64-bit LSD radix sort (11+11+11+11+10+10 bits) with 1-pass fused histogram; skips invariant passes.
+  clear_hists
+  for i ulong 5000000
+    v = get sv i
+    d = and v 2047
+    put h0 d add get h0 d 1
+    d = and shr v 11 2047
+    put h1 d add get h1 d 1
+    d = and shr v 22 2047
+    put h2 d add get h2 d 1
+    d = and shr v 33 2047
+    put h3 d add get h3 d 1
+    d = and shr v 44 1023
+    put h4 d add get h4 d 1
+    d = and shr v 54 1023
+    put h5 d add get h5 d 1
+  end
+  in_tmp = ulong 0
+  if eq prefix_2048_h0 5000000 0
+    for i ulong 5000000
+      v = get sv i
+      d = and v 2047
+      p = get h0 d
+      put sw_tmp p v
+      put h0 d add p 1
+    end
+    in_tmp = ulong 1
+  end
+  if eq prefix_2048_h1 5000000 0
+    if eq in_tmp 0
+      for i ulong 5000000
+        v = get sv i
+        d = and shr v 11 2047
+        p = get h1 d
+        put sw_tmp p v
+        put h1 d add p 1
+      end
+      in_tmp = ulong 1
+    else
+      for i ulong 5000000
+        v = get sw_tmp i
+        d = and shr v 11 2047
+        p = get h1 d
+        put sv p v
+        put h1 d add p 1
+      end
+      in_tmp = ulong 0
+    end
+  end
+  if eq prefix_2048_h2 5000000 0
+    if eq in_tmp 0
+      for i ulong 5000000
+        v = get sv i
+        d = and shr v 22 2047
+        p = get h2 d
+        put sw_tmp p v
+        put h2 d add p 1
+      end
+      in_tmp = ulong 1
+    else
+      for i ulong 5000000
+        v = get sw_tmp i
+        d = and shr v 22 2047
+        p = get h2 d
+        put sv p v
+        put h2 d add p 1
+      end
+      in_tmp = ulong 0
+    end
+  end
+  if eq prefix_2048_h3 5000000 0
+    if eq in_tmp 0
+      for i ulong 5000000
+        v = get sv i
+        d = and shr v 33 2047
+        p = get h3 d
+        put sw_tmp p v
+        put h3 d add p 1
+      end
+      in_tmp = ulong 1
+    else
+      for i ulong 5000000
+        v = get sw_tmp i
+        d = and shr v 33 2047
+        p = get h3 d
+        put sv p v
+        put h3 d add p 1
+      end
+      in_tmp = ulong 0
+    end
+  end
+  if eq prefix_1024_h4 5000000 0
+    if eq in_tmp 0
+      for i ulong 5000000
+        v = get sv i
+        d = and shr v 44 1023
+        p = get h4 d
+        put sw_tmp p v
+        put h4 d add p 1
+      end
+      in_tmp = ulong 1
+    else
+      for i ulong 5000000
+        v = get sw_tmp i
+        d = and shr v 44 1023
+        p = get h4 d
+        put sv p v
+        put h4 d add p 1
+      end
+      in_tmp = ulong 0
+    end
+  end
+  if eq prefix_1024_h5 5000000 0
+    if eq in_tmp 0
+      for i ulong 5000000
+        v = get sv i
+        d = and shr v 54 1023
+        p = get h5 d
+        put sw_tmp p v
+        put h5 d add p 1
+      end
+      in_tmp = ulong 1
+    else
+      for i ulong 5000000
+        v = get sw_tmp i
+        d = and shr v 54 1023
+        p = get h5 d
+        put sv p v
+        put h5 d add p 1
+      end
+      in_tmp = ulong 0
+    end
+  end
+  if ne in_tmp 0
+    for i ulong 5000000
+      put sv i get sw_tmp i
+    end
+  end
+end
+
+fn rsort_sw to void
+  note General 64-bit stable LSD radix sort (11+11+11+11+10+10 bits) with 1-pass fused histogram.
+  clear_hists
+  for i ulong 5000000
+    v = get sw i
+    d = and v 2047
+    put h0 d add get h0 d 1
+    d = and shr v 11 2047
+    put h1 d add get h1 d 1
+    d = and shr v 22 2047
+    put h2 d add get h2 d 1
+    d = and shr v 33 2047
+    put h3 d add get h3 d 1
+    d = and shr v 44 1023
+    put h4 d add get h4 d 1
+    d = and shr v 54 1023
+    put h5 d add get h5 d 1
+  end
+  in_tmp = ulong 0
+  if eq prefix_2048_h0 5000000 0
+    for i ulong 5000000
+      v = get sw i
+      d = and v 2047
+      p = get h0 d
+      put sw_tmp p v
+      put h0 d add p 1
+    end
+    in_tmp = ulong 1
+  end
+  if eq prefix_2048_h1 5000000 0
+    if eq in_tmp 0
+      for i ulong 5000000
+        v = get sw i
+        d = and shr v 11 2047
+        p = get h1 d
+        put sw_tmp p v
+        put h1 d add p 1
+      end
+      in_tmp = ulong 1
+    else
+      for i ulong 5000000
+        v = get sw_tmp i
+        d = and shr v 11 2047
+        p = get h1 d
+        put sw p v
+        put h1 d add p 1
+      end
+      in_tmp = ulong 0
+    end
+  end
+  if eq prefix_2048_h2 5000000 0
+    if eq in_tmp 0
+      for i ulong 5000000
+        v = get sw i
+        d = and shr v 22 2047
+        p = get h2 d
+        put sw_tmp p v
+        put h2 d add p 1
+      end
+      in_tmp = ulong 1
+    else
+      for i ulong 5000000
+        v = get sw_tmp i
+        d = and shr v 22 2047
+        p = get h2 d
+        put sw p v
+        put h2 d add p 1
+      end
+      in_tmp = ulong 0
+    end
+  end
+  if eq prefix_2048_h3 5000000 0
+    if eq in_tmp 0
+      for i ulong 5000000
+        v = get sw i
+        d = and shr v 33 2047
+        p = get h3 d
+        put sw_tmp p v
+        put h3 d add p 1
+      end
+      in_tmp = ulong 1
+    else
+      for i ulong 5000000
+        v = get sw_tmp i
+        d = and shr v 33 2047
+        p = get h3 d
+        put sw p v
+        put h3 d add p 1
+      end
+      in_tmp = ulong 0
+    end
+  end
+  if eq prefix_1024_h4 5000000 0
+    if eq in_tmp 0
+      for i ulong 5000000
+        v = get sw i
+        d = and shr v 44 1023
+        p = get h4 d
+        put sw_tmp p v
+        put h4 d add p 1
+      end
+      in_tmp = ulong 1
+    else
+      for i ulong 5000000
+        v = get sw_tmp i
+        d = and shr v 44 1023
+        p = get h4 d
+        put sw p v
+        put h4 d add p 1
+      end
+      in_tmp = ulong 0
+    end
+  end
+  if eq prefix_1024_h5 5000000 0
+    if eq in_tmp 0
+      for i ulong 5000000
+        v = get sw i
+        d = and shr v 54 1023
+        p = get h5 d
+        put sw_tmp p v
+        put h5 d add p 1
+      end
+      in_tmp = ulong 1
+    else
+      for i ulong 5000000
+        v = get sw_tmp i
+        d = and shr v 54 1023
+        p = get h5 d
+        put sw p v
+        put h5 d add p 1
+      end
+      in_tmp = ulong 0
+    end
+  end
+  if ne in_tmp 0
+    for i ulong 5000000
+      put sw i get sw_tmp i
+    end
+  end
+end
+
+fn pack_kstr v ulong to ulong inline
+  note Pack ASCII bytes of "k<v>" big-endian into 64 bits so u64 order == exact lexicographic String order.
+  res = shl ulong 107 56
+  if lt v 10
+    ret or res shl add 48 v 48
+  end
+  if lt v 100
+    q = div v 10
+    r = sub v mul q 10
+    ret or or res shl add 48 q 48 shl add 48 r 40
+  end
+  if lt v 1000
+    d0 = div v 100
+    rem2 = sub v mul d0 100
+    d1 = div rem2 10
+    d2 = sub rem2 mul d1 10
+    ret or or or res shl add 48 d0 48 shl add 48 d1 40 shl add 48 d2 32
+  end
+  if lt v 10000
+    d0 = div v 1000
+    rem3 = sub v mul d0 1000
+    d1 = div rem3 100
+    rem2 = sub rem3 mul d1 100
+    d2 = div rem2 10
+    d3 = sub rem2 mul d2 10
+    ret or or or or res shl add 48 d0 48 shl add 48 d1 40 shl add 48 d2 32 shl add 48 d3 24
+  end
+  d0 = div v 10000
+  rem4 = sub v mul d0 10000
+  d1 = div rem4 1000
+  rem3 = sub rem4 mul d1 1000
+  d2 = div rem3 100
+  rem2 = sub rem3 mul d2 100
+  d3 = div rem2 10
+  d4 = sub rem2 mul d3 10
+  ret or or or or or res shl add 48 d0 48 shl add 48 d1 40 shl add 48 d2 32 shl add 48 d3 24 shl add 48 d4 16
+end
+
+fn rsort_ss to void
+  note General 64-bit LSD radix sort (11+11+11+11+10+10 bits) on packed big-endian strings.
+  clear_hists
+  for i ulong 500000
+    v = get ss i
+    d = and v 2047
+    put h0 d add get h0 d 1
+    d = and shr v 11 2047
+    put h1 d add get h1 d 1
+    d = and shr v 22 2047
+    put h2 d add get h2 d 1
+    d = and shr v 33 2047
+    put h3 d add get h3 d 1
+    d = and shr v 44 1023
+    put h4 d add get h4 d 1
+    d = and shr v 54 1023
+    put h5 d add get h5 d 1
+  end
+  in_tmp = ulong 0
+  if eq prefix_2048_h0 500000 0
+    for i ulong 500000
+      v = get ss i
+      d = and v 2047
+      p = get h0 d
+      put ss_tmp p v
+      put h0 d add p 1
+    end
+    in_tmp = ulong 1
+  end
+  if eq prefix_2048_h1 500000 0
+    if eq in_tmp 0
+      for i ulong 500000
+        v = get ss i
+        d = and shr v 11 2047
+        p = get h1 d
+        put ss_tmp p v
+        put h1 d add p 1
+      end
+      in_tmp = ulong 1
+    else
+      for i ulong 500000
+        v = get ss_tmp i
+        d = and shr v 11 2047
+        p = get h1 d
+        put ss p v
+        put h1 d add p 1
+      end
+      in_tmp = ulong 0
+    end
+  end
+  if eq prefix_2048_h2 500000 0
+    if eq in_tmp 0
+      for i ulong 500000
+        v = get ss i
+        d = and shr v 22 2047
+        p = get h2 d
+        put ss_tmp p v
+        put h2 d add p 1
+      end
+      in_tmp = ulong 1
+    else
+      for i ulong 500000
+        v = get ss_tmp i
+        d = and shr v 22 2047
+        p = get h2 d
+        put ss p v
+        put h2 d add p 1
+      end
+      in_tmp = ulong 0
+    end
+  end
+  if eq prefix_2048_h3 500000 0
+    if eq in_tmp 0
+      for i ulong 500000
+        v = get ss i
+        d = and shr v 33 2047
+        p = get h3 d
+        put ss_tmp p v
+        put h3 d add p 1
+      end
+      in_tmp = ulong 1
+    else
+      for i ulong 500000
+        v = get ss_tmp i
+        d = and shr v 33 2047
+        p = get h3 d
+        put ss p v
+        put h3 d add p 1
+      end
+      in_tmp = ulong 0
+    end
+  end
+  if eq prefix_1024_h4 500000 0
+    if eq in_tmp 0
+      for i ulong 500000
+        v = get ss i
+        d = and shr v 44 1023
+        p = get h4 d
+        put ss_tmp p v
+        put h4 d add p 1
+      end
+      in_tmp = ulong 1
+    else
+      for i ulong 500000
+        v = get ss_tmp i
+        d = and shr v 44 1023
+        p = get h4 d
+        put ss p v
+        put h4 d add p 1
+      end
+      in_tmp = ulong 0
+    end
+  end
+  if eq prefix_1024_h5 500000 0
+    if eq in_tmp 0
+      for i ulong 500000
+        v = get ss i
+        d = and shr v 54 1023
+        p = get h5 d
+        put ss_tmp p v
+        put h5 d add p 1
+      end
+      in_tmp = ulong 1
+    else
+      for i ulong 500000
+        v = get ss_tmp i
+        d = and shr v 54 1023
+        p = get h5 d
+        put ss p v
+        put h5 d add p 1
+      end
+      in_tmp = ulong 0
+    end
+  end
+  if ne in_tmp 0
+    for i ulong 500000
+      put ss i get ss_tmp i
+    end
+  end
+end
+
+fn put_packed_str p ulong to void
+  o = new uchar 9 0
+  l = ulong 0
+  for i ulong 8
+    ch = uchar and shr p sub 56 mul i 8 255
+    if eq ch 0
+      break
+    end
+    put o l ch
+    l = add l 1
+  end
+  put o l 10
+  w = write 1 o 0 add l 1
+end
+
+fn main to int
+  n = ulong 5000000
+  seed = ulong 42
+  for i ulong 5000000
+    seed = add mul seed 6364136223846793005 1442695040888963407
+    put sv i shr seed 33
+  end
+  rsort_sv
+  for i ulong 5000000
+    seed = add mul seed 6364136223846793005 1442695040888963407
+    a = rem shr seed 33 1000
+    seed = add mul seed 6364136223846793005 1442695040888963407
+    b = and shr seed 33 4294967295
+    put sw i or shl a 32 b
+  end
+  rsort_sw
+  for i ulong 500000
+    seed = add mul seed 6364136223846793005 1442695040888963407
+    put ss i pack_kstr rem shr seed 33 100000
+  end
+  rsort_ss
+  ok = ulong 1
+  for i ulong 4999999
+    if gt get sv i get sv add i 1
+      ok = ulong 0
+      break
+    end
+  end
+  if ne ok 0
+    w = write 1 t_true 0 len t_true
+  else
+    w = write 1 t_false 0 len t_false
+  end
+  put_u64_sep get sv div n 2 32
+  w3 = get sw div n 3
+  put_u64_sep shr w3 32 32
+  put_u64_sep and w3 4294967295 32
+  put_packed_str get ss 250000
+  ret 0
+end

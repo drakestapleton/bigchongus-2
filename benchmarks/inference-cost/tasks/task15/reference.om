@@ -1,0 +1,12 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+fn min3_i32 a int b int c int to int
+m = a
+if lt b m
+m = b
+end
+if lt c m
+m = c
+end
+ret m
+end

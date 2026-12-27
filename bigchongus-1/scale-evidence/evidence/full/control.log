@@ -1,0 +1,13 @@
+df3b5a636a47fdd9a3cc5938f516ebe3fe7f062102a7e0b3ad58bed9af3a7da8  control/work/main.blood
+omc --mode rust --out omc-program
+omc run exit 0
+fbe506428e695da33dc4e91874bad34ce73649df0393028c1985ef8467b64746  omc-program
+rustc --crate-type lib --emit=obj -C panic=abort -C overflow-checks=no -C symbol-mangling-version=v0 main.blood -o bench.o
+rustc run exit 0
+5993cc29decc2a36ff6a8d95897cb7df4c8fa166e74f84dd95fde0ff551167c1  rustc-program
+blood build main -o blood-program
+ok: built main -> blood-program
+blood run exit 0
+b636962c46a2b32ba0e9c63cc4d398c975f876c28ef9ab5ee30b7a5013b712c9  blood-program
+df3b5a636a47fdd9a3cc5938f516ebe3fe7f062102a7e0b3ad58bed9af3a7da8  main.blood
+truncation detected
