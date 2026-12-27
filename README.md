@@ -40,7 +40,7 @@ All split-screen recordings are captured live at 1x real time (`Xvfb` + `tmux` +
 | `1m` (Rust) | 1,000,000 lines (50.0 MB) | `omc --mode rust --stream` | `rustc 1.100.0-nightly` Cranelift + 256 CGUs + `mold` | [videos/bigchongus2-1m-omega-vs-rustc.mp4](videos/bigchongus2-1m-omega-vs-rustc.mp4) (1.3 MB) |
 | `1b` (Rust) | 1,000,000,000 lines (57.44 GB) | Live 7.78 GB ELF bitstream + execution | Live Rust input stream + `rustc` 4 GiB `BytePos` ceiling | Reproduce locally (`~5 min` on Spark): `./scripts/record_1b_bitstream.sh data/1b.rs.zst tools/BigChongus-2.1/a64linux 1b.mp4` |
 | `250k` (Blood) | 250,000 lines (14.38 MB Blood) | `omc --mode rust --stream` | `blood 0.0.23` (`blood build main -o app`) | [videos/bigchongus2-250k-blood-vs-omega.mp4](videos/bigchongus2-250k-blood-vs-omega.mp4) (133 KB) |
-| **AIEN Crucible** | 64 MiB multi-stage + 7/7 mutants | `gate_crucible.sh` + v2 14-module check | Live 4-language race (Omega, Rust `-O3`, C++20 GCC, Go) | [videos/crucible-v1-v2-race.mp4](videos/crucible-v1-v2-race.mp4) (206 KB) |
+| **AIEN Crucible** | 64 MiB 6-stage pipeline + 7-bug anti-cheat | Plain-English 6 stages + 7/7 injected bugs caught | Live 4-language race (Omega, Rust `-O3`, C++20 GCC, Go) | [videos/crucible-v1-v2-race.mp4](videos/crucible-v1-v2-race.mp4) (358 KB) |
 | **Slow-Sort** | 3x 100 MB datasets + adversarial killers | Omega 257-way MSD radix + LCP + merge | Rust `sort_unstable` & GCC `libstdc++` (quadratic TIMEOUT) | [videos/slow-sort-race.mp4](videos/slow-sort-race.mp4) (407 KB) |
 | **Maze BFS Race** | 11x9 animated BFS + 250k solves | Live ANSI BFS wave + `omega_maze` (8.3 KB, 100% bounds) | Rust `-O3` `flat_control.rs` (4.5 MB, 100% bounds) | [videos/maze-race-live.mp4](videos/maze-race-live.mp4) (158 KB) |
 | **Prime Drag Race** | 5-second faithful 1-bit sieve to 1M | `cpu_base.om` live 5s sieve + bitmap count (`78,498`) | 13,164-check trial-division oracle + live sieve grid | [videos/prime-drag-race.mp4](videos/prime-drag-race.mp4) (357 KB) |
@@ -83,9 +83,12 @@ bash blood-vs-omega/250k-compile-race/repro.sh
 
 ## AIEN Crucible v1.0, v2.0, and v3.0 Spec (Cross-Language Compute and Correctness)
 
-![AIEN Crucible v1 and v2 live 4-language race and 7/7 mutant killer](videos/hero-crucible.gif)
+![AIEN Crucible live 6-stage pipeline anti-cheat gate and 4-language 64 MB race](videos/hero-crucible.gif)
 
-*Full 1920x840 30fps recording: [videos/crucible-v1-v2-race.mp4](videos/crucible-v1-v2-race.mp4) (206 KB). Left: `3/3` golden vectors + `7/7` mutants killed + honest Linux v2 `13/14 PARTIAL`. Right: Omega (`5.40 ms` build, `15.4 KB` ELF, `443.6 MiB/s`) neck-and-neck with Rust `-O3` (`458.0 MiB/s`, `4.5 MB`) and C++20 GCC `-O3` (`425.9 MiB/s`, `501 ms` build), all emitting the exact same 256-bit SHA-256 root.*
+**What you are watching in the GIF above** ([full 1920x840 30fps video](videos/crucible-v1-v2-race.mp4)):
+- **Left pane (What the test actually does + anti-cheat):** Every language has to write a 6-stage real-world data pipeline from scratch with zero external libraries (bitstream decode, attack/overflow filter, pattern search, 4-bit quantized math, graph cycle detection + 128-bit sort, and pure SHA-256). To prove nobody can fake or shortcut the test, the gate deliberately injects 7 subtle bugs (like flipping 1 decoded bit or ignoring an integer overflow) and verifies all 7 get caught and disqualified.
+- **Right pane (Live 4-language 64 MB race):** Omega 2.1, Rust (`-O3`), C++20 (`GCC -O3`), and Go all compile and run the exact same 64 MB stream and must emit the exact same 256-bit SHA-256 fingerprint (`341a1c14...2aea416`).
+- **The takeaway:** Omega runs neck-and-neck with Rust `-O3` and C++20 `-O3` (`~440-460 MiB/s`) while compiling in **~5 ms** (vs Rust `~320 ms`, C++ `~500 ms`) into a **15 KB** zero-dependency static binary (vs Rust `4.5 MB`, Go `2.3 MB`).
 
 Every language and compiler in [crucible/](crucible/) executes the exact same multi-stage workload, must emit the identical 256-bit SHA-256 digest, must reject adversarial malformed inputs (UTF-8 lone surrogates, integer overflow wraps, ReDoS patterns), and must kill injected single-bug mutants (`7/7` in v1, `42/42` across Omega/C++/Rust in v2). Pure (zero algorithmic stdlib helpers) and stdlib tracks are ranked separately.
 
