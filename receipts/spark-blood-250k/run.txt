@@ -1,0 +1,79 @@
+BigChongus    |    Blood vs. Omega    |    DGX Spark
+Verified on 2026-12-27 (UTC)
+Linux 7.0.0-1019-nvidia aarch64
+blood 0.0.23 (#b1d2108a, store vintage #ce5d0f30)
+Omega release candidate 8a4731132fb4ab79625b05c47ea05c15dfd47fa8
+
+Compiler and generator SHA-256
+9f4b27ad09d5f7016b11beb22a0517377d06ab81f6bdfc233c1df297c75a2af7  generator-seed-omc
+1e9308bf76b430d596d14e7ef3ce03ffa31bfe4649ea1707eff56235e813797e  blood
+001bbb995cd5d15fa781bf6757ae1fc696555d5566c9861c3f82e2fa97293b21  omc
+93d72c9881f910c1af62eb9d905cd66b2e900be76bf2818aa61c9a84d985215c  generate
+8046b07fc42f26aea61e0f39adf4f792ddc96347708ab3f706d3e9b940a24303  stream.om
+
+Generate the fixture with BigChongus stream.om and package.blood.
+    omc --out generate < stream.om
+    ./generate 250000 > main.blood
+Use the generator seed above to create the fixture. Use the 2.1 candidate for the timed Omega build.
+Run each command in a separate clean directory with identical main.blood and package.blood files.
+    time blood build main -o app
+    time omc --mode rust --stream --out app < main.blood
+After each build, run ./app and check its exit status. Reverse the build order for the second pair.
+
+Input, lines, bytes and SHA-256
+  250000 14375089 main.blood
+f5de1a0d1c91a66e2d80204f941e2e5e1b4a1558eb86851b9de3de3b7fe9448f  main.blood
+bbb5dfdc8bb7814f69ece8f6667c25f8c26f1b11d2fb267e15e6285d3d0e73d9  package.blood
+
+Sizing trials before filming, in wall time. No cache reset.
+The larger file hit the Blood file limit. The smaller file was used for both recorded pairs.
+  500000 29375089 main.blood
+blood  0:02.07
+	Exit status: 1
+omc  0:00.04
+	Exit status: 0
+  250000 14375089 main.blood
+blood  0:12.10
+	Exit status: 0
+omc  0:00.02
+	Exit status: 0
+
+Recorded in order. The same CPU set (16-19) was used for all four.
+Bash timed each complete build. The executable ran after the timer stopped.
+The build paths differ. Blood uses its package build. Omega streams common
+scalar syntax through its Rust frontend. This is a single-workload comparison.
+
+blood  2026-12-27T01:56:57.843438528Z
+build   4.142 seconds
+exit status  0
+7f13cbb6cc237960792f1a9d08e2e476296c5cf21685026cd8ad6e038d797c7e  app
+
+omega  2026-12-27T01:57:34.879371744Z
+build   0.023 seconds
+exit status  0
+0f3f170f2ee5e4caeb4135a4d78a7eb498395c37890a74ef1b14609f30ced8e4  app
+
+repeat/omega  2026-12-27T01:58:11.992887969Z
+build   0.026 seconds
+exit status  0
+0f3f170f2ee5e4caeb4135a4d78a7eb498395c37890a74ef1b14609f30ced8e4  app
+
+repeat/blood  2026-12-27T01:58:38.154315844Z
+build   0.636 seconds
+exit status  0
+7f13cbb6cc237960792f1a9d08e2e476296c5cf21685026cd8ad6e038d797c7e  app
+
+Off-camera control. Change only the expected answer, rebuild and run.
+Sun Dec 27 02:03:13 UTC 2026
+f76ee2a2674809d3f446c4f7e2357bd6cfe7dc6e5d5cc1ca5b3e02511040844b  main.blood
+249998c249998
+<     if answer + 10000 != 25065 { return 1; };
+---
+>     if answer + 10000 != 25066 { return 1; };
+ok: built main -> blood-check
+blood-check=1
+omc-check=1
+a3fc9aa17e54ad6b53c34088a69936e49ba34500fe442643c7bb692ab397a260  blood-check
+32821957c6cfe4b154032be21346f5ffa584bd5743dadc11e395e87e209d2562  omc-check
+
+7636ac0a64f8213fc64ee3853acd4656d9565edb3338bd7f871e53c08e4bade7  race.mp4

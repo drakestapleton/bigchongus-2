@@ -28,6 +28,35 @@ All split-screen recordings are captured live at 1x real time (`Xvfb` + `tmux` +
 | `100k` | 100,000 lines (5.38 MB) | `omc --mode rust --stream` | `rustc 1.98.1` LLVM + 256 CGUs + `mold` | [videos/bigchongus2-100k-omega-vs-rustc.mp4](videos/bigchongus2-100k-omega-vs-rustc.mp4) (347 KB) |
 | `1m` | 1,000,000 lines (50.0 MB) | `omc --mode rust --stream` | `rustc 1.100.0-nightly` Cranelift + 256 CGUs + `mold` | [videos/bigchongus2-1m-omega-vs-rustc.mp4](videos/bigchongus2-1m-omega-vs-rustc.mp4) (1.3 MB) |
 | `1b` | 1,000,000,000 lines (57.44 GB) | Live 7.78 GB ELF bitstream + execution | Live Rust input stream + `rustc` 4 GiB `BytePos` ceiling | Reproduce locally (`~5 min` on Spark): `./scripts/record_1b_bitstream.sh data/1b.rs.zst tools/BigChongus-2.1/a64linux 1b.mp4` |
+| `250k (Blood)` | 250,000 lines (14.38 MB Blood) | `omc --mode rust --stream` | `blood 0.0.23` (`blood build main -o app`) | [videos/bigchongus2-250k-blood-vs-omega.mp4](videos/bigchongus2-250k-blood-vs-omega.mp4) (133 KB) |
+
+---
+
+## Blood vs. Omega (250,000 Lines, Spark ARM64)
+
+Compile the **exact same 250,000-line Blood source file byte for byte** ([blood-vs-omega/250k-compile-race/main.blood](blood-vs-omega/250k-compile-race/main.blood), `14,375,089` bytes, SHA-256 `f5de1a0d1c91a66e...`) with `blood 0.0.23` and Omega 2.1 (`omc --mode rust --stream`), run both native executables to confirm exit `0`, and verify the changed-answer negative control exits `1`.
+
+- **Split-screen recording (1x real time, CPUs 16-19):** [videos/bigchongus2-250k-blood-vs-omega.mp4](videos/bigchongus2-250k-blood-vs-omega.mp4) ([preview.svg](blood-vs-omega/250k-compile-race/preview.svg))
+- **Exact inputs & generator:** [main.blood](blood-vs-omega/250k-compile-race/main.blood) (250,000 lines), [package.blood](blood-vs-omega/250k-compile-race/package.blood), [stream.om](blood-vs-omega/250k-compile-race/stream.om) (reproduces `main.blood` bit-for-bit)
+- **One-command reproducer:** [blood-vs-omega/250k-compile-race/repro.sh](blood-vs-omega/250k-compile-race/repro.sh)
+- **Raw recorded receipt:** [receipts/spark-blood-250k/run.txt](receipts/spark-blood-250k/run.txt)
+
+| Run (`Verified on 2026-12-27` UTC, CPUs 16-19) | Compiler | Build Wall | Exit | Binary SHA-256 |
+| --- | --- | ---: | ---: | --- |
+| Pair 1 (Blood first) | `blood 0.0.23` (`blood build main -o app`) | 4.142 s | `0` | `7f13cbb6cc237960...` |
+| Pair 1 (Omega second) | **Omega 2.1 RC (`omc --mode rust --stream`)** | **0.023 s** (180x faster) | `0` | `0f3f170f2ee5e4ca...` |
+| Pair 2 (Omega first, reversed) | **Omega 2.1 RC (`omc --mode rust --stream`)** | **0.026 s** (24.5x faster) | `0` | `0f3f170f2ee5e4ca...` |
+| Pair 2 (Blood second, warm cache) | `blood 0.0.23` (`blood build main -o app`) | 0.636 s | `0` | `7f13cbb6cc237960...` |
+| Off-camera control (`25065 -> 25066`, `f76ee2a2...`) | `blood 0.0.23` / Omega 2.1 RC | rebuilt | `1` / `1` | `a3fc9aa1...` / `32821957...` |
+
+*Scope note: In pre-recording sizing trials on 500,000 lines (`29,375,089` bytes), `blood 0.0.23` hit its file-size limit (`2.07 s`, exit `1`) while Omega compiled in `0.04 s` (exit `0`), so 250,000 lines was used for both recorded pairs. The two build paths differ: `blood` runs its package build while Omega streams common scalar syntax through `--mode rust --stream`. Reproduce locally with:*
+
+```bash
+# Run Omega + generator + negative control (also runs blood side-by-side if `blood` is on PATH or BLOOD=/path/to/blood)
+bash blood-vs-omega/250k-compile-race/repro.sh
+```
+
+*Apple Silicon M2 full-compiler challenge (`blood-vs-omega/omega-blood-m2/`): Verified physical Apple M2 `blood_cpp` baseline (`baseline.json`, `UPSTREAM_SHA256.txt`, `upstream_gguf/`), optimized Metal compute kernels (`kernels/`), and pure-Omega 1080p60 video renderer (`render/`) are staged under [blood-vs-omega/omega-blood-m2/](blood-vs-omega/omega-blood-m2/). Final head-to-head M2 qualification receipts and video will be added once end-to-end qualification completes.*
 
 ---
 

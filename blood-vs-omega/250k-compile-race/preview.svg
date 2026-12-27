@@ -1,0 +1,24 @@
+<!-- SPDX-License-Identifier: MIT -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="310" viewBox="0 0 1200 310" role="img" aria-labelledby="title desc">
+  <title id="title">Watch Blood versus Omega</title>
+  <desc id="desc">Two real terminal recordings. Both compilers build the same 250,000 lines. The video lasts 30 seconds.</desc>
+  <rect width="1200" height="310" rx="16" fill="#090f16"/>
+  <path fill="#101922" d="M20 79H535L477 290H20Z M1180 79H665L723 290H1180Z"/>
+  <path fill="#ff795d" d="M20 79H535L533 85H20Z M38 28H51L38 52H25Z M56 28H69L56 52H43Z"/>
+  <path fill="#4cdfca" d="M1180 79H665L667 85H1180Z M74 28H87L74 52H61Z"/>
+  <g font-family="DejaVu Sans, Arial, sans-serif" fill="#f1f6fa" font-weight="700">
+    <text x="103" y="49" font-size="24" letter-spacing="3">BIGCHONGUS</text>
+    <text x="1164" y="49" font-size="24" text-anchor="end">250,000 lines · One file</text>
+    <g text-anchor="middle">
+      <text x="258" y="196" font-size="89" fill="#ff795d">Blood</text>
+      <text x="934" y="196" font-size="89" fill="#4cdfca">Omega</text>
+      <circle cx="600" cy="162" r="59"/>
+      <path d="M585 134L629 162 585 190Z" fill="#090f16"/>
+      <text x="600" y="257" font-size="25">0:30</text>
+      <g fill="#c0d0de" font-size="26" font-weight="400">
+        <text x="258" y="252">0.0.23</text>
+        <text x="934" y="252">2.1 release candidate</text>
+      </g>
+    </g>
+  </g>
+</svg>

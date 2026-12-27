@@ -1,0 +1,740 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Procedural 48 kHz 16-bit Stereo WAV Synthesizer for omega_vs_blood.mp4
+note Pure Seeded OM-2. Zero Python, zero C, zero external audio libraries.
+note Usage: synth_sfx [metrics.tsv] > sfx.wav
+
+const SR ulong 48000
+const DUR_SEC ulong 38
+const TOTAL_FRAMES ulong 1824000
+const CHUNK_FRAMES ulong 4096
+const CHUNK_BYTES ulong 16384
+const O_RDONLY int 0
+
+const PI f64 3.141592653589793
+const TAU f64 6.283185307179586
+
+note WAV output chunk buffer (4096 stereo i16 frames = 16384 bytes)
+global wbuf uchar 16384
+global hdr uchar 44
+global pbuf uchar 512
+global mbuf uchar 16384
+
+note Parsed metrics (in hundredths, e.g. 92 -> 9200)
+note 0=attn_omega_100, 1=attn_blood_100, 2=ttft_omega_100, 3=ttft_blood_100
+global mval ulong 8
+
+note Synthesizer state array (f64)
+note 0=bass_phase, 1=bass_lp, 2=bass_bp, 3=pad_p0, 4=pad_p1, 5=pad_p2, 6=pad_p3
+note 7=pad_p4, 8=dc_xl, 9=dc_yl, 10=dc_xr, 11=dc_yr, 12=hat_lp, 13=hat_hp
+note 14=sub_phase, 15=riser_phase
+global sst f64 32
+
+note RNG state (u64) + timing points in samples
+note 0=rng, 1=attn_lock_s, 2=ttft_lock_s
+global ist ulong 8
+
+note Bass 16th-note sequence (16 steps = 2.0 sec at 120 BPM) in Hz (F minor / industrial techno)
+global bseq f64 16
+global bvel f64 16
+
+note Keystroke onset times in samples (46 chars typed across 25.0s..26.15s)
+global key_t ulong 64
+
+fn put_u16_le idx ulong v ulong to void
+  put hdr idx uchar and v 255
+  put hdr add idx 1 uchar and shr v 8 255
+end
+
+fn put_u32_le idx ulong v ulong to void
+  put hdr idx uchar and v 255
+  put hdr add idx 1 uchar and shr v 8 255
+  put hdr add idx 2 uchar and shr v 16 255
+  put hdr add idx 3 uchar and shr v 24 255
+end
+
+fn write_all fd int n ulong to void
+  off = ulong 0
+  while lt off n bound 65536
+    k = write fd wbuf off sub n off
+    if le k 0
+      exit 2
+    end
+    off = add off ulong k
+  end
+end
+
+fn write_hdr fd int to void
+  note "RIFF"
+  put hdr 0 uchar 82
+  put hdr 1 uchar 73
+  put hdr 2 uchar 70
+  put hdr 3 uchar 70
+  data_bytes = mul TOTAL_FRAMES 4
+  put_u32_le 4 add data_bytes 36
+  note "WAVE"
+  put hdr 8 uchar 87
+  put hdr 9 uchar 65
+  put hdr 10 uchar 86
+  put hdr 11 uchar 69
+  note "fmt "
+  put hdr 12 uchar 102
+  put hdr 13 uchar 109
+  put hdr 14 uchar 116
+  put hdr 15 uchar 32
+  put_u32_le 16 16
+  put_u16_le 20 1
+  put_u16_le 22 2
+  put_u32_le 24 SR
+  put_u32_le 28 mul SR 4
+  put_u16_le 32 4
+  put_u16_le 34 16
+  note "data"
+  put hdr 36 uchar 100
+  put hdr 37 uchar 97
+  put hdr 38 uchar 116
+  put hdr 39 uchar 97
+  put_u32_le 40 data_bytes
+  off = ulong 0
+  while lt off 44 bound 64
+    k = write fd hdr off sub 44 off
+    if le k 0
+      exit 2
+    end
+    off = add off ulong k
+  end
+end
+
+note Fast sine on any phase x in radians (accurate to <1e-6)
+fn fsin x f64 to f64
+  k = long div x TAU
+  p = sub x mul f64 k TAU
+  if gt p PI
+    p = sub p TAU
+  end
+  if lt p neg PI
+    p = add p TAU
+  end
+  if gt p 1.5707963267948966
+    p = sub PI p
+  end
+  if lt p -1.5707963267948966
+    p = sub neg PI p
+  end
+  p2 = mul p p
+  note Taylor 9th order: p * (1 - p2/6 * (1 - p2/20 * (1 - p2/42 * (1 - p2/72))))
+  t = sub 1.0 mul p2 0.013888888888888888
+  t = sub 1.0 mul mul p2 0.023809523809523808 t
+  t = sub 1.0 mul mul p2 0.05 t
+  t = sub 1.0 mul mul p2 0.16666666666666666 t
+  ret mul p t
+end
+
+note Fast exp(-x) for x >= 0 (clamped at 20.0 -> 0)
+fn expn x f64 to f64
+  if le x 0.0
+    ret 1.0
+  end
+  if ge x 18.0
+    ret 0.0
+  end
+  note (1 + x/16 + (x/16)^2/2)^(-16) via 4 squarings
+  u = mul x 0.0625
+  d = add 1.0 add u mul 0.5 mul u u
+  r = div 1.0 d
+  r = mul r r
+  r = mul r r
+  r = mul r r
+  r = mul r r
+  ret r
+end
+
+note Deterministic xorshift64 noise in [-1.0, 1.0]
+fn rng_f64 to f64
+  x = get ist 0
+  x = xor x shl x 13
+  x = xor x shr x 7
+  x = xor x shl x 17
+  put ist 0 x
+  u = and x 16777215
+  ret sub mul f64 u 1.1920928955078125e-7 1.0
+end
+
+note Soft-clip saturation limiter keeping headroom crisp
+fn softclip x f64 to f64
+  ax = fabs x
+  if le ax 0.65
+    ret x
+  end
+  s = f64 1.0
+  if lt x 0.0
+    s = -1.0
+  end
+  e = sub ax 0.65
+  y = add 0.65 div e add 1.0 mul e 3.2
+  if gt y 0.94
+    y = 0.94
+  end
+  ret mul s y
+end
+
+fn init_tables to void
+  put ist 0 ulong 0x9e3779b97f4a7c15
+  note Default lock times (in samples) if no metrics.tsv provided
+  put ist 1 ulong 453600
+  put ist 2 ulong 652800
+
+  note 16-step dark techno acid bass sequence (F1=43.65, G#1=51.91, C2=65.41, D#2=77.78, F2=87.31)
+  put bseq 0 43.654
+  put bseq 1 43.654
+  put bseq 2 87.307
+  put bseq 3 43.654
+  put bseq 4 51.913
+  put bseq 5 43.654
+  put bseq 6 65.406
+  put bseq 7 51.913
+  put bseq 8 43.654
+  put bseq 9 43.654
+  put bseq 10 77.782
+  put bseq 11 65.406
+  put bseq 12 51.913
+  put bseq 13 43.654
+  put bseq 14 65.406
+  put bseq 15 58.270
+
+  put bvel 0 0.95
+  put bvel 1 0.30
+  put bvel 2 0.85
+  put bvel 3 0.50
+  put bvel 4 0.90
+  put bvel 5 0.25
+  put bvel 6 0.92
+  put bvel 7 0.65
+  put bvel 8 0.95
+  put bvel 9 0.35
+  put bvel 10 0.88
+  put bvel 11 0.72
+  put bvel 12 0.85
+  put bvel 13 0.40
+  put bvel 14 0.92
+  put bvel 15 0.75
+
+  note Precompute 46 typing keystroke timestamps across 25.05s..26.08s
+  base_t = ulong 1202400
+  i = ulong 0
+  while lt i 46 bound 64
+    note slight human-fast rhythmic variance
+    jit = mul rem mul add i 7 13 5 110
+    put key_t i add base_t add mul i 1040 jit
+    i = add i 1
+  end
+end
+
+fn parse_dec_100 pos ulong n ulong to ulong
+  val = ulong 0
+  frac = ulong 0
+  fdig = ulong 0
+  seen_dot = false
+  i = pos
+  while lt i n bound 64
+    c = get mbuf i
+    if eq c 46
+      seen_dot = true
+    else
+      if and ge c 48 le c 57
+        d = ulong sub c 48
+        if not seen_dot
+          val = add mul val 10 d
+        else
+          if lt fdig 2
+            frac = add mul frac 10 d
+            fdig = add fdig 1
+          end
+        end
+      else
+        break
+      end
+    end
+    i = add i 1
+  end
+  if eq fdig 1
+    frac = mul frac 10
+  end
+  ret add mul val 100 frac
+end
+
+fn match_key pos ulong klen ulong k view uchar * to bool
+  if ne klen len k
+    ret false
+  end
+  i = ulong 0
+  while lt i klen bound 64
+    if ne get mbuf add pos i get k i
+      ret false
+    end
+    i = add i 1
+  end
+  ret true
+end
+
+text tk_ao "attn_omega_ms"
+text tk_ab "attn_blood_ms"
+text tk_to "ttft_omega_ms"
+text tk_tb "ttft_blood_ms"
+
+fn load_metrics to void
+  put mval 0 ulong 295
+  put mval 1 ulong 840
+  put mval 2 ulong 9200
+  put mval 3 ulong 31000
+  ac = argcnt
+  if lt ac 2
+    ret
+  end
+  pn = argread 1 pbuf 0 512
+  if le pn 0
+    ret
+  end
+  fd = fopen pbuf 0 ulong pn O_RDONLY 0
+  if lt fd 0
+    ret
+  end
+  tot = ulong 0
+  while lt tot 16384 bound 256
+    k = read int fd mbuf tot sub 16384 tot
+    if le k 0
+      break
+    end
+    tot = add tot ulong k
+  end
+  cl = fclose int fd
+  pos = ulong 0
+  while lt pos tot bound 16384
+    ls = pos
+    while lt pos tot bound 16384
+      if eq get mbuf pos 10
+        break
+      end
+      pos = add pos 1
+    end
+    le_p = pos
+    if lt pos tot
+      pos = add pos 1
+    end
+    if and lt ls le_p ne get mbuf ls 35
+      tab = ls
+      while lt tab le_p bound 1024
+        if eq get mbuf tab 9
+          break
+        end
+        tab = add tab 1
+      end
+      if lt tab le_p
+        klen = sub tab ls
+        vs = add tab 1
+        v = parse_dec_100 vs le_p
+        if match_key ls klen view tk_ao
+          put mval 0 v
+        end
+        if match_key ls klen view tk_ab
+          put mval 1 v
+        end
+        if match_key ls klen view tk_to
+          put mval 2 v
+        end
+        if match_key ls klen view tk_tb
+          put mval 3 v
+        end
+      end
+    end
+  end
+  note Compute dynamic lock-in sample times for Beat 5 (9..11s) and Beat 7 (13..15s)
+  ao = get mval 0
+  ab = get mval 1
+  if and gt ao 0 gt ab 0
+    rf = div f64 ao f64 ab
+    if gt rf 0.92
+      rf = 0.92
+    end
+    if lt rf 0.15
+      rf = 0.15
+    end
+    note Beat 5 starts at 9.0s, spans 1.75s active race
+    t_a = add 9.0 mul 1.75 rf
+    put ist 1 ulong mul t_a 48000.0
+  end
+  to_v = get mval 2
+  tb_v = get mval 3
+  if and gt to_v 0 gt tb_v 0
+    rt = div f64 to_v f64 tb_v
+    if gt rt 0.92
+      rt = 0.92
+    end
+    if lt rt 0.15
+      rt = 0.15
+    end
+    note Beat 7 starts at 13.0s, spans 1.75s active dial
+    t_t = add 13.0 mul 1.75 rt
+    put ist 2 ulong mul t_t 48000.0
+  end
+end
+
+note Impact slam helper: deep pitch-swept sub boom + metallic crunch at elapsed time dt
+fn impact_hit dt f64 strength f64 to f64
+  if or lt dt 0.0 gt dt 0.75
+    ret 0.0
+  end
+  note Exponential pitch drop from 140 Hz -> 38 Hz
+  phase = mul TAU add mul 38.0 dt mul 4.8 sub 1.0 expn mul 22.0 dt
+  sub_w = mul fsin phase expn mul 5.2 dt
+  note Mid punch body 190 -> 72 Hz
+  p2 = mul TAU add mul 72.0 dt mul 3.0 sub 1.0 expn mul 38.0 dt
+  body = mul fsin p2 expn mul 14.0 dt
+  note Transient metallic crack (first 45ms)
+  cr = f64 0.0
+  if lt dt 0.06
+    cr = mul rng_f64 expn mul 65.0 dt
+  end
+  ret mul strength add mul 0.72 sub_w add mul 0.34 body mul 0.28 cr
+end
+
+note Crystalline cyan confirmation ping (harmonic fifth chime)
+fn cyan_ping dt f64 freq f64 amp f64 to f64
+  if or lt dt 0.0 gt dt 0.85
+    ret 0.0
+  end
+  env = mul sub 1.0 expn mul 280.0 dt expn mul 6.2 dt
+  w1 = fsin mul TAU mul freq dt
+  w2 = fsin mul TAU mul mul freq 1.5 dt
+  w3 = fsin mul TAU mul mul freq 2.0 dt
+  ret mul amp mul env add mul 0.58 w1 add mul 0.28 w2 mul 0.14 w3
+end
+
+note Short crisp UI tick / token blip
+fn tick_blip dt f64 freq f64 amp f64 to f64
+  if or lt dt 0.0 gt dt 0.035
+    ret 0.0
+  end
+  env = expn mul 135.0 dt
+  w = fsin mul TAU mul freq dt
+  ret mul amp mul env w
+end
+
+note Compute groove layer (kick + acid bass + hi-hat) at time t (seconds)
+fn groove_layer t f64 n_f64 f64 to f64
+  note Groove active from 0.25s to 30.95s, ducked during 0.0..0.25 and 25.0..26.2 (typing)
+  if or lt t 0.25 ge t 30.98
+    ret 0.0
+  end
+  g_gain = f64 1.0
+  if and ge t 25.0 lt t 26.20
+    g_gain = 0.22
+  end
+  if and ge t 2.0 lt t 4.8
+    g_gain = 0.58
+  end
+  if ge t 30.75
+    g_gain = mul sub 30.98 t 4.3478
+  end
+
+  note 120 BPM: beat = 0.5s, 16th = 0.125s
+  bt = sub t 0.25
+  b_idx = long div bt 0.5
+  b_dt = sub bt mul f64 b_idx 0.5
+
+  note 1) 4-on-the-floor punchy kick drum
+  kick = f64 0.0
+  if lt b_dt 0.22
+    kp = mul TAU add mul 44.0 b_dt mul 3.1 sub 1.0 expn mul 42.0 b_dt
+    kenv = expn mul 14.5 b_dt
+    kclk = mul fsin mul TAU mul 1200.0 b_dt expn mul 220.0 b_dt
+    kick = add mul 0.56 mul fsin kp kenv mul 0.14 kclk
+  end
+  note Sidechain duck amount from kick
+  duck = sub 1.0 mul 0.55 expn mul 18.0 b_dt
+
+  note 2) Syncopated 16th-note resonant acid saw bass
+  s_idx = long div bt 0.125
+  s_dt = sub bt mul f64 s_idx 0.125
+  step = ulong rem s_idx 16
+  bfreq = get bseq step
+  bv = get bvel step
+
+  bph = add get sst 0 div bfreq 48000.0
+  if ge bph 1.0
+    bph = sub bph 1.0
+  end
+  put sst 0 bph
+  note Band-limited-ish saw + sub square blend
+  saw = sub mul 2.0 bph 1.0
+  sq = f64 -0.4
+  if lt bph 0.5
+    sq = 0.4
+  end
+  raw_b = add mul 0.72 saw mul 0.28 sq
+
+  note Modulated lowpass SVF cutoff driven by 16th envelope + scene energy
+  benv = expn mul 19.0 s_dt
+  cut = add 0.045 mul 0.24 mul benv bv
+  if and ge t 17.0 lt t 23.0
+    cut = add cut 0.06
+  end
+  lp = get sst 1
+  bp = get sst 2
+  hp = sub raw_b add lp mul 0.55 bp
+  bp = add bp mul cut hp
+  lp = add lp mul cut bp
+  put sst 1 lp
+  put sst 2 bp
+  bass = mul 0.44 mul duck mul lp mul bv add 0.35 mul 0.65 benv
+
+  note 3) Crisp metallic hi-hat on 8th offbeats and subtle 16ths
+  hat = f64 0.0
+  if lt s_dt 0.045
+    h_acc = f64 0.12
+    if eq rem step 4 2
+      h_acc = 0.30
+    end
+    if eq rem step 2 1
+      h_acc = 0.18
+    end
+    note High-pass noise
+    hlp = add mul 0.65 get sst 12 mul 0.35 n_f64
+    put sst 12 hlp
+    h_sig = sub n_f64 hlp
+    hat = mul h_acc mul h_sig expn mul 95.0 s_dt
+  end
+
+  ret mul g_gain add kick add bass hat
+end
+
+note Compute finale atmospheric chord pad (31.0s..38.0s) returning L/R via sst 20,21
+fn finale_pad t f64 to void
+  dt = sub t 31.0
+  if lt dt 0.0
+    put sst 20 0.0
+    put sst 21 0.0
+    ret
+  end
+  note Smooth attack 0.12s, slow majestic decay across 7 seconds
+  att = sub 1.0 expn mul 18.0 dt
+  dec = expn mul 0.32 dt
+  tail = f64 1.0
+  if gt t 37.3
+    tail = mul sub 38.0 t 1.42857
+    if lt tail 0.0
+      tail = 0.0
+    end
+  end
+  env = mul att mul dec tail
+
+  note C2(65.41), G2(98.00), C3(130.81), D3(146.83), G3(196.00) open fifth+9th sovereign chord
+  p0 = add get sst 3 0.0013626
+  p1 = add get sst 4 0.0020417
+  p2 = add get sst 5 0.0027253
+  p3 = add get sst 6 0.0030590
+  p4 = add get sst 7 0.0040833
+  if ge p0 1.0
+    p0 = sub p0 1.0
+  end
+  if ge p1 1.0
+    p1 = sub p1 1.0
+  end
+  if ge p2 1.0
+    p2 = sub p2 1.0
+  end
+  if ge p3 1.0
+    p3 = sub p3 1.0
+  end
+  if ge p4 1.0
+    p4 = sub p4 1.0
+  end
+  put sst 3 p0
+  put sst 4 p1
+  put sst 5 p2
+  put sst 6 p3
+  put sst 7 p4
+
+  w0 = fsin mul TAU p0
+  w1 = fsin mul TAU p1
+  w2 = fsin mul TAU p2
+  w3 = fsin mul TAU p3
+  w4 = fsin mul TAU p4
+  note Slight stereo phase shimmer on upper voices
+  w3r = fsin mul TAU add p3 0.14
+  w4r = fsin mul TAU add p4 0.22
+
+  sl = add mul 0.34 w0 add mul 0.24 w1 add mul 0.20 w2 add mul 0.11 w3 mul 0.11 w4
+  sr = add mul 0.34 w0 add mul 0.24 w1 add mul 0.20 w2 add mul 0.11 w3r mul 0.11 w4r
+  put sst 20 mul 0.42 mul env sl
+  put sst 21 mul 0.42 mul env sr
+end
+
+note Compute all beat-specific SFX events at sample idx s
+fn scene_sfx s ulong t f64 n_f64 f64 to f64
+  v = f64 0.0
+
+  note 00:00.00..00:00.25: tight cyan riser sweep into Beat 1 slam
+  if lt t 0.25
+    rf = add 95.0 mul 2100.0 mul t t
+    rph = add get sst 15 div rf 48000.0
+    put sst 15 rph
+    v = add v mul mul 0.26 mul t 4.0 fsin mul TAU rph
+  end
+
+  note Major beat slams: 0.25, 2.00, 7.00, 11.00, 15.00, 21.00, 23.00, 31.00
+  v = add v impact_hit sub t 0.25 0.92
+  v = add v impact_hit sub t 2.00 0.72
+  v = add v impact_hit sub t 7.00 0.90
+  v = add v impact_hit sub t 11.00 0.95
+  v = add v impact_hit sub t 15.00 0.90
+  v = add v impact_hit sub t 21.00 0.95
+  v = add v impact_hit sub t 23.00 0.85
+  v = add v impact_hit sub t 31.00 0.92
+
+  note 00:01.20: Glitch slice rip transient
+  if and ge t 1.20 lt t 1.32
+    dtg = sub t 1.20
+    g_osc = fsin mul TAU mul sub 1400.0 mul 7500.0 dtg dtg
+    v = add v mul 0.36 mul add mul 0.6 n_f64 mul 0.4 g_osc expn mul 34.0 dtg
+  end
+
+  note 00:02.02: Hero cyan square chime
+  v = add v cyan_ping sub t 2.02 523.25 0.24
+
+  note 00:05.05..00:06.85: Binary size 10KB cell fill ascending ticks
+  if and ge t 5.05 lt t 6.85
+    u5 = sub t 5.05
+    ci = long div u5 0.045
+    cdt = sub u5 mul f64 ci 0.045
+    cfreq = add 360.0 mul f64 ci 18.0
+    v = add v tick_blip cdt cfreq 0.14
+  end
+
+  note 00:09.00..00:11.00: Shared-prefix attention lock-in chime when omega finishes
+  al_t = div f64 get ist 1 48000.0
+  v = add v cyan_ping sub t al_t 659.25 0.30
+
+  note 00:13.00..00:15.00: Warm startup circular dial ticks + omega 1st-token lock chime
+  if and ge t 13.00 lt t 14.95
+    u13 = sub t 13.00
+    ti = long div u13 0.0625
+    tdt = sub u13 mul f64 ti 0.0625
+    v = add v tick_blip tdt 1180.0 0.11
+  end
+  tl_t = div f64 get ist 2 48000.0
+  v = add v cyan_ping sub t tl_t 783.99 0.34
+
+  note 00:17.00..00:21.00: 16-agent real-time token flutter arpeggio
+  if and ge t 17.05 lt t 20.95
+    u17 = sub t 17.05
+    qi = long div u17 0.0416667
+    qdt = sub u17 mul f64 qi 0.0416667
+    qm = rem qi 4
+    qfreq = f64 523.25
+    if eq qm 1
+      qfreq = 659.25
+    end
+    if eq qm 2
+      qfreq = 783.99
+    end
+    if eq qm 3
+      qfreq = 1046.5
+    end
+    v = add v tick_blip qdt qfreq 0.08
+  end
+
+  note 00:23.05..00:24.90: Zero Network radar sonar pulses
+  v = add v cyan_ping sub t 23.08 440.0 0.20
+  v = add v cyan_ping sub t 24.08 880.0 0.16
+
+  note 00:25.00..00:26.25: Crisp mechanical typing keystrokes + Enter clack
+  if and ge s 1200000 lt s 1265000
+    ki = ulong 0
+    while lt ki 46 bound 64
+      kt = get key_t ki
+      if and ge s kt lt sub s kt 480
+        kdt = div f64 sub s kt 48000.0
+        kf = add 340.0 mul f64 rem ki 5 45.0
+        k_click = mul n_f64 expn mul 520.0 kdt
+        k_thock = mul fsin mul TAU mul kf kdt expn mul 180.0 kdt
+        v = add v mul 0.34 add mul 0.60 k_click mul 0.40 k_thock
+      end
+      ki = add ki 1
+    end
+    note Enter key thock at 26.15s (sample 1255200)
+    if and ge s 1255200 lt s 1258000
+      edt = div f64 sub s 1255200 48000.0
+      v = add v mul 0.45 mul fsin mul TAU mul 240.0 edt expn mul 65.0 edt
+    end
+  end
+
+  note 00:31.45: Finale logo reveal shimmer chime
+  v = add v cyan_ping sub t 31.45 523.25 0.24
+  v = add v cyan_ping sub t 31.58 783.99 0.20
+
+  ret v
+end
+
+fn store_i16 pos ulong val f64 to void
+  cl = mul val 31000.0
+  if gt cl 32767.0
+    cl = 32767.0
+  end
+  if lt cl -32767.0
+    cl = -32767.0
+  end
+  si = int cl
+  u = and uint add long si 65536 65535
+  put wbuf pos uchar and u 255
+  put wbuf add pos 1 uchar and shr u 8 255
+end
+
+fn main to int
+  init_tables
+  load_metrics
+  write_hdr 1
+  s = ulong 0
+  while lt s TOTAL_FRAMES bound 2000000
+    rem_f = sub TOTAL_FRAMES s
+    cnt = CHUNK_FRAMES
+    if lt rem_f cnt
+      cnt = rem_f
+    end
+    i = ulong 0
+    while lt i cnt bound 4096
+      idx = add s i
+      t = div f64 idx 48000.0
+      n_f64 = rng_f64
+      g = groove_layer t n_f64
+      fx = scene_sfx idx t n_f64
+      finale_pad t
+      pl = get sst 20
+      pr = get sst 21
+
+      note Subtle stereo spread on SFX + groove high-end
+      pan = mul 0.035 mul n_f64 fsin mul TAU mul 0.5 t
+      xl = add g add fx add pl pan
+      xr = add g add fx sub pr pan
+
+      note DC blocker filter (R=0.996)
+      yl = add sub xl get sst 8 mul 0.996 get sst 9
+      yr = add sub xr get sst 10 mul 0.996 get sst 11
+      put sst 8 xl
+      put sst 9 yl
+      put sst 10 xr
+      put sst 11 yr
+
+      outl = softclip mul 1.32 yl
+      outr = softclip mul 1.32 yr
+      off = mul i 4
+      store_i16 off outl
+      store_i16 add off 2 outr
+      i = add i 1
+    end
+    write_all 1 mul cnt 4
+    s = add s cnt
+  end
+  ret 0
+end
