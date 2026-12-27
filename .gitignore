@@ -1,8 +1,8 @@
-build/
-results/
-tools/
-data/
-seed/out/
+/build/
+/results/
+/tools/
+/data/
+/seed/out/
 *.o
 *.zst
 prog_*
