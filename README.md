@@ -310,6 +310,10 @@ Verified on `2026-12-27` UTC with Omega 2.1.0 RC `x86linux/omc` (`d2ebb378409b..
 - **Negative Controls:** 1B altered tail exited `1` (exact 3-byte diff in `diffs`), 1M altered coefficient exited `1`, 1M malformed syntax exited `61` at line `1000001` with original `program` preserved
 - **Cloud x86-64 `rustc` ladder:** `NOT_RUN` from this ARM64 host (`agy 1.6.4 --remote-agent` does not yet support non-interactive `--print`). Open [BigChongus_2_Rust_vs_Omega21_Colab.ipynb](https://colab.research.google.com/github/drakestapleton/bigchongus-2/blob/main/notebooks/BigChongus_2_Rust_vs_Omega21_Colab.ipynb) on Google Colab to run the live x86-64 `rustc` vs Omega 2.1 ladder and 1B benchmark directly in your browser.
 
+### 3. Cloud x86-64 same-bytes run on Intel Xeon Platinum 8573C
+
+The [run record and offline checks](receipts/cloud-x86linux-20261227/) cover both compilers through 1m and Omega alone at 1b. The 1b build took 335.645 s including decompression. Its executable SHA-256, ten audit fields and three altered bytes match the earlier x86-64 run above.
+
 ---
 
 ## Fairness, Scope, and Architecture Transparency

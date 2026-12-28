@@ -1,0 +1,3 @@
+rung	lines	source_bytes	source_sha256	compiler	status	compile_wall_ms	compile_rss_kb	binary_bytes	binary_sha256	exec_wall_ms	exec_exit	neg_exit	notes
+100k	100000	5375089	4813faa7ce0aa1f332f4e435d300862ebb8d6425341a32f17ecde4e6edf37858	rustc	PASS	14398	1376868	19919912	70eb7b7958b04da98d0d60cef81464cede5ce2003b07a5a668a07c0dec3731c7	14	0	1	rustc -C opt-level=0 + 3-line driver.rs; neg control exited 1
+100k	100000	5375089	4813faa7ce0aa1f332f4e435d300862ebb8d6425341a32f17ecde4e6edf37858	omega-2.1	PASS	32	2604	752640	5b19b46cfbb5481244ef646d5c794b6fae668ec9519d14e98c7818a5dc9173c4	5	0	1	omc --mode rust --stream --target x86linux; audit ok; neg control exited 1
