@@ -89,6 +89,7 @@ if [ -f "$OUT/rebuild/summary.txt" ]; then
 fi
 if [ -f "$OUT/primerace.log" ]; then   # charted as time per pass, so lower is better
   v=$(awk '$2=="aien-cpu-c-base" && $1+0>0 {printf "%.1f", 1000000/$1; exit}' "$OUT/primerace.log"); [ -n "$v" ] && point omega:prime-us-per-pass "$v"
+  v=$(awk '$2=="aien-cpu-omega-fast" && $1+0>0 {printf "%.1f", 1000000/$1; exit}' "$OUT/primerace.log"); [ -n "$v" ] && point omega:prime-fast-us-per-pass "$v"
 fi
 awk -F'\t' '$2=="PASS"{print $1 "\t" $3}' "$OUT/scoreboard.tsv" | while IFS="$(printf '\t')" read -r name secs; do point "$name-seconds" "$secs"; done
 bash "$ROOT/scripts/measure.sh" "$OMC" "$utc" "$commit" "$machine" >> "$OUT/points.tsv" 2>"$OUT/broken.log"
