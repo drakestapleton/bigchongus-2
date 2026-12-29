@@ -1,0 +1,18 @@
+
+median build time in ms (lower is faster)
+test                             ms     vs Omega
+omega:clean                   40.01        1.00x
+omega:oneline                 41.01        1.00x
+blood-dev:clean             2768.77       69.20x
+blood-release:clean         4438.52      110.94x
+blood-dev:oneline           1664.34       40.58x
+blood-release:oneline       1770.35       43.17x
+blood-check:oneline         1282.51       31.27x
+blood-dev:nochange            26.51        0.65x
+blood-release:nochange        34.56        0.84x
+(a ratio under 1.00x means Blood was faster: it skips work when nothing changed)
+
+side by side: 84 Omega builds finished during one Blood dev build
+peak memory, omega:     3104 KiB
+peak memory, blood dev: 986384 KiB
+PASS: every build ran and every exit code matched

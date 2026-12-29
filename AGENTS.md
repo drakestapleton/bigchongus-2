@@ -288,16 +288,9 @@ rm -rf "$TMP"
 
 #### Energy H2H (`benchmarks/energy-h2h/`)
 ```bash
-# Standalone CPU-only Pure-OM-2 unit tests (zero GPU contact)
-TMP=$(mktemp -d)
-for u in energy_reduce energy_sense energy_compare test_loopback test_trial test_suite_mock; do
-  omc < "benchmarks/energy-h2h/$u.om" > "$TMP/$u" && chmod +x "$TMP/$u"
-done
-"$TMP/test_loopback" && "$TMP/test_trial" && "$TMP/test_suite_mock" && echo "ENERGY_H2H_HOST_TESTS PASS"
-rm -rf "$TMP"
-
-# Full verify.sh (adds HTTP/JSON units from omega-mv seed/net + seed/json and Evidentia .evp proofs)
-# Hardware GPU energy comparisons require physical GB10 execution and remain NOT_RUN on CPU-only hosts.
+# Standalone CPU check: the reducer must accept a clean trial and reject 18 bad ones
+bash chongus.sh energy
+# The loopback and comparator steps need seed/net + seed/json from omega-mv (see verify.sh)
 ```
 
 ---
