@@ -19,7 +19,7 @@ W="$(mktemp -d "${TMPDIR:-/tmp}/chongus.XXXXXX")"
 trap 'rm -rf "$W"' EXIT
 export W ROOT
 
-ALL="rebuild blood250k bloodcpp rust big crucible1 crucible2 slowsort maze perf kernels prime hutter inference energy math q36"
+ALL="rebuild blood250k bloodcpp rust big crucible1 crucible2 slowsort maze perf kernels prime primerace hutter inference energy math q36"
 [ "${1:-}" = list ] && { printf '%s\n' $ALL; exit 0; }
 PICK="${*:-$ALL}"
 for p in $PICK; do case " $ALL " in *" $p "*) ;; *) echo "unknown benchmark: $p (bash chongus.sh list)" >&2; exit 2 ;; esac; done
