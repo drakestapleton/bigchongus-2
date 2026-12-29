@@ -41,8 +41,27 @@ On success the program prints one line in the upstream format:
 The labels say honestly what the entry does. `cpu_base` is `algorithm=base`, `faithful=yes` (it builds a
 fresh sieve each pass, like upstream), `bits=1`, one thread.
 
-The line is upstream compatible, but the entry is NONCONFORMING for upstream submission (different
-license and not an upstream language), so results are kept as AIEN receipts, not submitted upstream.
+The line uses the upstream format. These entries have not been submitted upstream. The licence is not the
+obstacle: upstream asks for BSD-3-Clause or a more permissive licence, and MIT qualifies. The obstacles are
+that upstream may decline new languages (see "Language eligibility" in its CONTRIBUTING.md) and requires a
+toolchain that is not a standard package to be built from source. It declined Blood on those grounds on
+2026-12-29 (pull request 1116).
+
+## Race against Blood and C++
+
+    bash benchmarks/prime-race/vs-blood.sh
+
+## Credits and licences
+
+- **The Prime Drag Race** is Dave Plummer's project: https://github.com/PlummersSoftwareLLC/Primes
+  (BSD-3-Clause as stated in its own docs). The rules, the output format and the C++ yardstick
+  (`PrimeCPP/solution_1`) come from there.
+- **The Blood entry** (`PrimeBlood/solution_1`) is by Alex Ziskind (@digitalix, `alexziskind1`),
+  BSD-3-Clause.
+- **Blood** the language is by Anomaly (https://github.com/anomalyco/blood), MIT.
+- The code in this folder is MIT, copyright 2026 Drake Stapleton, written with help from Claude.
+
+Other people's code is downloaded from them when the race runs. None of it is copied into this repository.
 
 ## The answer format
 
