@@ -19,6 +19,15 @@ Measure compilers, runtimes, and systems code on **identical source bytes and ve
 
 ---
 
+## The whole BigChongus, one command
+
+```bash
+bash chongus.sh            # every benchmark this machine can run
+bash chongus.sh list       # names, to run only some
+```
+
+Each benchmark ends PASS, FAIL or NOT_RUN with the reason. Speeds go on control charts (`scripts/control.sh`) instead of fixed limits. `scripts/history.sh /path/to/omega-mv` reruns every past Omega build to fill the charts. `scripts/fleet.sh` sends the run to several machines (not yet tried on more than one). Tested on Linux aarch64 only so far.
+
 ## Zero-Trust Self-Contained Audit (No Prebuilt Binaries, No Downloads)
 
 You can audit and reproduce the entire Omega 2.1 vs. `rustc` benchmark from a fresh git clone with **zero prebuilt binaries**, **zero C compiler**, **zero Hugging Face downloads**, and **no mandatory GNU `time` install**.
