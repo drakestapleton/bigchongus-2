@@ -79,14 +79,15 @@ bench q36 "$([ -n "${OMEGA:-}" ] || echo "set OMEGA=/path/to/omega-mv checkout")
 
 # control charts: this run's speeds against every recorded run on the same machine.
 # RECORD=1 adds this run to CHONGUS_HISTORY.tsv (append only).
-utc=$(date -u +%FT%TZ); commit=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
-machine="$(uname -m)-$(getconf _NPROCESSORS_ONLN)cpu"; osha=$(sha256sum "$OMC" 2>/dev/null | cut -c1-16)
+utc=$(date -u +%FT%TZ); commit=${CHONGUS_COMMIT:-$(git rev-parse --short HEAD 2>/dev/null || echo unknown)}
+machine="${CHONGUS_MACHINE:-$(uname -m)-$(getconf _NPROCESSORS_ONLN)cpu}"; osha=$(sha256sum "$OMC" 2>/dev/null | cut -c1-16)
 point(){ printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$utc" "$commit" "$machine" "$osha" "$1" "$2" >> "$OUT/points.tsv"; }
 : > "$OUT/points.tsv"
 if [ -f "$OUT/rebuild/summary.txt" ]; then
   for t in omega:clean omega:oneline; do v=$(awk -v t="$t" '$1==t{print $2; exit}' "$OUT/rebuild/summary.txt"); [ -n "$v" ] && point "$t-ms" "$v"; done
 fi
 awk -F'\t' '$2=="PASS"{print $1 "\t" $3}' "$OUT/scoreboard.tsv" | while IFS="$(printf '\t')" read -r name secs; do point "$name-seconds" "$secs"; done
+bash "$ROOT/scripts/measure.sh" "$OMC" "$utc" "$commit" "$machine" >> "$OUT/points.tsv" 2>"$OUT/broken.log"
 cat "$ROOT/CHONGUS_HISTORY.tsv" "$OUT/points.tsv" 2>/dev/null > "$OUT/history.tsv"
 echo; sh "$ROOT/scripts/control.sh" "$OUT/history.tsv" "$OUT/control"
 if [ "${RECORD:-0}" = 1 ]; then cat "$OUT/points.tsv" >> "$ROOT/CHONGUS_HISTORY.tsv"; echo "recorded in CHONGUS_HISTORY.tsv"; fi

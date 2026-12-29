@@ -6,7 +6,7 @@
 #     sh scripts/control.sh HISTORY.tsv OUTDIR
 # History columns: utc  commit  machine  omc_sha256  metric  value   (lower is better)
 # One chart per machine and metric. The newest point is judged against limits
-# made only from the points before it:
+# made only from the 25 points before it (so old gains do not widen them):
 #     centre = mean of past points
 #     limits = centre +/- 2.66 * mean moving range
 # SLOWER / FASTER  newest point is outside the limits
@@ -29,10 +29,10 @@ awk -F'\t' -v out="$OUT" '
     for (j = 1; j <= m; j++) {
       k = order[j]; c = n[k]; last = v[k, c]; past = c - 1
       f = out "/" k ".svg"; gsub(/[^A-Za-z0-9._\/-]/, "_", f)
-      sum = 0; mr = 0
-      for (i = 1; i <= past; i++) { sum += v[k, i]; if (i > 1) { d = v[k, i] - v[k, i-1]; mr += d < 0 ? -d : d } }
+      sum = 0; mr = 0; first = past > 25 ? past - 24 : 1
+      for (i = first; i <= past; i++) { sum += v[k, i]; if (i > first) { d = v[k, i] - v[k, i-1]; mr += d < 0 ? -d : d } }
       if (past < 2) { printf "%-44s %4d %10.2f %10s %10s %10s  %s\n", k, c, last, "-", "-", "-", "BASELINE (need 2 past runs)"; continue }
-      mean = sum / past; mr /= (past - 1); u = mean + 2.66 * mr; l = mean - 2.66 * mr; if (l < 0) l = 0
+      mean = sum / (past - first + 1); mr /= (past - first); u = mean + 2.66 * mr; l = mean - 2.66 * mr; if (l < 0) l = 0
       sig = "in control"
       if (last > u) sig = "SLOWER"; else if (last < l) sig = "FASTER"
       else if (c >= 8) { a = 0; b = 0; for (i = c - 7; i <= c; i++) { if (v[k, i] > mean) a++; if (v[k, i] < mean) b++ } if (a == 8 || b == 8) sig = "DRIFT" }
