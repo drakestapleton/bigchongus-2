@@ -14,6 +14,9 @@ What is here:
 - `cpu_base.om` and `cpu_base_main.om`: the plain, conventional CPU sieve in pure seeded OM-2 (one thread,
   one bit per odd number, built the way the upstream "base" rules describe). It is the yardstick the faster
   entries are compared to.
+- `cpu_fast.om`: the same sieve with a faster crossing-off step: repeating word masks for primes under 64
+  and 8x unrolled loops above that. It clears many numbers in one store, so it does **not** fit the
+  upstream "base" rule (clear every composite individually) and prints `algorithm=other,faithful=no`.
 - `tests/prime_race_host_test.om`: pure seeded OM-2 host test checking `cpu_base` against a slow,
   independent trial-division oracle for every limit from 0 to 3000, the design limit list up to 2,000,000,
   and known prime counts.
@@ -50,6 +53,19 @@ toolchain that is not a standard package to be built from source. It declined Bl
 ## Race against Blood and C++
 
     bash benchmarks/prime-race/vs-blood.sh
+
+## Measured
+
+Verified on 2026-12-29 (UTC), DGX Spark, one Cortex-X925 core, limit 1,000,000, median of 5 runs of 5 s,
+entries alternated on the same core while other jobs were running:
+
+| Entry | Class | Passes per second |
+| --- | --- | --- |
+| Omega `cpu_fast` | other, not faithful | 8,836 |
+| C++ `PrimeCPP/solution_1` | base, faithful | 3,018 |
+| Omega `cpu_base` | base, faithful | 1,816 |
+
+`cpu_fast` is not the same class as the C++ entry. Within the base rules, C++ was still ahead of Omega.
 
 ## Credits and licences
 
