@@ -75,7 +75,7 @@ entries alternated on the same core while other jobs were running:
 - **The Blood entry** (`PrimeBlood/solution_1`) is by Alex Ziskind (@digitalix, `alexziskind1`),
   BSD-3-Clause.
 - **Blood** the language is by Anomaly (https://github.com/anomalyco/blood), MIT.
-- The code in this folder is MIT, copyright 2026 Drake Stapleton, written with help from Claude.
+- The code in this folder is MIT, copyright 2026 Drake Stapleton.
 
 Other people's code is downloaded from them when the race runs. None of it is copied into this repository.
 
