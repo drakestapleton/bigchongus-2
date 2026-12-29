@@ -81,11 +81,13 @@ fn cpu_pass limit ulong to int
     if gt factor q
       break
     end
-    num = mul factor factor
-    step = shl factor 1
-    while le num limit bound 9223372036854775807
-      cpu_mark_comp num
-      num = add num step
+    note cross off directly in the loop, stepping by bit index. A call per number cost most of the time.
+    k = shr sub mul factor factor 1 1
+    last = shr sub limit 1 1
+    while le k last bound 9223372036854775807
+      w = shr k 6
+      put cpu_comp w or get cpu_comp w shl ulong 1 and k 63
+      k = add k factor
     end
     factor = add factor 2
   end
