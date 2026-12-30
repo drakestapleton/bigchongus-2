@@ -60,10 +60,8 @@ bash tests/pairs.sh "$OUT/commands.tsv" > "$OUT/pairs.txt" || rc=1
 grep -E '^FAIL|^pairs' "$OUT/pairs.txt"
 [ "${RACE:-1}" = 1 ] || exit $rc
 
-# On more than one server cpu, Omega also races as one process per cpu ("omega-procs"). Those processes share no memory.
-cpus="$(taskset -c "$SERVER_CPUS" nproc)"
+# Every server runs with its defaults: each decides for itself how to use the cpus it is given.
 cp "$OUT/commands.tsv" "$OUT/race-commands.tsv"
-[ "$cpus" -gt 1 ] && printf 'omega-procs\t%s 0 %s\t-\n' "$B/omega-shop" "$cpus" >> "$OUT/race-commands.tsv"
 echo "racing: $ROUNDS rounds, server on cpu $SERVER_CPUS, load on cpu $LOAD_CPUS"
 rm -f "$OUT/race.tsv"
 for r in $(seq 0 $((ROUNDS - 1))); do python3 tests/race.py "$OUT/race-commands.tsv" "$OUT/race.tsv" "$r" "$SERVER_CPUS" "$LOAD_CPUS" "$EACH" "$B/load" || exit 1; done

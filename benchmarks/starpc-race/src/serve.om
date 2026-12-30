@@ -1,9 +1,13 @@
 note serve.om: a starpc server for any service. It goes after wire.om, the generated file and your handlers.
 note Usage: NAME [port] [workers]     prints LISTENING 127.0.0.1:PORT
 note
-note One process and one poll loop, so handlers share memory with no locks and must not block. With more workers
-note each is a process of its own on the same port, for more cores: they do not share memory. One TCP connection
-note carries one call, as in starpc's own cross-language programs. A call has a 16 KiB buffer; a
+note One worker for each core it may use, unless you give a number. The workers are set up alike before the first call
+note and then never pass messages: each owns the calls that the system hands it, with their buffers. What setup built
+note is there for all of them. Memory that they write to together is the shared words of wire.om, behind a spin lock.
+note A worker runs one loop, so handlers in it need no locks among themselves, and must not block. It keeps looking
+note for work for a tenth of a millisecond before it sleeps, which saves the cost of waking it.
+note
+note One TCP connection carries one call, as in starpc's own cross-language programs. A call has a 16 KiB buffer; a
 note bigger message borrows a 10 MiB one for as long as the call lasts, and waits its turn when all are lent.
 
 const SLOTS ulong 1024
@@ -11,6 +15,8 @@ const SMALL ulong 16384
 const BIGS ulong 32
 const BIGSZ ulong 10485760
 const CHUNK ulong 65536
+note how long to look for work before sleeping, in nanoseconds
+const SPIN long 100000
 note states: free, waiting for the call's name, open, streaming replies, over and waiting for the other side to close
 const S_FREE uchar 0
 const S_NEW uchar 1
@@ -42,7 +48,23 @@ global g_rtop ulong 1
 global g_tfree ulong 32
 global g_ttop ulong 1
 global g_nwait ulong 1
-global g_worker ulong 1
+note replies made in this turn of the loop, sent together at its end: whose, and where in g_out
+global g_qi ulong 1024
+global g_qs ulong 1024
+global g_qe ulong 1024
+global g_qn ulong 1
+global g_base ulong 1
+note the order in which two-way calls are answered: see in_runs
+global g_took ulong 1
+global g_ord ulong 1024
+global g_old ulong 1024
+global g_on ulong 1
+global g_in uchar 1024
+global g_first uchar 1024
+global g_miss uchar 1024
+global g_run ulong 1024
+global g_low ulong 1
+global g_seed ulong 1
 note replies the other side has not made room for yet
 global g_tx uchar *
 global g_chunk uchar 65536
@@ -100,6 +122,7 @@ fn drop i ulong to void
   r = fclose get g_fd i
   put g_fd i -1
   put g_st i S_FREE
+  put g_in i 0
   setfd i -1
   watch i 0
   give_back i
@@ -127,13 +150,18 @@ note send what is in g_out. What does not fit in the socket is kept for later an
 fn flush i ulong to void
   s = get g_s 0
   e = get g_o 0
-  put g_s 0 0
-  put g_o 0 0
+  put g_s 0 get g_base 0
+  put g_o 0 get g_base 0
   if eq get g_st i S_FREE
     ret
   end
+  note 16384 is MSG_NOSIGNAL. The last bytes of a call add MSG_MORE, so they leave together with the hang-up
+  how = int 16384
+  if ne get g_end i 0
+    how = 49152
+  end
   while lt s e bound 1000000000
-    k = send get g_fd i g_out s sub e s 16384
+    k = send get g_fd i g_out s sub e s how
     if lt k 0
       if eq k -4
         continue
@@ -168,6 +196,62 @@ fn flush i ulong to void
   if ne get g_end i 0
     finish i
   end
+end
+
+note a two-way call begins: it joins the order as a run of its own
+fn enlist i ulong to void
+  m = get g_on 0
+  if lt m 1024
+    put g_in i 1
+    put g_first i 1
+    put g_miss i 0
+    put g_ord m i
+    put g_on 0 add m 1
+  end
+end
+
+note keep the replies in g_out until the end of this turn. The other side is then woken once for many replies
+fn later i ulong to void
+  s = get g_s 0
+  e = get g_o 0
+  if and eq s e eq get g_end i 0
+    ret
+  end
+  if ne get g_in i 0
+    note a two-way call is answered at once, and timed: see in_runs
+    small = lt sub e s 4096
+    t = monons
+    flush i
+    if small
+      put g_took 0 ulong sub monons t
+    end
+    ret
+  end
+  n = get g_qn 0
+  put g_qi n i
+  put g_qs n s
+  put g_qe n e
+  put g_qn 0 add n 1
+  put g_base 0 e
+  put g_s 0 e
+  put g_o 0 e
+  if or ge e CHUNK eq n 1023
+    send_all
+  end
+end
+
+note Send every reply of this turn: the other sides are then busy at the same time as this one, not in turns with it
+fn send_all to void
+  n = get g_qn 0
+  for k ulong n bound 1024
+    put g_s 0 get g_qs k
+    put g_o 0 get g_qe k
+    flush get g_qi k
+  end
+  put g_qn 0 0
+  put g_base 0 0
+  put g_s 0 0
+  put g_o 0 0
 end
 
 fn end_ok i ulong to void
@@ -313,6 +397,9 @@ fn packet i ulong to void
       if not settled i svc_open m i
         ret
       end
+      if eq svc_kind m 3
+        enlist i
+      end
     end
     if has
       message i o n
@@ -404,15 +491,15 @@ fn frames i ulong to void
     if or ne get g_end i 0 ne get g_st i S_OPEN
       break
     end
-    if ge get g_o 0 CHUNK
+    if ge sub get g_o 0 get g_s 0 CHUNK
       flush i
       if or ne get g_st i S_OPEN ne get g_pn i 0
         ret
       end
     end
   end
-  flush i
-  if or eq get g_st i S_FREE eq get g_st i S_OVER
+  later i
+  if or ne get g_end i 0 or eq get g_st i S_FREE eq get g_st i S_OVER
     ret
   end
   note make room for the rest of a frame
@@ -506,8 +593,6 @@ fn writable i ulong to void
 end
 
 fn welcome lfd int to void
-  o1 = new uchar 4 0
-  put o1 0 1
   for a ulong 64
     t = get g_ftop 0
     if eq t 0
@@ -520,7 +605,6 @@ fn welcome lfd int to void
       ret
     end
     fd = int k
-    o = sockopt fd 6 1 o1 0 4
     i = get g_free sub t 1
     put g_ftop 0 sub t 1
     put g_fd i fd
@@ -533,6 +617,143 @@ fn welcome lfd int to void
     end
     readable i
   end
+end
+
+note call i has news
+fn ready i ulong to void
+  p = mul i 8
+  put g_pfd add p 6 0
+  if eq get g_st i S_FREE
+    ret
+  end
+  e = get g_pfd add p 4
+  if eq e 4
+    writable i
+    ret
+  end
+  if eq e 0
+    note waiting for a big buffer when the other side went away
+    drop i
+    ret
+  end
+  readable i
+end
+
+note the greatest common divisor
+fn shared a0 ulong b0 ulong to ulong
+  a = a0
+  b = b0
+  while ne b 0 bound 64
+    c = rem a b
+    a = b
+    b = c
+  end
+  ret a
+end
+
+fn dice n ulong to ulong
+  x = get g_seed 0
+  x = xor x shl x 13
+  x = xor x shr x 7
+  x = xor x shl x 17
+  put g_seed 0 x
+  ret rem shr x 11 n
+end
+
+note Two-way calls that are ready, run by run. The dear part of a reply is waking a sleeping receiver, so replies
+note to the same receiver should go out back to back: it is woken once and stays awake for the rest. A server is not
+note told which calls share a receiver, but it can feel it: a send to an awake one takes much less time. So two-way
+note calls stand in runs. Each turn the runs are shuffled. When the first call of a run was cheap to answer right
+note after the run before it, the two become one run. A call inside a run that is dear three times in a row starts a
+note new one. This changes only who is served first within a turn. Returns how many calls it served.
+fn in_runs to ulong
+  m = get g_on 0
+  note leave out the calls that are over, and note where each run starts
+  w = ulong 0
+  runs = ulong 0
+  lost = false
+  for j ulong m bound 1024
+    i = get g_ord j
+    if ne get g_first i 0
+      lost = true
+    end
+    if and eq get g_in i 1 eq get g_st i S_OPEN
+      note 2: seen in this pass, so a slot that was given out again does not stand here twice
+      put g_in i 2
+      if or lost eq w 0
+        put g_first i 1
+        put g_run runs w
+        runs = add runs 1
+        lost = false
+      end
+      put g_old w i
+      w = add w 1
+    end
+  end
+  put g_on 0 w
+  a = ulong 0
+  step = ulong 1
+  if gt runs 1
+    a = dice runs
+    step = add 1 dice sub runs 1
+    while ne shared step runs 1 bound 1024
+      step = add 1 dice sub runs 1
+    end
+  end
+  o = ulong 0
+  done = ulong 0
+  note a cheap send takes about this long: the time that a fifth of the sends stay under
+  low = get g_low 0
+  last = false
+  for x ulong runs bound 1024
+    j = get g_run a
+    e = w
+    if lt add a 1 runs
+      e = get g_run add a 1
+    end
+    while lt j e bound 1024
+      i = get g_old j
+      put g_ord o i
+      put g_in i 1
+      o = add o 1
+      if eq get g_pfd add mul i 8 6 0
+        last = false
+      else
+        done = add done 1
+        put g_took 0 0
+        ready i
+        d = get g_took 0
+        if ne d 0
+          if lt d low
+            low = sub low shr low 5
+          else
+            low = add low add shr low 7 1
+          end
+          if last
+            if lt d mul low 2
+              put g_first i 0
+              put g_miss i 0
+            else
+              c = add get g_miss i 1
+              put g_miss i c
+              if ge c 3
+                put g_first i 1
+                put g_miss i 0
+              end
+            end
+          end
+        end
+        last = ne d 0
+      end
+      j = add j 1
+    end
+    a = add a step
+    if ge a runs
+      a = sub a runs
+    end
+  end
+  put g_low 0 low
+  ret done
 end
 
 note once in a while: a peer that never hangs up loses its slot five seconds after its call ended
@@ -577,6 +798,8 @@ fn serve lfd int to int
   end
   put g_ftop 0 t
   put g_hi 0 1
+  put g_low 0 4000
+  put g_seed 0 or ulong monons 1
   put g_fd 0 lfd
   setfd 0 lfd
   watch 0 1
@@ -585,7 +808,16 @@ fn serve lfd int to int
   parent = getppid
   while true bound 9223372036854775807
     hi = get g_hi 0
-    n = pollfds g_pfd 0 mul hi 8 1000000000
+    n = pollfds g_pfd 0 mul hi 8 0
+    if eq n 0
+      t0 = monons
+      while and eq n 0 lt sub monons t0 SPIN bound 1000000
+        n = pollfds g_pfd 0 mul hi 8 0
+      end
+      if eq n 0
+        n = pollfds g_pfd 0 mul hi 8 1000000000
+      end
+    end
     if and lt n 0 ne n -4
       ret 1
     end
@@ -603,27 +835,18 @@ fn serve lfd int to int
       welcome lfd
       left = sub left 1
     end
+    if gt get g_on 0 0
+      left = sub left long in_runs
+    end
     i = ulong 1
     while and gt left 0 lt i hi bound 1024
-      p = add mul i 8 6
-      if ne get g_pfd p 0
+      if ne get g_pfd add mul i 8 6 0
         left = sub left 1
-        put g_pfd p 0
-        if ne get g_st i S_FREE
-          if eq get g_pfd sub p 2 4
-            writable i
-          else
-            if eq get g_pfd sub p 2 0
-              note waiting for a big buffer when the other side went away
-              drop i
-            else
-              readable i
-            end
-          end
-        end
+        ready i
       end
       i = add i 1
     end
+    send_all
     if and gt get g_nwait 0 0 gt get g_rtop 0 0
       for j ulong get g_hi 0 bound 1024
         if and ne get g_wait j 0 gt get g_rtop 0 0
@@ -633,6 +856,7 @@ fn serve lfd int to int
           frames j
         end
       end
+      send_all
     end
   end
   ret 0
@@ -658,6 +882,23 @@ fn argnum i ulong d ulong to ulong
   ret v
 end
 
+note how many cores this program may run on
+fn cores to ulong
+  m = new uchar 1024 0
+  k = cpuget 0 m 0 1024
+  n = ulong 0
+  if gt k 0
+    for i ulong ulong k bound 1024
+      b = get m i
+      while ne b 0 bound 8
+        n = add n 1
+        b = and b sub b 1
+      end
+    end
+  end
+  ret n
+end
+
 fn open_port port ulong to int
   sa = new uchar 16 0
   o1 = new uchar 4 0
@@ -677,6 +918,8 @@ fn open_port port ulong to int
   if lt bind fd sa 0 16 0
     ret -1
   end
+  note accepted sockets inherit this one: send small replies at once
+  r = sockopt fd 6 1 o1 0 4
   if lt listen fd 4096 0
     ret -1
   end
@@ -686,10 +929,19 @@ end
 fn main to int
   sa = new uchar 16 0
   fds = new int 64 -1
-  nw = argnum 2 1
-  if or eq nw 0 gt nw 64
+  nw = argnum 2 cores
+  if eq nw 0
     nw = 1
   end
+  if gt nw 64
+    nw = 64
+  end
+  put g_count 0 nw
+  h = mapnew -1 0 mul add WORDS 128 8 3 33
+  if le h 0
+    ret 1
+  end
+  put g_share 0 h
   put fds 0 open_port argnum 1 0
   if lt get fds 0 0
     ret 1

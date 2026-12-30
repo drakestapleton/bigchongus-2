@@ -626,3 +626,84 @@ fn err_u v ulong to void
     d = div d 10
   end
 end
+
+note ---- shared words, for handlers. All start at 0. Take the lock to change what depends on what you read:
+note        hold
+note        shared_put 0 add shared_get 0 1
+note        let_go
+note Keep it short, and never trap in between: the other workers would wait for good. Each access is one whole word,
+note seen by every core in order, so Lamport's bakery makes the lock: take a ticket, then spin until yours is lowest
+
+const WORDS ulong 65536
+note which worker this is, from 0, how many there are, and the memory they share
+global g_worker ulong 1
+global g_count ulong 1
+global g_share long 1
+
+fn word k ulong to ulong
+  ret mul add k 128 8
+end
+
+fn shared_get k ulong to ulong
+  if ge k WORDS
+    trap 3
+  end
+  ret mapget get g_share 0 word k 8
+end
+
+fn shared_put k ulong v ulong to void
+  if ge k WORDS
+    trap 3
+  end
+  r = mapset get g_share 0 word k 8 v
+end
+
+note wait a little longer each time: spin at first, then give the core away
+fn wait_turn n ulong to void
+  if lt n 2000
+    cpurelax
+  else
+    r = sleepns 20000
+  end
+end
+
+fn hold to void
+  h = get g_share 0
+  me = mul get g_worker 0 8
+  note words 0 to 63: taking a ticket. Words 64 to 127: the ticket, 0 for none
+  r = mapset h me 8 1
+  t = ulong 0
+  for k ulong get g_count 0 bound 64
+    a = mul k 8
+    v = mapget h add 512 a 8
+    if gt v t
+      t = v
+    end
+  end
+  t = add t 1
+  r = mapset h add 512 me 8 t
+  r = mapset h me 8 0
+  for k ulong get g_count 0 bound 64
+    a = mul k 8
+    if ne a me
+      n = ulong 0
+      while ne mapget h a 8 0 bound 9223372036854775807
+        wait_turn n
+        n = add n 1
+      end
+      n = 0
+      while true bound 9223372036854775807
+        v = mapget h add 512 a 8
+        if or eq v 0 or gt v t and eq v t gt a me
+          break
+        end
+        wait_turn n
+        n = add n 1
+      end
+    end
+  end
+end
+
+fn let_go to void
+  r = mapset get g_share 0 add 512 mul get g_worker 0 8 8 0
+end

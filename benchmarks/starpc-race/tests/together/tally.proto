@@ -1,0 +1,7 @@
+syntax = "proto3";
+package tally;
+message AddRequest { uint64 times = 1; }
+message Total { uint64 total = 1; uint64 worker = 2; }
+service Tally {
+  rpc Add(AddRequest) returns (Total);
+}
