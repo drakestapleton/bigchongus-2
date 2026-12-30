@@ -11,21 +11,27 @@ What is here:
 - `prime_race_impl.om`: the pure seeded OM-2 shared protocol. It reads the command line, runs the
   timed loop, writes the report file and the one-line result. (`prime_race_impl.h` and `prime_race_impl.c`
   remain for the legacy GB10 C targets in `mk/prime_race_gb10.mk`.)
-- `cpu_wheel30.om`: **our fastest sieve.** A 2/3/5 wheel that only stores numbers that could be prime. It
-  reuses one fixed buffer, so it prints `algorithm=wheel,faithful=no`.
-- `cpu_faithful.om`: **the one that plays by the rules.** One bit per odd number, each composite cleared by its
+- `cpu_wheel_faithful.om`: **my fastest sieve, and it plays by the rules.** A 2/3/5 wheel that only stores numbers
+  that could be prime. Every pass makes a new `WheelSieve`, with flag memory taken at run time and sized to the
+  limit. 7, 11 and 13 are marked first. Every other prime is found in the sieve itself. The patterns of the
+  primes below 350 are marked out again in each pass, then the sieve is written block by block as the OR of those
+  patterns. Larger primes are crossed off one multiple at a time. No prime list or pattern is in the source, and
+  none outlives its pass. It prints `algorithm=wheel,faithful=yes`.
+- `cpu_wheel30.om`: the older wheel. It reuses one fixed buffer, so it prints `algorithm=wheel,faithful=no`.
+- `cpu_faithful.om`: the base algorithm by the rules. One bit per odd number, each composite cleared by its
   own store, a new `PrimeSieve` for every pass, its memory taken at run time and sized to the limit. It prints
-  `algorithm=base,faithful=yes`. The memory comes from a small general heap in the same file, which grows with
-  the Linux process and hands blocks back between passes.
+  `algorithm=base,faithful=yes`.
+- `heap.om`: the small general heap both faithful entries take their memory from. It grows with the Linux process and
+  hands blocks back between passes.
 - `cpu_base.om`: the plain sieve the others are checked against. It follows the base algorithm but reuses one
   fixed buffer, so it prints `algorithm=base,faithful=no`. Before 2026-12-30 it wrongly printed `faithful=yes`.
 - `cpu_fast.om`: the same sieve with repeating word masks for small primes and unrolled loops. It clears many
   numbers in one store, so it prints `algorithm=other,faithful=no`.
-- `cpu_base_main.om`: the entry point all four share.
-- `build.sh`: builds any entry, or tests all four.
+- `cpu_base_main.om`: the entry point all five share.
+- `build.sh`: builds any entry, or tests all five.
 - `tests/prime_race_host_test.om`: checks an entry against a slow, independent trial-division oracle for every
   limit from 0 to 3000, the design limit list up to 2,000,000, and known prime counts.
-- `tests/faithful_two_sieves.om`: two faithful sieves alive at once in dirtied memory, freed and remade.
+- `tests/faithful_two_sieves.om`, `tests/wheel_faithful_two_sieves.om`: two faithful sieves alive at once in dirtied memory, freed and remade.
 
 ## Build and run
 
@@ -33,6 +39,7 @@ You need the Omega compiler, `omc`, on Linux aarch64. From this folder:
 
     bash build.sh test
     bash build.sh wheel30 ./wheel30 && ./wheel30 --limit 1000000 --min-seconds 5
+    bash build.sh wheel_faithful ./wheel_faithful && ./wheel_faithful --limit 1000000 --min-seconds 5
     bash build.sh faithful ./faithful && ./faithful --limit 1000000 --min-seconds 5
 
 Set `OMC=path/to/omc` if it is not on your PATH.
@@ -67,26 +74,31 @@ Blood and C++ entries from their authors, checks our answers, and races everythi
 ## Measured
 
 Verified on 2026-12-30 (UTC), DGX Spark, one Cortex-X925 core, limit 1,000,000, median of 5 runs of 5 s,
-entries alternated on the same core while other jobs were running. Omega 2.1.3, Blood 0.0.26, clang 18.1.3:
+entries alternated on the same core. Nothing else ran on that core; small jobs ran on others. Omega 2.1.3,
+Blood 0.0.26, clang 18.1.3:
 
 | Entry | Algorithm | Faithful | Passes per second |
 | --- | --- | --- | --- |
-| **Omega `cpu_wheel30`** (our fastest) | wheel | no | **17,553** |
-| Blood `PrimeBlood/solution_1`, wheel | wheel | yes | 16,156 |
-| Omega `cpu_fast` | other | no | 8,838 |
-| Blood `PrimeBlood/solution_1`, odd | other | yes | 8,807 |
-| **Omega `cpu_faithful`** (by the rules) | base | yes | **3,402** |
-| C++ `PrimeCPP/solution_1` | base | yes | 3,022 |
-| Omega `cpu_base` | base | no | 1,816 |
+| **Omega `cpu_wheel_faithful`** | wheel | yes | **22,475** |
+| Omega `cpu_wheel30` | wheel | no | 17,548 |
+| Blood `PrimeBlood/solution_1`, wheel | wheel | yes | 16,363 |
+| Omega `cpu_fast` | other | no | 8,835 |
+| Blood `PrimeBlood/solution_1`, odd | other | yes | 8,804 |
+| **Omega `cpu_faithful`** | base | yes | **3,402** |
+| C++ `PrimeCPP/solution_1` | base | yes | 3,021 |
+| Omega `cpu_base` | base | no | 1,817 |
 
 How to read it:
 
-- **By the rules, base against base,** Omega is about 13% ahead of the C++ entry.
-- **Our fastest sieve** is about 9% ahead of Blood's wheel, but it is not a like for like win: Blood builds a new
-  sieve every pass and ours reuses a buffer.
-- **Under the faithful rules Blood is ahead.** Both of its entries are faster than any faithful sieve we have.
+- **Wheel against wheel, both by the rules,** Omega is about 37% ahead of Blood. Its slowest run beat Blood's fastest.
+- **Base against base, both by the rules,** Omega is about 13% ahead of the C++ entry.
+- **The design choices differ.** Blood marks each small prime over the whole sieve in turn. Mine marks them all in one pass,
+  512 bytes at a time, so the work stays in registers and the nearest cache. The pattern size and the cutoff at 350 were
+  picked by a short test on this same machine, and that favours it here.
+- **Blood is still ahead on Intel.** On a cloud Intel machine at 2.3 GHz Blood's wheel makes about 19,000 passes a second and
+  this one about 13,000. That machine was shared and noisy, so read those two as rough. The table is one machine and one core type.
 
-The labels of the Blood and C++ entries are the ones their authors print. We did not audit them.
+The labels of the Blood and C++ entries are the ones their authors print. I did not audit them.
 
 ## Credits and licences
 

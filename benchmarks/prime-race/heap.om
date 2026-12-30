@@ -1,0 +1,109 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The run-time heap of the two faithful entries. It grows with the Linux process and hands blocks back
+note between passes. The entry declares the memory itself: global heap uchar *
+
+global hb_off ulong 65
+global hb_len ulong 65
+global hb_used ulong 65
+global hb_n ulong 1
+
+const HEAP_NONE ulong 0xffffffffffffffff
+
+note A small general heap: blocks sorted by offset, first fit, split when taken, merged when released.
+fn hb_insert spot ulong off ulong n ulong used ulong to int
+  c = get hb_n 0
+  if ge c 64
+    ret -1
+  end
+  i = c
+  while gt i spot bound 65
+    j = sub i 1
+    put hb_off i get hb_off j
+    put hb_len i get hb_len j
+    put hb_used i get hb_used j
+    i = j
+  end
+  put hb_off spot off
+  put hb_len spot n
+  put hb_used spot used
+  put hb_n 0 add c 1
+  ret 0
+end
+
+fn hb_remove spot ulong to void
+  c = sub get hb_n 0 1
+  i = spot
+  while lt i c bound 65
+    j = add i 1
+    put hb_off i get hb_off j
+    put hb_len i get hb_len j
+    put hb_used i get hb_used j
+    i = j
+  end
+  put hb_n 0 c
+end
+
+note offset of a block of at least want bytes, or HEAP_NONE when there is no memory
+fn heap_new want ulong to ulong
+  if gt want 0x7fffffffffffffc0
+    ret HEAP_NONE
+  end
+  n = and add want 63 0xffffffffffffffc0
+  if eq n 0
+    n = 64
+  end
+  c = get hb_n 0
+  for i ulong c bound 65
+    if and eq get hb_used i 0 ge get hb_len i n
+      off = get hb_off i
+      rest = sub get hb_len i n
+      if gt rest 0
+        if ne hb_insert add i 1 add off n rest 0 0
+          ret HEAP_NONE
+        end
+      end
+      put hb_len i n
+      put hb_used i 1
+      ret off
+    end
+  end
+  top = ulong 0
+  if gt c 0
+    top = add get hb_off sub c 1 get hb_len sub c 1
+  end
+  if ge c 64
+    ret HEAP_NONE
+  end
+  r = enlarge heap add top n
+  if ne r 0
+    ret HEAP_NONE
+  end
+  if ne hb_insert c top n 1 0
+    ret HEAP_NONE
+  end
+  ret top
+end
+
+fn heap_free off ulong to int
+  c = get hb_n 0
+  for i ulong c bound 65
+    if and eq get hb_off i off eq get hb_used i 1
+      put hb_used i 0
+      if lt add i 1 c
+        if eq get hb_used add i 1 0
+          put hb_len i add get hb_len i get hb_len add i 1
+          hb_remove add i 1
+        end
+      end
+      if gt i 0
+        if eq get hb_used sub i 1 0
+          put hb_len sub i 1 add get hb_len sub i 1 get hb_len i
+          hb_remove i
+        end
+      end
+      ret 0
+    end
+  end
+  ret -1
+end

@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 # Build one Prime Drag Race entry, or test them all.
-#   bash build.sh wheel30 OUT        entries: base fast faithful wheel30
-#   bash build.sh test               answers, labels and memory of all four
+#   bash build.sh wheel30 OUT        entries: base fast faithful wheel30 wheel_faithful
+#   bash build.sh test               answers, labels and memory of all five
 # OMC=path/to/omc picks the compiler.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); OMC=${OMC:-omc}
@@ -15,11 +15,18 @@ build() { # entry out main
   case $1 in
     faithful) first='^text pr_t_|^struct |^global heap ' ;;
     wheel30) first='^text pr_t_|^global (cpu_comp|wh_pat) ' ;;
+    wheel_faithful) first= ;;
     base|fast) first='^text pr_t_' ;;
     *) echo "unknown entry: $1" >&2; exit 64 ;;
   esac
-  grep -E "$first" "$here/cpu_$1.om" > "$W/first"
-  (sed "/^om2\$/r $W/first" "$here/prime_race_impl.om"; strip2 "$here/cpu_$1.om" | grep -vE "$first"; strip2 "$3") > "$W/all.om"
+  if [ $1 = wheel_faithful ]; then
+    # the whole entry goes before the shared globals: they would take registers its loops need. Structs come first.
+    (echo om2; grep -hE '^struct ' "$here/prime_race_impl.om"; sed "/^global heap /r $here/heap.om" "$here/cpu_$1.om"
+     grep -vE '^om2$|^struct ' "$here/prime_race_impl.om"; strip2 "$3") > "$W/all.om"
+  else
+    grep -E "$first" "$here/cpu_$1.om" > "$W/first"
+    (sed "/^om2\$/r $W/first" "$here/prime_race_impl.om"; [ $1 != faithful ] || cat "$here/heap.om"; strip2 "$here/cpu_$1.om" | grep -vE "$first"; strip2 "$3") > "$W/all.om"
+  fi
   "$OMC" < "$W/all.om" > "$W/bin"; chmod +x "$W/bin"; mv "$W/bin" "$2"
 }
 [ "${1:-}" = test ] || { [ $# = 2 ] || { sed -n '4,7p' "$0"; exit 64; }; build "$1" "$2" "$here/cpu_base_main.om"; exit; }
@@ -33,8 +40,11 @@ base aien-cpu-c-base base no
 fast aien-cpu-omega-fast other no
 faithful aien-cpu-faithful base yes
 wheel30 aien-cpu-wheel30 wheel no
+wheel_faithful aien-cpu-wheel-faithful wheel yes
 EOF
-build faithful "$W/two" "$here/tests/faithful_two_sieves.om"
-r=0; "$W/two" || r=$?
-[ $r = 42 ] || { echo "two live sieves: FAIL at check $r"; exit 1; }
-echo "two live sieves in fresh memory: PASS"
+for e in faithful wheel_faithful; do
+  build $e "$W/two" "$here/tests/${e}_two_sieves.om"
+  r=0; "$W/two" || r=$?
+  [ $r = 42 ] || { echo "$e, two live sieves: FAIL at check $r"; exit 1; }
+  echo "$e, two live sieves in fresh memory: PASS"
+done
