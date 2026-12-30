@@ -31,6 +31,7 @@ UPSTREAM_REPO="https://github.com/Heman10x-NGU/blood.cpp.git"
 UPSTREAM_COMMIT="b725c792a00561ce2406c39f865bef27572a77e1"
 GGUF_DIR="$SCRIPT_DIR/upstream_gguf"
 MANIFEST="$SCRIPT_DIR/UPSTREAM_SHA256.txt"
+RELEASES="$SCRIPT_DIR/RELEASES.tsv"   # the exact file each named Omega release must make
 
 EXPECTED_OMC_MACOS_SHA="45650adbf0f81c2b1c3b28a7130e57d1db5382ba46a2acaf2d15e698e6bdf364"
 EXPECTED_OMC_LINUX_SHA="17410cfee6b1e65bfea3e255132af1c236488a3875a52ae4d4b528e1211170ef"
@@ -230,8 +231,15 @@ resolve_omc() {
 resolve_omc
 OMC_ACTUAL_SHA=$(sha256_file "$OMC_BIN")
 echo "[1/5] Compiler: $OMC_BIN (sha256=$OMC_ACTUAL_SHA)"
-if [ "$OMC_ACTUAL_SHA" != "$EXPECTED_OMC_SHA" ]; then
-    echo "NOTE: custom --omc digest differs from pinned $EXPECTED_OMC_SHA (continuing)"
+# A named release must make its own file. Any other compiler must make the file set above.
+[ -f "$RELEASES" ] || { echo "FAIL: missing $RELEASES" >&2; exit 1; }
+row=$(awk -F'\t' -v s="$OMC_ACTUAL_SHA" '!/^#/ && $3 == s {print $1, $4, $5; exit}' "$RELEASES")
+if [ -n "$row" ]; then
+    RELEASE=${row%% *}; row=${row#* }
+    EXPECTED_OMEGA_BLOOD_BYTES=${row%% *}; EXPECTED_OMEGA_BLOOD_SHA=${row#* }
+    echo "      Omega $RELEASE: must make $EXPECTED_OMEGA_BLOOD_BYTES bytes, sha256=$EXPECTED_OMEGA_BLOOD_SHA"
+else
+    echo "NOTE: this compiler is not a release named in RELEASES.tsv: it must make the 2.1.3 file"
 fi
 
 # 2. Fetch or verify upstream Heman10x-NGU/blood.cpp at pinned commit b725c792
@@ -283,7 +291,8 @@ echo "      UPSTREAM_SHA256: 22/22 OK (zero edits to Heman10x-NGU/blood.cpp + pk
 
 # 4. Compile unmodified blood.cpp CLI sources into native arm64 Mach-O via Omega 2.1
 echo "[4/5] Compiling 17 src/*.blood + package.blood + pkg/gguf/*.blood -> $OUT_BIN..."
-compile_ms=$(run_timed_ms "$OMC_BIN" --mode blood --target a64macos \
+build_once() {
+    run_timed_ms "$OMC_BIN" --mode blood --target a64macos \
     --blood-pkg "$BLOOD_DIR/src/package.blood" \
     "$BLOOD_DIR/src/chat.blood" \
     "$BLOOD_DIR/src/demo.blood" \
@@ -304,7 +313,16 @@ compile_ms=$(run_timed_ms "$OMC_BIN" --mode blood --target a64macos \
     "$BLOOD_DIR/src/unicode_tables.blood" \
     "$GGUF_DIR/gguf.blood" \
     "$GGUF_DIR/gguf_kv.blood" \
-    --out "$OUT_BIN")
+    --out "$1"
+}
+compile_ms=$(build_once "$OUT_BIN")
+again_ms=$(build_once "$OUT_BIN.again")
+if ! cmp -s "$OUT_BIN" "$OUT_BIN.again"; then
+    echo "FAIL: two builds of the same sources differ" >&2
+    exit 1
+fi
+rm -f "$OUT_BIN.again"
+echo "      Built twice (${compile_ms} ms, ${again_ms} ms): same bytes"
 chmod +x "$OUT_BIN"
 
 got_bytes=$(file_size_bytes "$OUT_BIN")
