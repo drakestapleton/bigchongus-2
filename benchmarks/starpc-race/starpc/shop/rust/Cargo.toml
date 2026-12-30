@@ -1,0 +1,25 @@
+[package]
+name = "shop-example"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "shop"
+
+[[bin]]
+name = "shop-server"
+path = "src/bin/server.rs"
+
+[[bin]]
+name = "shop-client"
+path = "src/bin/client.rs"
+
+[dependencies]
+starpc = { workspace = true }
+prost = { workspace = true }
+tokio = { version = "1", features = ["full"] }
+async-trait = { workspace = true }
+futures = { workspace = true }

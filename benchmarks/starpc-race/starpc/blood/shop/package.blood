@@ -1,0 +1,8 @@
+/// shop implements the Shop service with generated bindings.
+Package {
+    name: "shop"
+    deps: [
+        Dep { name: "proto", source: .Blood, caps: [] }
+        Dep { name: "starpc", source: .Path { path: ".." }, caps: [.Scheduler] }
+    ]
+}

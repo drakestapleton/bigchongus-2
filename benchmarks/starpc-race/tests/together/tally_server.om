@@ -1,0 +1,16 @@
+note tally_server.om: one number that every worker adds to, one at a time, under the lock. For the shared-memory check.
+fn setup to void
+end
+
+fn Tally_Add c ulong to int
+  v = ulong 0
+  for i ulong get in_AddRequest_times 0 bound 1000000
+    hold
+    v = add shared_get 0 1
+    shared_put 0 v
+    let_go
+  end
+  put_Total_total v
+  put_Total_worker add get g_worker 0 1
+  ret 0
+end

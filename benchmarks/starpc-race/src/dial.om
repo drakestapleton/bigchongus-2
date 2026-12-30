@@ -1,0 +1,209 @@
+note dial.om: the calling side of starpc, for any service. It goes after wire.om and the generated file.
+note One TCP connection carries one call. These words block; g_fd is the open call.
+
+const SGAP ulong 600
+global g_fd int 1
+global g_ad uchar 16
+global g_r ulong 1
+global g_w ulong 1
+global g_fin ulong 1
+global g_line uchar 256
+text E_LOST "stream closed before the remote reported completion"
+
+note the address a.b.c.d:port in argument n. False when it is not one
+fn address n ulong to bool
+  if le argcnt long n
+    ret false
+  end
+  k = argread n g_line 0 256
+  if le k 0
+    ret false
+  end
+  put g_ad 0 2
+  f = ulong 0
+  v = ulong 0
+  for i ulong ulong k bound 256
+    c = ulong get g_line i
+    if or eq c 46 eq c 58
+      if or gt f 3 gt v 255
+        ret false
+      end
+      put g_ad add 4 f uchar v
+      f = add f 1
+      v = 0
+    else
+      if or lt c 48 gt c 57
+        ret false
+      end
+      v = add mul v 10 sub c 48
+    end
+  end
+  put g_ad 2 uchar and shr v 8 255
+  put g_ad 3 uchar and v 255
+  ret and eq f 4 and gt v 0 lt v 65536
+end
+
+fn dial to bool
+  if eq len g_rx 0
+    e = enlarge g_rx OUTCAP
+    if ne e 0
+      ret false
+    end
+  end
+  o1 = new uchar 4 0
+  put o1 0 1
+  s = socknew 2 524289 0
+  if lt s 0
+    ret false
+  end
+  put g_fd 0 int s
+  if lt connect int s g_ad 0 16 0
+    ret false
+  end
+  r = sockopt int s 6 1 o1 0 4
+  put g_r 0 0
+  put g_w 0 0
+  put g_fin 0 0
+  put g_s 0 0
+  put g_o 0 0
+  ret true
+end
+
+fn hang_up to void
+  r = fclose get g_fd 0
+end
+
+fn send_out to bool
+  p = get g_s 0
+  n = get g_o 0
+  put g_s 0 0
+  put g_o 0 0
+  while lt p n bound 16777216
+    k = send get g_fd 0 g_out p sub n p 0
+    if le k 0
+      ret false
+    end
+    p = add p ulong k
+  end
+  ret true
+end
+
+fn start_open to void
+  put g_mb 0 0
+  put g_opn 0 1
+  put g_s 0 0
+  put g_o 0 SGAP
+end
+
+note CallStart for service svc and method mth, around the message written since start_open when first is true
+fn start_send svc view uchar * mth view uchar * first bool to bool
+  put g_opn 0 0
+  p = SGAP
+  e = get g_o 0
+  n = sub e p
+  if or ne get g_over 0 0 gt n sub MAXMSG SGAP
+    put g_over 0 0
+    ret false
+  end
+  if gt add len svc len mth 500
+    ret false
+  end
+  if first
+    if eq n 0
+      put g_out e 32
+      put g_out add e 1 1
+      e = add e 2
+    else
+      p = back p 26 n
+    end
+  end
+  p = back backs p mth 18 len mth
+  p = back backs p svc 10 len svc
+  p = back p 10 sub e p
+  p = back32 p sub e p
+  put g_s 0 p
+  put g_o 0 e
+  ret send_out
+end
+
+note finish the message begun with msg_open and send it
+fn send_msg to bool
+  if not msg_data
+    ret false
+  end
+  ret send_out
+end
+
+fn send_end to bool
+  frame_done
+  ret send_out
+end
+
+fn lost to int
+  err_clear
+  err_s E_LOST
+  put g_fin 0 1
+  ret -1
+end
+
+note Wait for the next reply: 1 a message (g_dal bytes at g_dao in g_rx, for a read_ word), 0 the call ended well,
+note -1 it failed, with the reason in g_err
+fn reply to int
+  while true bound 16777216
+    if ne get g_fin 0 0
+      ret 0
+    end
+    r = get g_r 0
+    w = get g_w 0
+    if ge sub w r 4
+      n = u32at r
+      if or eq n 0 gt n MAXMSG
+        ret lost
+      end
+      if ge sub w r add n 4
+        put g_r 0 add add r 4 n
+        if not dec_packet add r 4 add add r 4 n
+          ret lost
+        end
+        if ne get g_kind 0 2
+          ret lost
+        end
+        if or ne get g_erl 0 0 ne get g_code 0 0
+          err_clear
+          for i ulong get g_erl 0 bound 250
+            put g_err i get g_rx add get g_ero 0 i
+            put g_en 0 add i 1
+          end
+          put g_fin 0 1
+          ret -1
+        end
+        if ne get g_cmp 0 0
+          put g_fin 0 1
+        end
+        if or ne get g_dal 0 0 ne get g_zero 0 0
+          ret 1
+        end
+        continue
+      end
+    end
+    if eq r w
+      r = 0
+      w = 0
+      put g_r 0 0
+    else
+      if gt w sub sub OUTCAP MAXMSG 65536
+        for j ulong sub w r bound 16777216
+          put g_rx j get g_rx add r j
+        end
+        w = sub w r
+        put g_r 0 0
+      end
+    end
+    k = read get g_fd 0 g_rx w sub OUTCAP w
+    if le k 0
+      ret lost
+    end
+    put g_w 0 add w ulong k
+  end
+  ret lost
+end

@@ -1,0 +1,709 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note wire.om: starpc's wire format in pure Omega. Part 1: everything else in this folder goes after it.
+note Wire format: github.com/aperturerobotics/starpc, MIT,
+note Copyright (c) 2022-2025 Aperture Robotics, LLC. and Christian Stewart. See NOTICE.
+note
+note A frame is a little-endian u32 length, then one protobuf Packet:
+note   Packet    1 call_start, 2 call_data, 3 call_cancel (one of the three)
+note   CallStart 1 service, 2 method, 3 data, 4 data_is_zero
+note   CallData  1 data, 2 data_is_zero, 3 complete, 4 error, 5 error_code, 6 error_causes
+note Messages are read where they lie in g_rx (nothing is copied) and written to g_out.
+
+const MAXMSG ulong 10000000
+const OUTCAP ulong 16777216
+note a message starts this far into its frame's space, so that its header fits in front of it
+const GAP ulong 24
+const MANY ulong 65536
+
+global g_rx uchar *
+global g_out uchar 16777216
+note the bytes to send are g_out[g_s, g_o)
+global g_s ulong 1
+global g_o ulong 1
+global g_mb ulong 1
+global g_over ulong 1
+global g_opn ulong 1
+global g_err uchar 256
+global g_en ulong 1
+
+note decoder results: one packet at a time
+global g_np ulong 1
+global g_bad ulong 1
+global g_kind ulong 1
+global g_svo ulong 1
+global g_svl ulong 1
+global g_mto ulong 1
+global g_mtl ulong 1
+global g_dao ulong 1
+global g_dal ulong 1
+global g_zero ulong 1
+global g_cmp ulong 1
+global g_ero ulong 1
+global g_erl ulong 1
+global g_code ulong 1
+
+note ---- reading ----
+
+fn u32at p ulong to ulong
+  a = or ulong get g_rx p shl ulong get g_rx add p 1 8
+  b = or shl ulong get g_rx add p 2 16 shl ulong get g_rx add p 3 24
+  ret or a b
+end
+
+fn u64at p ulong to ulong
+  ret or u32at p shl u32at add p 4 32
+end
+
+note varint at p, never reading at or past e. Leaves the next position in g_np, or sets g_bad
+fn varint p ulong e ulong to ulong
+  if ge p e
+    put g_bad 0 1
+    put g_np 0 e
+    ret 0
+  end
+  c = ulong get g_rx p
+  if lt c 128
+    put g_np 0 add p 1
+    ret c
+  end
+  v = and c 127
+  q = add p 1
+  s = ulong 7
+  while and lt q e lt s 64 bound 16
+    c = ulong get g_rx q
+    q = add q 1
+    v = or v shl and c 127 s
+    if lt c 128
+      put g_np 0 q
+      ret v
+    end
+    s = add s 7
+  end
+  put g_bad 0 1
+  put g_np 0 e
+  ret 0
+end
+
+note length-delimited field at p: returns the length, g_np is the first byte inside
+fn delim p ulong e ulong to ulong
+  n = varint p e
+  q = get g_np 0
+  if gt n sub e q
+    put g_bad 0 1
+    ret 0
+  end
+  ret n
+end
+
+note fixed 4 or 8 bytes at p
+fn fixed p ulong e ulong n ulong to ulong
+  if lt sub e p n
+    put g_bad 0 1
+    put g_np 0 e
+    ret 0
+  end
+  put g_np 0 add p n
+  if eq n 4
+    ret u32at p
+  end
+  ret u64at p
+end
+
+note skip a field of wire type w at p, returning where the next one starts. Groups are refused
+fn skip p ulong e ulong w ulong to ulong
+  if eq w 0
+    v = varint p e
+    ret get g_np 0
+  end
+  if eq w 2
+    n = delim p e
+    ret add get g_np 0 n
+  end
+  if eq w 1
+    v = fixed p e 8
+    ret get g_np 0
+  end
+  if eq w 5
+    v = fixed p e 4
+    ret get g_np 0
+  end
+  put g_bad 0 1
+  ret e
+end
+
+note any field this program does not know, whose tag was t. Field number 0 is malformed
+fn unknown p ulong e ulong t ulong to ulong
+  if or lt t 8 gt t 0xffffffff
+    put g_bad 0 1
+  end
+  ret skip p e and t 7
+end
+
+note the wire's integers as Omega's: sint, int32 and enum, bool
+fn b01 v ulong to ulong inline
+  if eq v 0
+    ret 0
+  end
+  ret 1
+end
+
+fn unzig v ulong to long inline
+  ret bitcast long xor shr v 1 neg and v 1
+end
+
+fn lo32 v ulong to long inline
+  ret long bitcast i32 uint and v 0xffffffff
+end
+
+note proto3 strings are UTF-8, and a string that is not is a malformed message
+fn utf8 o ulong n ulong to void
+  e = add o n
+  p = o
+  while lt p e bound 16777216
+    c = ulong get g_rx p
+    p = add p 1
+    if ge c 128
+      k = ulong 0
+      lo = ulong 128
+      hi = ulong 191
+      if and ge c 194 le c 223
+        k = 1
+      end
+      if and ge c 224 le c 239
+        k = 2
+        if eq c 224
+          lo = 160
+        end
+        if eq c 237
+          hi = 159
+        end
+      end
+      if and ge c 240 le c 244
+        k = 3
+        if eq c 240
+          lo = 144
+        end
+        if eq c 244
+          hi = 143
+        end
+      end
+      if or eq k 0 gt k sub e p
+        put g_bad 0 1
+        ret
+      end
+      for j ulong k bound 4
+        d = ulong get g_rx add p j
+        if or lt d lo gt d hi
+          put g_bad 0 1
+          ret
+        end
+        lo = 128
+        hi = 191
+      end
+      p = add p k
+    end
+  end
+end
+
+fn dec_start p0 ulong e ulong to void
+  p = p0
+  while lt p e bound 16777216
+    t = varint p e
+    p = get g_np 0
+    if or eq t 10 or eq t 18 eq t 26
+      n = delim p e
+      p = get g_np 0
+      if eq t 10
+        put g_svo 0 p
+        put g_svl 0 n
+      end
+      if eq t 18
+        put g_mto 0 p
+        put g_mtl 0 n
+      end
+      if eq t 26
+        put g_dao 0 p
+        put g_dal 0 n
+      end
+      p = add p n
+    else
+      if eq t 32
+        put g_zero 0 varint p e
+        p = get g_np 0
+      else
+        p = unknown p e t
+      end
+    end
+    if ne get g_bad 0 0
+      ret
+    end
+  end
+end
+
+fn dec_data p0 ulong e ulong to void
+  p = p0
+  while lt p e bound 16777216
+    t = varint p e
+    p = get g_np 0
+    if or eq t 10 eq t 34
+      n = delim p e
+      p = get g_np 0
+      if eq t 10
+        put g_dao 0 p
+        put g_dal 0 n
+      else
+        put g_ero 0 p
+        put g_erl 0 n
+      end
+      p = add p n
+    else
+      if or eq t 16 or eq t 24 eq t 40
+        v = varint p e
+        p = get g_np 0
+        if eq t 16
+          put g_zero 0 v
+        end
+        if eq t 24
+          put g_cmp 0 v
+        end
+        if eq t 40
+          put g_code 0 v
+        end
+      else
+        p = unknown p e t
+      end
+    end
+    if ne get g_bad 0 0
+      ret
+    end
+  end
+end
+
+fn dec_clear to void
+  put g_svl 0 0
+  put g_mtl 0 0
+  put g_dao 0 0
+  put g_dal 0 0
+  put g_zero 0 0
+  put g_cmp 0 0
+  put g_erl 0 0
+  put g_code 0 0
+end
+
+note decode one Packet in g_rx[p0, e). False if it is malformed or fails starpc's own validity rules
+fn dec_packet p0 ulong e ulong to bool
+  put g_bad 0 0
+  put g_kind 0 0
+  dec_clear
+  cancel = ulong 0
+  p = p0
+  while lt p e bound 16777216
+    t = varint p e
+    p = get g_np 0
+    if or eq t 10 eq t 18
+      k = shr t 3
+      if ne get g_kind 0 k
+        dec_clear
+        put g_kind 0 k
+      end
+      n = delim p e
+      p = get g_np 0
+      if eq get g_bad 0 0
+        if eq k 1
+          dec_start p add p n
+        else
+          dec_data p add p n
+        end
+      end
+      p = add p n
+    else
+      if eq t 24
+        cancel = varint p e
+        p = get g_np 0
+        put g_kind 0 3
+      else
+        p = unknown p e t
+      end
+    end
+    if ne get g_bad 0 0
+      ret false
+    end
+  end
+  k = get g_kind 0
+  if eq k 1
+    ret and ne get g_svl 0 0 ne get g_mtl 0 0
+  end
+  if eq k 2
+    f = or or get g_dal 0 get g_zero 0 or get g_cmp 0 or get g_erl 0 get g_code 0
+    ret ne f 0
+  end
+  if eq k 3
+    put g_zero 0 cancel
+    ret true
+  end
+  ret false
+end
+
+fn same o ulong n ulong s view uchar * to bool
+  if ne n len s
+    ret false
+  end
+  for i ulong n bound 4096
+    if ne get g_rx add o i get s i
+      ret false
+    end
+  end
+  ret true
+end
+
+note ---- writing: every word below appends to g_out at g_o ----
+
+note false, and the message is given up as too large, when n more bytes would not fit
+fn room n ulong to bool
+  if gt add get g_o 0 n sub OUTCAP 64
+    put g_over 0 1
+    ret false
+  end
+  ret true
+end
+
+fn ov v0 ulong to void
+  if not room 10
+    ret
+  end
+  p = get g_o 0
+  v = v0
+  while ge v 128 bound 10
+    put g_out p uchar or and v 127 128
+    p = add p 1
+    v = shr v 7
+  end
+  put g_out p uchar v
+  put g_o 0 add p 1
+end
+
+fn ofix v0 ulong n ulong to void
+  if not room n
+    ret
+  end
+  p = get g_o 0
+  v = v0
+  for i ulong n bound 8
+    put g_out add p i uchar and v 255
+    v = shr v 8
+  end
+  put g_o 0 add p n
+end
+
+fn zig v long to ulong inline
+  ret bitcast ulong xor shl bitcast ulong v 1 bitcast ulong shr v 63
+end
+
+note bytes from the message being read
+fn orx o ulong n ulong to void
+  if not room n
+    ret
+  end
+  p = get g_o 0
+  for i ulong n bound 16777216
+    put g_out add p i get g_rx add o i
+  end
+  put g_o 0 add p n
+end
+
+note bytes from a text or a local array
+fn otx s view uchar * to void
+  n = len s
+  if not room n
+    ret
+  end
+  p = get g_o 0
+  for i ulong n bound 16777216
+    put g_out add p i get s i
+  end
+  put g_o 0 add p n
+end
+
+note a length-delimited part: keep the position, write the inside, then close it. The usual length takes one
+note byte; a longer inside is moved up to make room
+fn sub_open t ulong to ulong
+  ov t
+  if not room 1
+    ret get g_o 0
+  end
+  p = get g_o 0
+  put g_o 0 add p 1
+  ret add p 1
+end
+
+fn vsize v ulong to ulong
+  n = ulong 1
+  w = shr v 7
+  while ne w 0 bound 10
+    n = add n 1
+    w = shr w 7
+  end
+  ret n
+end
+
+fn sub_close p ulong to void
+  if ne get g_over 0 0
+    ret
+  end
+  e = get g_o 0
+  n = sub e p
+  if lt n 128
+    put g_out sub p 1 uchar n
+    ret
+  end
+  x = sub vsize n 1
+  if not room x
+    ret
+  end
+  i = n
+  while gt i 0 bound 16777216
+    i = sub i 1
+    put g_out add add p i x get g_out add p i
+  end
+  put g_o 0 sub p 1
+  ov n
+  put g_o 0 add e x
+end
+
+note as sub_close, but an empty packed list leaves nothing behind. t is its tag
+fn sub_close_packed p ulong t ulong to void
+  if eq get g_o 0 p
+    put g_o 0 sub sub p 1 vsize t
+    ret
+  end
+  sub_close p
+end
+
+note varint v and before it tag t, ending just before p; returns where they start
+fn back p ulong t uchar v ulong to ulong
+  n = vsize v
+  q = sub p n
+  w = v
+  for i ulong n bound 10
+    b = and w 127
+    w = shr w 7
+    if ne w 0
+      b = or b 128
+    end
+    put g_out add q i uchar b
+  end
+  put g_out sub q 1 t
+  ret sub q 1
+end
+
+fn back32 p ulong v ulong to ulong
+  put g_out sub p 4 uchar and v 255
+  put g_out sub p 3 uchar and shr v 8 255
+  put g_out sub p 2 uchar and shr v 16 255
+  put g_out sub p 1 uchar and shr v 24 255
+  ret sub p 4
+end
+
+fn backs p ulong s view uchar * to ulong
+  q = sub p len s
+  for i ulong len s
+    put g_out add q i get s i
+  end
+  ret q
+end
+
+note g_out[a, e) is a finished frame. With nothing before it, sending starts at a. Otherwise move it down to b,
+note where the last frame ended, so that one send carries both
+fn settle a ulong e ulong b ulong to void
+  if eq b get g_s 0
+    put g_s 0 a
+    put g_o 0 e
+    ret
+  end
+  n = sub e a
+  if ne a b
+    for i ulong n bound 16777216
+      put g_out add b i get g_out add a i
+    end
+  end
+  put g_o 0 add b n
+end
+
+note start a message in g_out
+fn msg_open to void
+  b = get g_o 0
+  put g_mb 0 b
+  put g_opn 0 1
+  put g_o 0 add b GAP
+end
+
+note forget the message just started, if there is one
+fn msg_drop to void
+  if eq get g_opn 0 0
+    ret
+  end
+  put g_opn 0 0
+  put g_o 0 get g_mb 0
+  put g_over 0 0
+end
+
+note Finish it as a CallData frame, right behind the frame before it. False when it is too large
+fn msg_data to bool
+  b = get g_mb 0
+  o = add b GAP
+  e = get g_o 0
+  n = sub e o
+  if or ne get g_over 0 0 gt n sub MAXMSG 64
+    msg_drop
+    ret false
+  end
+  put g_opn 0 0
+  note an empty message travels as data_is_zero
+  p = o
+  if eq n 0
+    put g_out o 16
+    put g_out add o 1 1
+    e = add o 2
+  else
+    p = back p 10 n
+  end
+  p = back p 18 sub e p
+  p = back32 p sub e p
+  settle p e b
+  ret true
+end
+
+note the eight bytes that end a call cleanly
+fn frame_done to void
+  ofix 0x0118021200000004 8
+end
+
+note a CallData that fails the call with the text in g_err
+fn frame_err to void
+  n = get g_en 0
+  k = add add n 3 vsize n
+  ofix add add k 1 vsize k 4
+  ov 18
+  ov k
+  ofix 0x0118 2
+  ov 34
+  ov n
+  p = get g_o 0
+  for i ulong n bound 256
+    put g_out add p i get g_err i
+  end
+  put g_o 0 add p n
+end
+
+note build the text of an error: err_clear, then any of err_s and err_u
+fn err_clear to void
+  put g_en 0 0
+end
+
+fn err_s s view uchar * to void
+  n = get g_en 0
+  for i ulong len s
+    if lt add n i 250
+      put g_err add n i get s i
+      put g_en 0 add add n i 1
+    end
+  end
+end
+
+fn err_u v ulong to void
+  d = ulong 1
+  while ge div v d 10 bound 20
+    d = mul d 10
+  end
+  while gt d 0 bound 21
+    n = get g_en 0
+    if lt n 250
+      put g_err n uchar add 48 rem div v d 10
+      put g_en 0 add n 1
+    end
+    d = div d 10
+  end
+end
+
+note ---- shared words, for handlers. All start at 0. Take the lock to change what depends on what you read:
+note        hold
+note        shared_put 0 add shared_get 0 1
+note        let_go
+note Keep it short, and never trap in between: the other workers would wait for good. Each access is one whole word,
+note seen by every core in order, so Lamport's bakery makes the lock: take a ticket, then spin until yours is lowest
+
+const WORDS ulong 65536
+note which worker this is, from 0, how many there are, and the memory they share
+global g_worker ulong 1
+global g_count ulong 1
+global g_share long 1
+
+fn word k ulong to ulong
+  ret mul add k 128 8
+end
+
+fn shared_get k ulong to ulong
+  if ge k WORDS
+    trap 3
+  end
+  ret mapget get g_share 0 word k 8
+end
+
+fn shared_put k ulong v ulong to void
+  if ge k WORDS
+    trap 3
+  end
+  r = mapset get g_share 0 word k 8 v
+end
+
+note wait a little longer each time: spin at first, then give the core away
+fn wait_turn n ulong to void
+  if lt n 2000
+    cpurelax
+  else
+    r = sleepns 20000
+  end
+end
+
+fn hold to void
+  h = get g_share 0
+  me = mul get g_worker 0 8
+  note words 0 to 63: taking a ticket. Words 64 to 127: the ticket, 0 for none
+  r = mapset h me 8 1
+  t = ulong 0
+  for k ulong get g_count 0 bound 64
+    a = mul k 8
+    v = mapget h add 512 a 8
+    if gt v t
+      t = v
+    end
+  end
+  t = add t 1
+  r = mapset h add 512 me 8 t
+  r = mapset h me 8 0
+  for k ulong get g_count 0 bound 64
+    a = mul k 8
+    if ne a me
+      n = ulong 0
+      while ne mapget h a 8 0 bound 9223372036854775807
+        wait_turn n
+        n = add n 1
+      end
+      n = 0
+      while true bound 9223372036854775807
+        v = mapget h add 512 a 8
+        if or eq v 0 or gt v t and eq v t gt a me
+          break
+        end
+        wait_turn n
+        n = add n 1
+      end
+    end
+  end
+end
+
+fn let_go to void
+  r = mapset get g_share 0 add 512 mul get g_worker 0 8 8 0
+end

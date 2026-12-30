@@ -1,0 +1,9 @@
+/// shop_tcp runs the Shop service or client over framed packets on TCP sockets.
+Package {
+    name: "shop_tcp"
+    entry: "shop_tcp.main"
+    deps: [
+        Dep { name: "shop", source: .Path { path: "../shop" }, caps: [.Scheduler] }
+        Dep { name: "starpc", source: .Path { path: ".." }, caps: [.Scheduler] }
+    ]
+}

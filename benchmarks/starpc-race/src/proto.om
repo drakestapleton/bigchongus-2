@@ -1,0 +1,1557 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note proto.om: reads a proto3 file and writes Omega code for its messages and services.
+note Usage: omega-proto server|client < shop.proto > shop.gen.om
+note Refuses, with the line number, what it does not support: proto2, groups, extensions and imports (other than
+note google/protobuf/empty.proto).
+
+const SRCMAX ulong 4194304
+const TOKS ulong 262144
+const MSGS ulong 2048
+const FLDS ulong 16384
+const RPCS ulong 4096
+const NAMES ulong 1048576
+const OUTB ulong 16777216
+
+global g_src uchar 4194304
+global g_n ulong 1
+global g_to uint 262144
+global g_tn uint 262144
+global g_tl uint 262144
+global g_nt ulong 1
+global g_p ulong 1
+global g_nm uchar 1048576
+global g_nu ulong 1
+global g_pko ulong 1
+global g_pkn ulong 1
+note messages and enums share one table: kind 0 message, 1 enum
+global g_mo ulong 2048
+global g_mn ulong 2048
+global g_mk uchar 2048
+global g_mc ulong 1
+note fields: message, name, number, type, type name, label (0 plain, 1 repeated, 2 explicit presence), packed, oneof
+global g_fm ulong 16384
+global g_fo ulong 16384
+global g_fn ulong 16384
+global g_fu ulong 16384
+global g_ft ulong 16384
+global g_fro ulong 16384
+global g_frn ulong 16384
+global g_fr ulong 16384
+global g_fl ulong 16384
+global g_fp ulong 16384
+global g_fx ulong 16384
+global g_fline ulong 16384
+global g_fc ulong 1
+global g_ox ulong 1
+global g_so ulong 4096
+global g_sn ulong 4096
+global g_sc ulong 1
+global g_rs ulong 4096
+global g_ro ulong 4096
+global g_rn ulong 4096
+global g_rqo ulong 4096
+global g_rqn ulong 4096
+global g_rpo ulong 4096
+global g_rpn ulong 4096
+global g_rq ulong 4096
+global g_rp ulong 4096
+global g_rk ulong 4096
+global g_rline ulong 4096
+global g_rc ulong 1
+global g_ob uchar 16777216
+global g_on ulong 1
+global g_cm ulong 1
+global g_cf ulong 1
+global g_cr ulong 1
+global g_num uchar 32
+global g_client ulong 1
+global g_arg uchar 16
+
+text X_LINE "omega-proto: line "
+text X_COLON ": "
+text X_NL "\n"
+text X_READ "input is too large or unreadable\n"
+text X_USE "usage: omega-proto server|client < file.proto > file.gen.om\n"
+text X_TOK "unexpected word or symbol"
+text X_SYN "only proto3 is supported"
+text X_IMP "imports are not supported"
+text X_EXT "extensions and groups are not supported"
+text X_TYPE "unknown type"
+text X_NAME "name is too long: 50 characters at most with its message's name"
+text X_MANY "too many definitions"
+text X_NUM "bad field number"
+text X_ENUM "an rpc needs message types"
+
+text K_SYNTAX "syntax"
+text K_P3 "proto3"
+text K_PACKAGE "package"
+text K_IMPORT "import"
+text K_PUBLIC "public"
+text K_WEAK "weak"
+text K_EMPTY "google/protobuf/empty.proto"
+text K_EMPTYM "google_protobuf_Empty"
+text K_OPTION "option"
+text K_MESSAGE "message"
+text K_ENUM "enum"
+text K_SERVICE "service"
+text K_EXTEND "extend"
+text K_GROUP "group"
+text K_REQ "required"
+text K_EXTENS "extensions"
+text K_RES "reserved"
+text K_ONEOF "oneof"
+text K_REP "repeated"
+text K_OPT "optional"
+text K_MAP "map"
+text K_RPC "rpc"
+text K_STREAM "stream"
+text K_RETURNS "returns"
+text K_PACKED "packed"
+text K_FALSE "false"
+text K_CLIENT "client"
+text K_SERVER "server"
+text K_KEY "key"
+text K_VALUE "value"
+text K_ENTRY "Entry"
+text T_DOUBLE "double"
+text T_FLOAT "float"
+text T_I64 "int64"
+text T_U64 "uint64"
+text T_I32 "int32"
+text T_F64 "fixed64"
+text T_F32 "fixed32"
+text T_BOOL "bool"
+text T_STR "string"
+text T_BYTES "bytes"
+text T_U32 "uint32"
+text T_SF32 "sfixed32"
+text T_SF64 "sfixed64"
+text T_S32 "sint32"
+text T_S64 "sint64"
+
+fn warn s view uchar * to void
+  w = write 2 s 0 len s
+end
+
+fn numtext v0 ulong to ulong
+  v = v0
+  p = ulong 32
+  while true bound 24
+    p = sub p 1
+    put g_num p uchar add 48 rem v 10
+    v = div v 10
+    if eq v 0
+      break
+    end
+  end
+  ret p
+end
+
+note stop: nothing has been written to standard output yet
+fn die ln ulong s view uchar * to void
+  warn X_LINE
+  p = numtext ln
+  w = write 2 g_num p sub 32 p
+  warn X_COLON
+  warn s
+  warn X_NL
+  exit 1
+end
+
+fn line to ulong
+  p = get g_p 0
+  if ge p get g_nt 0
+    p = sub get g_nt 0 1
+  end
+  ret ulong get g_tl p
+end
+
+fn letter c ulong to bool
+  up = and ge c 65 le c 90
+  lo = and ge c 97 le c 122
+  ret or or up lo or eq c 95 and ge c 48 le c 57
+end
+
+note words (letters, digits, _ and dots), quoted strings without their quotes, and single symbols
+fn lex to void
+  i = ulong 0
+  n = get g_n 0
+  l = ulong 1
+  t = ulong 0
+  while lt i n bound 4194305
+    c = ulong get g_src i
+    d = ulong 0
+    if lt add i 1 n
+      d = ulong get g_src add i 1
+    end
+    if le c 32
+      if eq c 10
+        l = add l 1
+      end
+      i = add i 1
+      continue
+    end
+    if and eq c 47 eq d 47
+      while lt i n bound 4194304
+        if eq get g_src i 10
+          break
+        end
+        i = add i 1
+      end
+      continue
+    end
+    if and eq c 47 eq d 42
+      i = add i 2
+      while lt add i 1 n bound 4194304
+        if and eq get g_src i 42 eq get g_src add i 1 47
+          break
+        end
+        if eq get g_src i 10
+          l = add l 1
+        end
+        i = add i 1
+      end
+      i = add i 2
+      continue
+    end
+    if ge t TOKS
+      die l X_MANY
+    end
+    put g_tl t uint l
+    if or eq c 34 eq c 39
+      s = add i 1
+      i = s
+      while lt i n bound 4194304
+        if eq ulong get g_src i c
+          break
+        end
+        i = add i 1
+      end
+      put g_to t uint s
+      put g_tn t uint sub i s
+      i = add i 1
+    else
+      s = i
+      i = add i 1
+      if or letter c and eq c 46 letter d
+        while lt i n bound 4194304
+          x = ulong get g_src i
+          if not or letter x eq x 46
+            break
+          end
+          i = add i 1
+        end
+      end
+      put g_to t uint s
+      put g_tn t uint sub i s
+    end
+    t = add t 1
+  end
+  put g_nt 0 t
+end
+
+fn iseq t ulong s view uchar * to bool
+  if ge t get g_nt 0
+    ret false
+  end
+  if ne ulong get g_tn t len s
+    ret false
+  end
+  o = ulong get g_to t
+  for i ulong len s
+    if ne get g_src add o i get s i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn at_w s view uchar * to bool
+  ret iseq get g_p 0 s
+end
+
+note the current word is s: step over it
+fn take s view uchar * to bool
+  if at_w s
+    put g_p 0 add get g_p 0 1
+    ret true
+  end
+  ret false
+end
+
+note first byte of the current word, 0 at the end
+fn peek to ulong
+  p = get g_p 0
+  if ge p get g_nt 0
+    ret 0
+  end
+  if eq get g_tn p 0
+    ret 0
+  end
+  ret ulong get g_src get g_to p
+end
+
+fn sym c ulong to bool
+  if ne peek c
+    ret false
+  end
+  if ne get g_tn get g_p 0 1
+    ret false
+  end
+  put g_p 0 add get g_p 0 1
+  ret true
+end
+
+fn need c ulong to void
+  if not sym c
+    die line X_TOK
+  end
+end
+
+fn word to ulong
+  p = get g_p 0
+  c = peek
+  if not or letter c eq c 46
+    die line X_TOK
+  end
+  put g_p 0 add p 1
+  ret p
+end
+
+note a number: decimal, 0x or octal, as .proto files allow
+fn number to ulong
+  t = word
+  o = ulong get g_to t
+  n = ulong get g_tn t
+  b = ulong 10
+  i = ulong 0
+  if and gt n 1 eq get g_src o 48
+    b = 8
+    i = 1
+    if or eq get g_src add o 1 120 eq get g_src add o 1 88
+      b = 16
+      i = 2
+    end
+  end
+  v = ulong 0
+  while lt i n bound 4096
+    c = ulong get g_src add o i
+    d = ulong 99
+    if and ge c 48 le c 57
+      d = sub c 48
+    end
+    if and ge c 97 le c 102
+      d = sub c 87
+    end
+    if and ge c 65 le c 70
+      d = sub c 55
+    end
+    if ge d b
+      die line X_TOK
+    end
+    v = add mul v b d
+    i = add i 1
+  end
+  ret v
+end
+
+note leave everything up to the ; or the { } block that ends this statement
+fn skip_stmt to void
+  d = ulong 0
+  while lt get g_p 0 get g_nt 0 bound 262144
+    c = peek
+    if ne get g_tn get g_p 0 1
+      c = 0
+    end
+    put g_p 0 add get g_p 0 1
+    if eq c 123
+      d = add d 1
+    end
+    if eq c 125
+      if le d 1
+        ret
+      end
+      d = sub d 1
+    end
+    if and eq c 59 eq d 0
+      ret
+    end
+  end
+end
+
+fn nmput c uchar to void
+  u = get g_nu 0
+  if ge u NAMES
+    die line X_MANY
+  end
+  if eq c 46
+    put g_nm u 95
+  else
+    put g_nm u c
+  end
+  put g_nu 0 add u 1
+end
+
+fn nmtok t ulong to void
+  o = ulong get g_to t
+  for i ulong ulong get g_tn t bound 4096
+    put g_num 0 get g_src add o i
+    nmput get g_num 0
+  end
+end
+
+fn nmtext s view uchar * to void
+  for i ulong len s
+    nmput get s i
+  end
+end
+
+fn nmcopy o ulong n ulong to void
+  for i ulong n bound 4096
+    nmput get g_nm add o i
+  end
+end
+
+note a new message or enum whose full name was written to g_nm from o on
+fn define o ulong kind uchar to ulong
+  m = get g_mc 0
+  if ge m MSGS
+    die line X_MANY
+  end
+  n = sub get g_nu 0 o
+  if gt n 40
+    die line X_NAME
+  end
+  put g_mo m o
+  put g_mn m n
+  put g_mk m kind
+  put g_mc 0 add m 1
+  ret m
+end
+
+note name t inside message up (or at the top when up is MSGS)
+fn fullname up ulong t ulong to ulong
+  o = get g_nu 0
+  if ne up MSGS
+    nmcopy get g_mo up get g_mn up
+    nmput 95
+  end
+  nmtok t
+  ret o
+end
+
+fn scalar t ulong to ulong
+  if iseq t T_DOUBLE
+    ret 1
+  end
+  if iseq t T_FLOAT
+    ret 2
+  end
+  if iseq t T_I64
+    ret 3
+  end
+  if iseq t T_U64
+    ret 4
+  end
+  if iseq t T_I32
+    ret 5
+  end
+  if iseq t T_F64
+    ret 6
+  end
+  if iseq t T_F32
+    ret 7
+  end
+  if iseq t T_BOOL
+    ret 8
+  end
+  if iseq t T_STR
+    ret 9
+  end
+  if iseq t T_BYTES
+    ret 12
+  end
+  if iseq t T_U32
+    ret 13
+  end
+  if iseq t T_SF32
+    ret 15
+  end
+  if iseq t T_SF64
+    ret 16
+  end
+  if iseq t T_S32
+    ret 17
+  end
+  if iseq t T_S64
+    ret 18
+  end
+  ret 0
+end
+
+fn add_field m ulong ty ulong label ulong to ulong
+  f = get g_fc 0
+  if ge f FLDS
+    die line X_MANY
+  end
+  put g_fm f m
+  put g_fl f label
+  put g_fx f 0
+  put g_fline f line
+  c = scalar ty
+  put g_ft f c
+  if eq c 0
+    note a message or enum: looked up once everything has been read
+    put g_fro f get g_nu 0
+    nmtok ty
+    put g_frn f sub get g_nu 0 get g_fro f
+  end
+  pk = ulong 0
+  if and eq label 1 and ne c 9 ne c 12
+    pk = 1
+  end
+  put g_fp f pk
+  put g_fc 0 add f 1
+  ret f
+end
+
+fn field_name f ulong t ulong to void
+  put g_fo f get g_nu 0
+  nmtok t
+  put g_fn f sub get g_nu 0 get g_fo f
+  if gt add get g_fn f get g_mn get g_fm f 49
+    die line X_NAME
+  end
+end
+
+fn field_num f ulong v ulong to void
+  if or eq v 0 gt v 536870911
+    die line X_NUM
+  end
+  put g_fu f v
+end
+
+note [packed = false] is the one option that changes the wire
+fn options f ulong to void
+  if not sym 91
+    ret
+  end
+  while lt get g_p 0 get g_nt 0 bound 262144
+    if at_w K_PACKED
+      p = get g_p 0
+      if iseq add p 2 K_FALSE
+        put g_fp f 0
+      end
+    end
+    if sym 93
+      ret
+    end
+    put g_p 0 add get g_p 0 1
+  end
+end
+
+fn a_field m ulong label ulong oneof ulong to void
+  if and at_w K_MAP eq ulong get g_src get g_to add get g_p 0 1 60
+    put g_p 0 add get g_p 0 1
+    need 60
+    kt = word
+    need 44
+    vt = word
+    need 62
+    nt = word
+    note a map is a repeated message with a key and a value
+    o = get g_nu 0
+    nmcopy get g_mo m get g_mn m
+    nmput 95
+    up = true
+    so = ulong get g_to nt
+    for i ulong ulong get g_tn nt bound 4096
+      c = get g_src add so i
+      if eq c 95
+        up = true
+      else
+        if and up and ge c 97 le c 122
+          nmput sub c 32
+        else
+          nmput c
+        end
+        up = false
+      end
+    end
+    nmtext K_ENTRY
+    en = define o 0
+    f = add_field m nt 1
+    field_name f nt
+    put g_ft f 11
+    put g_fr f en
+    put g_frn f 0
+    put g_fp f 0
+    need 61
+    field_num f number
+    options f
+    need 59
+    note both are always written, as other protobuf writers do
+    k = add_field en kt 2
+    put g_fo k get g_nu 0
+    nmtext K_KEY
+    put g_fn k 3
+    put g_fu k 1
+    k = add_field en vt 2
+    put g_fo k get g_nu 0
+    nmtext K_VALUE
+    put g_fn k 5
+    put g_fu k 2
+    ret
+  end
+  t = word
+  if iseq t K_GROUP
+    die line X_EXT
+  end
+  if iseq t K_REQ
+    die line X_SYN
+  end
+  f = add_field m t label
+  field_name f word
+  put g_fx f oneof
+  need 61
+  field_num f number
+  options f
+  need 59
+end
+
+note enum values become constants: ENUM values already carry the enum's name by convention
+fn enum up ulong to void
+  m = define fullname up word 1
+  need 123
+  while not sym 125 bound 262144
+    if ge get g_p 0 get g_nt 0
+      die line X_TOK
+    end
+    if or at_w K_OPTION at_w K_RES
+      skip_stmt
+      continue
+    end
+    if sym 59
+      continue
+    end
+    t = word
+    need 61
+    neg1 = sym 45
+    v = number
+    f = get g_fc 0
+    if ge f FLDS
+      die line X_MANY
+    end
+    put g_fm f m
+    put g_fo f get g_nu 0
+    if ne up MSGS
+      nmcopy get g_mo up get g_mn up
+      nmput 95
+    end
+    nmtok t
+    put g_fn f sub get g_nu 0 get g_fo f
+    if gt get g_fn f 60
+      die line X_NAME
+    end
+    put g_fu f v
+    put g_fl f 0
+    if neg1
+      put g_fl f 1
+    end
+    put g_ft f 99
+    put g_fc 0 add f 1
+    options f
+    need 59
+  end
+end
+
+fn message up ulong depth ulong to void
+  if gt depth 32
+    die line X_MANY
+  end
+  m = define fullname up word 0
+  need 123
+  while not sym 125 bound 262144
+    if ge get g_p 0 get g_nt 0
+      die line X_TOK
+    end
+    if sym 59
+      continue
+    end
+    nx = get g_p 0
+    note a field may be called message or option: a definition is the word, a name and a brace
+    brace = false
+    if lt add nx 2 get g_nt 0
+      brace = eq get g_src get g_to add nx 2 123
+    end
+    if and brace take K_MESSAGE
+      message m add depth 1
+      continue
+    end
+    if and brace take K_ENUM
+      enum m
+      continue
+    end
+    if and brace take K_ONEOF
+      x = add get g_ox 0 1
+      put g_ox 0 x
+      t = word
+      need 123
+      while not sym 125 bound 262144
+        if at_w K_OPTION
+          skip_stmt
+          continue
+        end
+        a_field m 2 x
+      end
+      continue
+    end
+    if or at_w K_EXTENS or at_w K_EXTEND at_w K_GROUP
+      die line X_EXT
+    end
+    if or at_w K_OPTION at_w K_RES
+      skip_stmt
+      continue
+    end
+    if take K_REP
+      a_field m 1 0
+      continue
+    end
+    if take K_OPT
+      a_field m 2 0
+      continue
+    end
+    a_field m 0 0
+  end
+end
+
+note one rpc type: (stream NAME). Leaves the name in g_nm and returns 1 for a stream
+fn rpctype to ulong
+  need 40
+  s = ulong 0
+  if at_w K_STREAM
+    if ne get g_src get g_to add get g_p 0 1 41
+      put g_p 0 add get g_p 0 1
+      s = 1
+    end
+  end
+  put g_cf 0 get g_nu 0
+  nmtok word
+  need 41
+  ret s
+end
+
+fn service to void
+  s = get g_sc 0
+  if ge s RPCS
+    die line X_MANY
+  end
+  put g_so s get g_nu 0
+  nmtok word
+  put g_sn s sub get g_nu 0 get g_so s
+  put g_sc 0 add s 1
+  need 123
+  while not sym 125 bound 262144
+    if at_w K_OPTION
+      skip_stmt
+      continue
+    end
+    if sym 59
+      continue
+    end
+    if not take K_RPC
+      die line X_TOK
+    end
+    r = get g_rc 0
+    if ge r RPCS
+      die line X_MANY
+    end
+    put g_rline r line
+    put g_rs r s
+    put g_ro r get g_nu 0
+    nmtok word
+    put g_rn r sub get g_nu 0 get g_ro r
+    if gt add get g_rn r get g_sn s 50
+      die line X_NAME
+    end
+    a = rpctype
+    put g_rqo r get g_cf 0
+    put g_rqn r sub get g_nu 0 get g_cf 0
+    if not take K_RETURNS
+      die line X_TOK
+    end
+    b = rpctype
+    put g_rpo r get g_cf 0
+    put g_rpn r sub get g_nu 0 get g_cf 0
+    note 0 unary, 1 streams replies, 2 streams requests, 3 both
+    put g_rk r add mul a 2 b
+    put g_rc 0 add r 1
+    if not sym 59
+      skip_stmt
+    end
+  end
+end
+
+fn file to void
+  if not take K_SYNTAX
+    die line X_SYN
+  end
+  need 61
+  if not take K_P3
+    die line X_SYN
+  end
+  need 59
+  while lt get g_p 0 get g_nt 0 bound 262144
+    if sym 59
+      continue
+    end
+    if take K_PACKAGE
+      put g_pko 0 get g_p 0
+      put g_pkn 0 1
+      t = word
+      need 59
+      continue
+    end
+    if take K_IMPORT
+      if or at_w K_PUBLIC at_w K_WEAK
+        put g_p 0 add get g_p 0 1
+      end
+      if not take K_EMPTY
+        die line X_IMP
+      end
+      o = get g_nu 0
+      nmtext K_EMPTYM
+      m = define o 0
+      need 59
+      continue
+    end
+    if at_w K_OPTION
+      skip_stmt
+      continue
+    end
+    if take K_MESSAGE
+      message MSGS 0
+      continue
+    end
+    if take K_ENUM
+      enum MSGS
+      continue
+    end
+    if take K_SERVICE
+      service
+      continue
+    end
+    if at_w K_EXTEND
+      die line X_EXT
+    end
+    die line X_TOK
+  end
+end
+
+note message or enum called prefix (a bytes of name p) and then name o. MSGS when there is none
+fn find po ulong a ulong o ulong n ulong to ulong
+  w = n
+  if gt a 0
+    w = add add n a 1
+  end
+  for m ulong get g_mc 0 bound 2048
+    if eq get g_mn m w
+      q = get g_mo m
+      ok = true
+      if gt a 0
+        for i ulong a bound 256
+          if ne get g_nm add q i get g_nm add po i
+            ok = false
+          end
+        end
+        if ne get g_nm add q a 95
+          ok = false
+        end
+        q = add add q a 1
+      end
+      for i ulong n bound 4096
+        if ne get g_nm add q i get g_nm add o i
+          ok = false
+        end
+      end
+      if ok
+        ret m
+      end
+    end
+  end
+  ret MSGS
+end
+
+note Resolve a type name as protobuf does: from the innermost message outwards, then with the package taken off
+fn resolve m ulong o0 ulong n0 ulong to ulong
+  o = o0
+  n = n0
+  dot = eq get g_nm o 95
+  if dot
+    o = add o 1
+    n = sub n 1
+  end
+  if and not dot ne m MSGS
+    a = get g_mn m
+    while gt a 0 bound 256
+      r = find get g_mo m a o n
+      if ne r MSGS
+        ret r
+      end
+      a = sub a 1
+      while gt a 0 bound 256
+        if eq get g_nm add get g_mo m a 95
+          break
+        end
+        a = sub a 1
+      end
+    end
+  end
+  r = find 0 0 o n
+  if ne r MSGS
+    ret r
+  end
+  if ne get g_pkn 0 0
+    t = get g_pko 0
+    pn = ulong get g_tn t
+    po = ulong get g_to t
+    if gt n add pn 1
+      for i ulong pn bound 4096
+        c = get g_src add po i
+        if eq c 46
+          c = 95
+        end
+        if ne c get g_nm add o i
+          ret MSGS
+        end
+      end
+      ret find 0 0 add add o pn 1 sub sub n pn 1
+    end
+  end
+  ret MSGS
+end
+
+fn link_types to void
+  for f ulong get g_fc 0 bound 16384
+    if and eq get g_ft f 0 ne get g_frn f 0
+      r = resolve get g_fm f get g_fro f get g_frn f
+      if eq r MSGS
+        die get g_fline f X_TYPE
+      end
+      put g_fr f r
+      if eq get g_mk r 0
+        put g_ft f 11
+        put g_fp f 0
+      else
+        put g_ft f 14
+      end
+    end
+  end
+  for r ulong get g_rc 0 bound 4096
+    q = resolve MSGS get g_rqo r get g_rqn r
+    p = resolve MSGS get g_rpo r get g_rpn r
+    if or eq q MSGS eq p MSGS
+      die get g_rline r X_TYPE
+    end
+    if or ne get g_mk q 0 ne get g_mk p 0
+      die get g_rline r X_ENUM
+    end
+    put g_rq r q
+    put g_rp r p
+  end
+end
+
+note ---- writing the Omega code ----
+
+fn oc c uchar to void
+  n = get g_on 0
+  if ge n OUTB
+    warn X_READ
+    exit 1
+  end
+  put g_ob n c
+  put g_on 0 add n 1
+end
+
+fn onum v ulong to void
+  p = numtext v
+  while lt p 32 bound 32
+    oc get g_num p
+    p = add p 1
+  end
+end
+
+fn onm o ulong n ulong to void
+  for i ulong n bound 4096
+    oc get g_nm add o i
+  end
+end
+
+fn os s view uchar * to void
+  for i ulong len s
+    oc get s i
+  end
+end
+
+fn wiretype t ulong to ulong
+  if or eq t 1 or eq t 6 eq t 16
+    ret 1
+  end
+  if or eq t 2 or eq t 7 eq t 15
+    ret 5
+  end
+  if or eq t 9 or eq t 11 eq t 12
+    ret 2
+  end
+  ret 0
+end
+
+text Y_U "ulong"
+text Y_L "long"
+text Y_D "f64"
+text Y_F "f32"
+text R_V "varint p e"
+text R_4 "fixed p e 4"
+text R_8 "fixed p e 8"
+text C_U32 "and 0xffffffff "
+text C_B "b01 "
+text C_L32 "lo32 "
+text C_BL "bitcast long "
+text C_Z32 "unzig and 0xffffffff "
+text C_Z "unzig "
+text C_D "bitcast f64 "
+text C_F "bitcast f32 uint "
+text V_U32 "ov and v 0xffffffff"
+text V_V "ov v"
+text V_BL "ov bitcast ulong v"
+text V_Z "ov zig v"
+text V_F4 "ofix v 4"
+text V_F8 "ofix v 8"
+text V_S4 "ofix bitcast ulong v 4"
+text V_S8 "ofix bitcast ulong v 8"
+text V_F "ofix ulong bitcast u32 v 4"
+
+fn otype t ulong to void
+  if eq t 1
+    os Y_D
+    ret
+  end
+  if eq t 2
+    os Y_F
+    ret
+  end
+  if or or eq t 3 eq t 5 or eq t 14 or or eq t 15 eq t 16 or eq t 17 eq t 18
+    os Y_L
+    ret
+  end
+  os Y_U
+end
+
+fn oread t ulong to void
+  if or eq t 13 eq t 7
+    if eq t 13
+      os C_U32
+    end
+  end
+  if eq t 8
+    os C_B
+  end
+  if or eq t 5 or eq t 14 eq t 15
+    os C_L32
+  end
+  if or eq t 3 eq t 16
+    os C_BL
+  end
+  if eq t 17
+    os C_Z32
+  end
+  if eq t 18
+    os C_Z
+  end
+  if eq t 1
+    os C_D
+  end
+  if eq t 2
+    os C_F
+  end
+  w = wiretype t
+  if eq w 0
+    os R_V
+  end
+  if eq w 1
+    os R_8
+  end
+  if eq w 5
+    os R_4
+  end
+end
+
+fn owrite t ulong to void
+  if eq t 13
+    os V_U32
+  end
+  if or eq t 4 eq t 8
+    os V_V
+  end
+  if or eq t 3 or eq t 5 eq t 14
+    os V_BL
+  end
+  if or eq t 17 eq t 18
+    os V_Z
+  end
+  if eq t 7
+    os V_F4
+  end
+  if eq t 6
+    os V_F8
+  end
+  if eq t 15
+    os V_S4
+  end
+  if or eq t 16 eq t 1
+    os V_S8
+  end
+  if eq t 2
+    os V_F
+  end
+end
+
+note Write template s for the current message, field and rpc:
+note   $M message   $F message_field   $T tag   $P packed tag   $Y type   $R read it   $W write it
+note   $S service   $C rpc   $N rpc number   $K rpc kind   $Q request   $A answer   $G package.service
+fn tp s view uchar * to void
+  i = ulong 0
+  m = get g_cm 0
+  f = get g_cf 0
+  r = get g_cr 0
+  while lt i len s bound 65536
+    c = get s i
+    i = add i 1
+    if ne c 36
+      oc c
+      continue
+    end
+    k = get s i
+    i = add i 1
+    if eq k 77
+      onm get g_mo m get g_mn m
+    end
+    if eq k 70
+      onm get g_mo m get g_mn m
+      oc 95
+      onm get g_fo f get g_fn f
+    end
+    if eq k 84
+      onum or shl get g_fu f 3 wiretype get g_ft f
+    end
+    if eq k 80
+      onum or shl get g_fu f 3 2
+    end
+    if eq k 89
+      otype get g_ft f
+    end
+    if eq k 82
+      oread get g_ft f
+    end
+    if eq k 87
+      owrite get g_ft f
+    end
+    sv = get g_rs r
+    if eq k 83
+      onm get g_so sv get g_sn sv
+    end
+    if eq k 71
+      if ne get g_pkn 0 0
+        t = get g_pko 0
+        for j ulong ulong get g_tn t bound 4096
+          oc get g_src add ulong get g_to t j
+        end
+        oc 46
+      end
+      onm get g_so sv get g_sn sv
+    end
+    if eq k 67
+      onm get g_ro r get g_rn r
+    end
+    if eq k 78
+      onum add r 1
+    end
+    if eq k 75
+      onum get g_rk r
+    end
+    if eq k 81
+      q = get g_rq r
+      onm get g_mo q get g_mn q
+    end
+    if eq k 65
+      q = get g_rp r
+      onm get g_mo q get g_mn q
+    end
+  end
+end
+
+text P_HEAD "note Written by omega-proto from a .proto file. Do not edit.\n\n"
+text P_CONST "const "
+text P_LONG " long "
+text P_NL "\n"
+text G_REP "global in_$F $Y 65536\nglobal in_$F_c ulong 1\n"
+text G_REPB "global in_$F_o ulong 65536\nglobal in_$F_n ulong 65536\nglobal in_$F_c ulong 1\n"
+text G_ONE "global in_$F $Y 1\n"
+text G_ONEB "global in_$F_o ulong 1\nglobal in_$F_n ulong 1\n"
+text G_HAS "global has_$F ulong 1\n"
+text RD_1 "\nnote read one $M: n bytes at o in g_rx. False when it is malformed\nfn read_$M o ulong n ulong to bool\n  e = add o n\n"
+text RD_REP "  put in_$F_c 0 0\n"
+text RD_ONE "  put in_$F 0 $Y 0\n"
+text RD_ONEB "  put in_$F_n 0 0\n"
+text RD_HAS "  put has_$F 0 0\n"
+text RD_2 "  p = o\n  while lt p e bound 16777216\n    t = varint p e\n    p = get g_np 0\n"
+text RD_IF "    if eq t $T\n"
+text RD_SCAL "      put in_$F 0 $R\n      p = get g_np 0\n"
+text RD_BYT "      k = delim p e\n      p = get g_np 0\n      put in_$F_o 0 p\n      put in_$F_n 0 k\n      p = add p k\n"
+text RD_UTF "      utf8 sub p k k\n"
+text RD_SET "      put has_$F 0 1\n"
+text RD_CLR "      put has_$F 0 0\n"
+text RD_PUSH "      c = get in_$F_c 0\n      v = $R\n      p = get g_np 0\n      if lt c 65536\n        put in_$F c v\n        put in_$F_c 0 add c 1\n      else\n        put g_bad 0 1\n      end\n"
+text RD_PUSHB "      c = get in_$F_c 0\n      k = delim p e\n      p = get g_np 0\n      if lt c 65536\n        put in_$F_o c p\n        put in_$F_n c k\n        put in_$F_c 0 add c 1\n      else\n        put g_bad 0 1\n      end\n      p = add p k\n"
+text RD_PACK "    if eq t $P\n      k = delim p e\n      p = get g_np 0\n      p = pack_$F p add p k\n      continue\n    end\n"
+text RD_CONT "      continue\n    end\n"
+text RD_3 "    p = unknown p e t\n  end\n  ret eq get g_bad 0 0\nend\n"
+text PK_1 "\nfn pack_$F o ulong e ulong to ulong\n  p = o\n  c = get in_$F_c 0\n  while lt p e bound 16777216\n    v = $R\n    p = get g_np 0\n    if lt c 65536\n      put in_$F c v\n      c = add c 1\n    else\n      put g_bad 0 1\n      p = e\n    end\n  end\n  put in_$F_c 0 c\n  ret e\nend\n"
+text WR_ONE "\nfn put_$F v $Y to void\n"
+text WR_SKIP "  if eq v 0\n    ret\n  end\n"
+text WR_SKIPD "  if eq bitcast ulong v 0\n    ret\n  end\n"
+text WR_SKIPF "  if eq bitcast u32 v 0\n    ret\n  end\n"
+text WR_ONE2 "  ov $T\n  $W\nend\n"
+text WR_BYT "\nfn put_$F s view uchar * to void\n"
+text WR_BYT2 "  ov $T\n  ov len s\n  otx s\nend\n\nnote the same, copied from the message being read: n bytes at o in g_rx\nfn put_$F_rx o ulong n ulong to void\n"
+text WR_BYT3 "  ov $T\n  ov n\n  orx o n\nend\n"
+text WR_SKIPB "  if eq len s 0\n    ret\n  end\n"
+text WR_SKIPN "  if eq n 0\n    ret\n  end\n"
+text WR_SUB "\nnote write the inside with put_ words, then: sub_close with what this returned\nfn open_$F to ulong\n  ret sub_open $T\nend\n"
+text WR_PACK "\nnote p = open_$F, then add_$F for each value, then close_$F p\nfn open_$F to ulong\n  ret sub_open $P\nend\n\nfn add_$F v $Y to void\n  $W\nend\n\nfn close_$F p ulong to void\n  sub_close_packed p $P\nend\n"
+
+fn plain_skip t ulong to void
+  if eq t 1
+    tp WR_SKIPD
+    ret
+  end
+  if eq t 2
+    tp WR_SKIPF
+    ret
+  end
+  tp WR_SKIP
+end
+
+fn emit_field_globals f ulong to void
+  put g_cf 0 f
+  b = eq wiretype get g_ft f 2
+  if eq get g_fl f 1
+    if b
+      tp G_REPB
+    else
+      tp G_REP
+    end
+    ret
+  end
+  if b
+    tp G_ONEB
+  else
+    tp G_ONE
+  end
+  if or eq get g_fl f 2 eq get g_ft f 11
+    tp G_HAS
+  end
+end
+
+fn emit_field_reset f ulong to void
+  put g_cf 0 f
+  if eq get g_fl f 1
+    tp RD_REP
+    ret
+  end
+  if eq wiretype get g_ft f 2
+    tp RD_ONEB
+  else
+    tp RD_ONE
+  end
+  if or eq get g_fl f 2 eq get g_ft f 11
+    tp RD_HAS
+  end
+end
+
+fn emit_field_read f ulong to void
+  put g_cf 0 f
+  t = get g_ft f
+  b = eq wiretype t 2
+  if and eq get g_fl f 1 not b
+    tp RD_PACK
+  end
+  tp RD_IF
+  if eq get g_fl f 1
+    if b
+      tp RD_PUSHB
+    else
+      tp RD_PUSH
+    end
+  else
+    if b
+      tp RD_BYT
+    else
+      tp RD_SCAL
+    end
+    if ne get g_fx f 0
+      note one member of a oneof puts the others out
+      for x ulong get g_fc 0 bound 16384
+        if and ne x f eq get g_fx x get g_fx f
+          put g_cf 0 x
+          tp RD_CLR
+        end
+      end
+      put g_cf 0 f
+    end
+    if or eq get g_fl f 2 eq t 11
+      tp RD_SET
+    end
+  end
+  if eq t 9
+    tp RD_UTF
+  end
+  tp RD_CONT
+end
+
+fn emit_field_write f ulong to void
+  put g_cf 0 f
+  t = get g_ft f
+  l = get g_fl f
+  if eq t 11
+    tp WR_SUB
+    ret
+  end
+  if or eq t 9 eq t 12
+    tp WR_BYT
+    if eq l 0
+      tp WR_SKIPB
+    end
+    tp WR_BYT2
+    if eq l 0
+      tp WR_SKIPN
+    end
+    tp WR_BYT3
+    ret
+  end
+  if ne get g_fp f 0
+    tp WR_PACK
+    ret
+  end
+  tp WR_ONE
+  if eq l 0
+    plain_skip t
+  end
+  tp WR_ONE2
+end
+
+fn emit_message m ulong to void
+  put g_cm 0 m
+  oc 10
+  n = get g_fc 0
+  for f ulong n bound 16384
+    if eq get g_fm f m
+      emit_field_globals f
+    end
+  end
+  for f ulong n bound 16384
+    if and eq get g_fm f m and eq get g_fl f 1 ne wiretype get g_ft f 2
+      put g_cf 0 f
+      tp PK_1
+    end
+  end
+  tp RD_1
+  for f ulong n bound 16384
+    if eq get g_fm f m
+      emit_field_reset f
+    end
+  end
+  tp RD_2
+  for f ulong n bound 16384
+    if eq get g_fm f m
+      emit_field_read f
+    end
+  end
+  tp RD_3
+  for f ulong n bound 16384
+    if eq get g_fm f m
+      emit_field_write f
+    end
+  end
+end
+
+fn emit_enum m ulong to void
+  for f ulong get g_fc 0 bound 16384
+    if eq get g_fm f m
+      os P_CONST
+      onm get g_fo f get g_fn f
+      os P_LONG
+      if ne get g_fl f 0
+        oc 45
+      end
+      onum get g_fu f
+      oc 10
+    end
+  end
+end
+
+text S_TS "\ntext S_$S \"$G\"\n"
+text S_TM "text M_$S_$C \"$C\"\n"
+text S_F1 "\nnote which rpc a call names: its number, or 0\nfn svc_find to ulong\n"
+text S_F2 "  if same get g_svo 0 get g_svl 0 S_$S\n"
+text S_F3 "    if same get g_mto 0 get g_mtl 0 M_$S_$C\n      ret $N\n    end\n"
+text S_F4 "  end\n"
+text S_F5 "  ret 0\nend\n"
+text S_K1 "\nnote 0 unary, 1 streams replies, 2 streams requests, 3 both\nfn svc_kind m ulong to ulong\n"
+text S_K2 "  if eq m $N\n    ret $K\n  end\n"
+text S_C1 "\nnote one request message has arrived for call i\nfn svc_call m ulong i ulong o ulong n ulong to int\n"
+text S_C2 "  if eq m $N\n    if not read_$Q o n\n      ret -1\n    end\n    ret $S_$C i\n  end\n"
+text S_O1 "\nnote a call that streams requests has begun\nfn svc_open m ulong i ulong to int\n"
+text S_O2 "  if eq m $N\n    ret $S_$C_open i\n  end\n"
+text S_N1 "\nnote write the next streamed reply: 1 when there was one, 0 at the end\nfn svc_next m ulong i ulong to int\n"
+text S_N2 "  if eq m $N\n    ret $S_$C_next i\n  end\n"
+text S_E1 "\nnote the caller has sent its last request\nfn svc_end m ulong i ulong to int\n"
+text S_E2 "  if eq m $N\n    ret $S_$C_end i\n  end\n"
+text S_Z "  ret -1\nend\n"
+text C_1 "\nnote call $C: open it, write a $Q with put_ words, send it, then take replies of $A\nfn $S_$C_open to void\n  start_open\nend\n\nfn $S_$C_send to bool\n  ret start_send S_$S M_$S_$C true\nend\n"
+text C_2 "\nnote call $C: start it, then msg_open, put_ words and send_msg for each $Q; send_end after the last\nfn $S_$C_start to bool\n  start_open\n  ret start_send S_$S M_$S_$C false\nend\n"
+
+fn each s view uchar * lo ulong hi ulong to void
+  for r ulong get g_rc 0 bound 4096
+    k = get g_rk r
+    if and ge k lo le k hi
+      put g_cr 0 r
+      tp s
+    end
+  end
+end
+
+fn emit_services to void
+  n = get g_rc 0
+  last = RPCS
+  for r ulong n bound 4096
+    put g_cr 0 r
+    if ne get g_rs r last
+      last = get g_rs r
+      tp S_TS
+    end
+    tp S_TM
+  end
+  if ne get g_client 0 0
+    each C_1 0 1
+    each C_2 2 3
+    ret
+  end
+  tp S_F1
+  last = RPCS
+  for r ulong n bound 4096
+    put g_cr 0 r
+    if ne get g_rs r last
+      if ne last RPCS
+        tp S_F4
+      end
+      last = get g_rs r
+      tp S_F2
+    end
+    tp S_F3
+  end
+  if ne n 0
+    tp S_F4
+  end
+  tp S_F5
+  tp S_K1
+  each S_K2 0 3
+  tp S_F5
+  tp S_C1
+  each S_C2 0 3
+  tp S_Z
+  tp S_O1
+  each S_O2 2 3
+  tp S_Z
+  tp S_N1
+  each S_N2 1 1
+  tp S_Z
+  tp S_E1
+  each S_E2 2 3
+  tp S_Z
+end
+
+fn argis s view uchar * to bool
+  if lt argcnt 2
+    ret false
+  end
+  n = argread 1 g_arg 0 16
+  if ne n long len s
+    ret false
+  end
+  for i ulong len s
+    if ne get g_arg i get s i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn main to int
+  if argis K_CLIENT
+    put g_client 0 1
+  else
+    if not argis K_SERVER
+      warn X_USE
+      ret 2
+    end
+  end
+  n = ulong 0
+  while lt n SRCMAX bound 4194304
+    k = read 0 g_src n sub SRCMAX n
+    if lt k 0
+      warn X_READ
+      ret 1
+    end
+    if eq k 0
+      break
+    end
+    n = add n ulong k
+  end
+  if or eq n 0 eq n SRCMAX
+    warn X_READ
+    ret 1
+  end
+  put g_n 0 n
+  put g_nu 0 1
+  lex
+  if eq get g_nt 0 0
+    die 1 X_TOK
+  end
+  file
+  link_types
+  os P_HEAD
+  for m ulong get g_mc 0 bound 2048
+    if ne get g_mk m 0
+      emit_enum m
+    end
+  end
+  for m ulong get g_mc 0 bound 2048
+    if eq get g_mk m 0
+      emit_message m
+    end
+  end
+  emit_services
+  p = ulong 0
+  n = get g_on 0
+  while lt p n bound 16777216
+    k = write 1 g_ob p sub n p
+    if le k 0
+      ret 1
+    end
+    p = add p ulong k
+  end
+  ret 0
+end

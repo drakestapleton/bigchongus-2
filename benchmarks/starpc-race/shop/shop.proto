@@ -1,0 +1,69 @@
+syntax = "proto3";
+package shop;
+
+// Kind is what an item is.
+enum Kind {
+  KIND_UNKNOWN = 0;
+  KIND_PART = 1;
+  KIND_TOOL = 2;
+  KIND_BOOK = 3;
+}
+
+message GetItemRequest {
+  uint32 id = 1;
+}
+
+message Item {
+  uint32 id = 1;
+  string name = 2;
+  uint64 price_cents = 3;
+  sint32 stock = 4;
+  Kind kind = 5;
+  repeated string tags = 6;
+  double weight_kg = 7;
+  bool active = 8;
+  repeated uint32 related = 9;
+}
+
+message Line {
+  uint32 item_id = 1;
+  uint32 quantity = 2;
+}
+
+message QuoteRequest {
+  string customer = 1;
+  repeated Line lines = 2;
+  bytes token = 3;
+}
+
+message QuotedLine {
+  Line line = 1;
+  uint64 cents = 2;
+}
+
+message QuoteReply {
+  string customer = 1;
+  repeated QuotedLine lines = 2;
+  uint64 total_cents = 3;
+  uint64 token_sum = 4;
+}
+
+message ListItemsRequest {
+  uint32 first = 1;
+  uint32 count = 2;
+}
+
+message Summary {
+  uint32 lines = 1;
+  uint64 units = 2;
+  uint64 total_cents = 3;
+}
+
+// Shop answers questions about a fixed catalog.
+service Shop {
+  rpc GetItem(GetItemRequest) returns (Item);
+  rpc Quote(QuoteRequest) returns (QuoteReply);
+  rpc ListItems(ListItemsRequest) returns (stream Item);
+  rpc AddUp(stream Line) returns (Summary);
+  rpc Lookup(stream GetItemRequest) returns (stream Item);
+}

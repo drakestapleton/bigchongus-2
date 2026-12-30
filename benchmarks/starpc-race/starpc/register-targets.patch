@@ -1,0 +1,52 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 050ccdd..c27b7a2 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -96,3 +96,13 @@ if((STARPC_BUILD_EXAMPLES OR STARPC_BUILD_TESTS) AND UNIX)
+     target_link_libraries(cpp-integration-${role} PRIVATE echo_proto)
+   endforeach()
+ endif()
++
++if((STARPC_BUILD_EXAMPLES OR STARPC_BUILD_TESTS) AND UNIX)
++  add_library(shop_proto shop/shop.pb.cc shop/shop_srpc.pb.cpp)
++  target_include_directories(shop_proto PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/vendor)
++  target_link_libraries(shop_proto PUBLIC starpc)
++  foreach(role server client)
++    add_executable(shop-${role} shop/cpp/${role}.cpp)
++    target_link_libraries(shop-${role} PRIVATE shop_proto)
++  endforeach()
++endif()
+diff --git a/Cargo.toml b/Cargo.toml
+index 4f1868f..5ff611f 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -22,7 +22,7 @@ path = "srpc/lib.rs"
+ 
+ [workspace]
+ resolver = "2"
+-members = ["echo"]
++members = ["echo", "shop/rust"]
+ 
+ [workspace.package]
+ version = "0.49.0"
+diff --git a/blood/workspace.blood b/blood/workspace.blood
+index 202b00c..0e2e805 100644
+--- a/blood/workspace.blood
++++ b/blood/workspace.blood
+@@ -1,3 +1,3 @@
+ /// The workspace checks the runtime together with the echo service that exercises it
+ /// and the examples that call it.
+-Workspace { members: [".", "echo", "hello", "pipe", "tcp"] }
++Workspace { members: [".", "echo", "hello", "pipe", "shop", "shop_tcp", "tcp"] }
+diff --git a/tsconfig.json b/tsconfig.json
+index ae601dc..3a8f899 100644
+--- a/tsconfig.json
++++ b/tsconfig.json
+@@ -19,6 +19,7 @@
+   },
+   "include": [
+     "echo",
++    "shop",
+     "examples",
+     "srpc",
+     "mock",

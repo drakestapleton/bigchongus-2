@@ -19,7 +19,7 @@ W="$(mktemp -d "${TMPDIR:-/tmp}/chongus.XXXXXX")"
 trap 'rm -rf "$W"' EXIT
 export W ROOT
 
-ALL="rebuild blood250k bloodcpp rust big crucible1 crucible2 slowsort maze perf kernels prime primerace hutter inference energy math q36"
+ALL="rebuild blood250k bloodcpp rust big crucible1 crucible2 slowsort maze perf kernels prime primerace hutter inference energy math q36 starpc starpcrace"
 [ "${1:-}" = list ] && { printf '%s\n' $ALL; exit 0; }
 PICK="${*:-$ALL}"
 for p in $PICK; do case " $ALL " in *" $p "*) ;; *) echo "unknown benchmark: $p (bash chongus.sh list)" >&2; exit 2 ;; esac; done
@@ -77,6 +77,8 @@ bench inference "$(linux)" 'd=benchmarks/inference-cost; (echo om2; sed "/^om2\$
 bench energy "$(linux)" 'for u in energy_reduce test_trial; do "$OMC" < benchmarks/energy-h2h/$u.om > "$W/$u"; chmod +x "$W/$u"; done; cd "$W"; ./energy_reduce --self-test; ./test_trial v > clean.csv; ./test_trial V > clean.tsv; ./energy_reduce clean.csv clean.tsv | grep "^VERDICT=VALID$"; for m in P Q C A M D O H N U X g d s b a z w; do case $m in [a-z]) ./test_trial $m > bad; set -- bad clean.tsv ;; *) ./test_trial $m > bad; set -- clean.csv bad ;; esac; rc=0; ./energy_reduce "$@" >/dev/null || rc=$?; [ $rc = 1 ] || { echo "bad input $m: exit $rc"; exit 1; }; done; echo "PASS 18 bad inputs rejected"'
 bench math "$(need evidentia_kernel_v2)" 'evidentia_kernel_v2 --verify-v2 benchmarks/math-discovery/refutation.omev2 --no-axioms; evidentia_kernel_v2 --selftest'
 bench q36 "$([ -n "${OMEGA:-}" ] || echo "set OMEGA=/path/to/omega-mv checkout")" 'cd benchmarks/q36-conformance; OUT="$W/q36" OMEGA="$OMEGA" make -sf check.mk "$W/q36/control" "$W/q36/pulsebits"; "$W/q36/control"; "$W/q36/pulsebits"'
+bench starpc "$(first "$(linux)" "$(need python3)")" 'bash benchmarks/starpc-race/check.sh'
+bench starpcrace "$(first "$(linux)" "$(need git gcc python3 go cargo)" "$([ "$(getconf _NPROCESSORS_ONLN)" -ge 4 ] || echo 'needs 4 cpus')")" 'LANGS="go rust" ROUNDS=3 WORK="$W/starpc" bash benchmarks/starpc-race/vs-starpc.sh'
 
 # control charts: this run's speeds against every recorded run on the same machine.
 # RECORD=1 adds this run to CHONGUS_HISTORY.tsv (append only).

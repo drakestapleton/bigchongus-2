@@ -1,0 +1,344 @@
+note shop_client.om: calls every method of a Shop server and checks every field of the replies.
+note Usage: shop-client HOST:PORT
+
+const BAD ulong 10001
+text T_ITEM "Item "
+text T_T "t"
+text T_SHELF "shelf-"
+text T_ACME "Acme Tools"
+text T_REF "REFUSED "
+text T_CO ": "
+text T_NL "\n"
+text T_PASS "All tests passed.\n"
+text T_FAIL " FAILED\n"
+text T_USE "usage: shop-client HOST:PORT\n"
+
+fn say s view uchar * to void
+  w = write 1 s 0 len s
+end
+
+note does g_rx[o, o+n) hold s and then v in decimal
+fn is_text o ulong n ulong s view uchar * v ulong to bool
+  err_clear
+  err_s s
+  err_u v
+  if ne n get g_en 0
+    ret false
+  end
+  for i ulong n bound 256
+    if ne get g_rx add o i get g_err i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn price id ulong to ulong
+  ret add 100 rem mul id 7919 99900
+end
+
+note the next reply must be this item
+fn item_is id ulong to bool
+  if ne reply 1
+    ret false
+  end
+  if not read_Item get g_dao 0 get g_dal 0
+    ret false
+  end
+  a = and eq get in_Item_id 0 id is_text get in_Item_name_o 0 get in_Item_name_n 0 T_ITEM id
+  b = and eq get in_Item_price_cents 0 price id eq get in_Item_stock 0 sub long rem mul id 31 201 100
+  c = and eq get in_Item_kind 0 long add rem id 3 1 eq get in_Item_tags_c 0 2
+  if not and a and b c
+    ret false
+  end
+  a = and is_text get in_Item_tags_o 0 get in_Item_tags_n 0 T_T rem id 10 is_text get in_Item_tags_o 1 get in_Item_tags_n 1 T_SHELF rem id 100
+  b = and eq get in_Item_weight_kg 0 mul f64 id 0.25f64 eq get in_Item_active 0 sub 1 and id 1
+  c = and eq get in_Item_related_c 0 3 and eq get in_Item_related 0 add id 1 eq get in_Item_related 1 add id 2
+  ret and and a b and c eq get in_Item_related 2 add id 300
+end
+
+note the call must end now without an error
+fn over to bool
+  ok = eq reply 0
+  hang_up
+  ret ok
+end
+
+note the call must fail, and say why
+fn refused name view uchar * to bool
+  if ne reply -1
+    ret false
+  end
+  hang_up
+  say T_REF
+  say name
+  say T_CO
+  w = write 1 g_err 0 get g_en 0
+  say T_NL
+  ret true
+end
+
+fn ask_item id ulong to bool
+  if not dial
+    ret false
+  end
+  Shop_GetItem_open
+  put_GetItemRequest_id id
+  ret Shop_GetItem_send
+end
+
+fn t_get to bool
+  ids = new ulong 5 1
+  put ids 1 2
+  put ids 2 3
+  put ids 3 1234
+  put ids 4 10000
+  for i ulong 5
+    id = get ids i
+    if not ask_item id
+      ret false
+    end
+    if not item_is id
+      ret false
+    end
+    if not over
+      ret false
+    end
+  end
+  for i ulong 2
+    if not ask_item mul i BAD
+      ret false
+    end
+    if not refused M_Shop_GetItem
+      ret false
+    end
+  end
+  ret true
+end
+
+fn a_line id ulong q ulong to void
+  p = open_QuoteRequest_lines
+  put_Line_item_id id
+  put_Line_quantity q
+  sub_close p
+end
+
+fn ask_quote bad bool to bool
+  tok = new uchar 64 0
+  for i ulong 64
+    put tok i uchar i
+  end
+  if not dial
+    ret false
+  end
+  Shop_Quote_open
+  put_QuoteRequest_customer T_ACME
+  for i ulong 10
+    a_line add mul 100 add i 1 7 add i 1
+  end
+  if bad
+    a_line BAD 1
+  end
+  put_QuoteRequest_token tok
+  ret Shop_Quote_send
+end
+
+fn t_quote to bool
+  if not ask_quote false
+    ret false
+  end
+  if ne reply 1
+    ret false
+  end
+  if not read_QuoteReply get g_dao 0 get g_dal 0
+    ret false
+  end
+  if not same get in_QuoteReply_customer_o 0 get in_QuoteReply_customer_n 0 T_ACME
+    ret false
+  end
+  if ne get in_QuoteReply_lines_c 0 10
+    ret false
+  end
+  sum = ulong 0
+  for i ulong 10
+    id = add mul 100 add i 1 7
+    if not read_QuotedLine get in_QuoteReply_lines_o i get in_QuoteReply_lines_n i
+      ret false
+    end
+    if not read_Line get in_QuotedLine_line_o 0 get in_QuotedLine_line_n 0
+      ret false
+    end
+    c = mul price id add i 1
+    sum = add sum c
+    if not and eq get in_Line_item_id 0 id and eq get in_Line_quantity 0 add i 1 eq get in_QuotedLine_cents 0 c
+      ret false
+    end
+  end
+  if not and eq get in_QuoteReply_total_cents 0 sum eq get in_QuoteReply_token_sum 0 2016
+    ret false
+  end
+  if not over
+    ret false
+  end
+  if not ask_quote true
+    ret false
+  end
+  ret refused M_Shop_Quote
+end
+
+fn ask_list first ulong n ulong to bool
+  if not dial
+    ret false
+  end
+  Shop_ListItems_open
+  put_ListItemsRequest_first first
+  put_ListItemsRequest_count n
+  ret Shop_ListItems_send
+end
+
+fn t_list to bool
+  want = new ulong 9 0
+  put want 0 500
+  put want 1 100
+  put want 2 100
+  put want 3 9990
+  put want 4 50
+  put want 5 11
+  put want 6 7
+  for i ulong 3
+    first = get want mul i 3
+    if not ask_list first get want add mul i 3 1
+      ret false
+    end
+    for k ulong get want add mul i 3 2 bound 100
+      if not item_is add first k
+        ret false
+      end
+    end
+    if not over
+      ret false
+    end
+  end
+  if not ask_list BAD 1
+    ret false
+  end
+  ret refused M_Shop_ListItems
+end
+
+fn send_line id ulong q ulong to bool
+  msg_open
+  put_Line_item_id id
+  put_Line_quantity q
+  ret send_msg
+end
+
+fn t_add to bool
+  if not dial
+    ret false
+  end
+  if not Shop_AddUp_start
+    ret false
+  end
+  sum = ulong 0
+  for i ulong 20
+    id = mul 37 add i 1
+    if not send_line id add i 1
+      ret false
+    end
+    sum = add sum mul price id add i 1
+  end
+  if not send_end
+    ret false
+  end
+  if ne reply 1
+    ret false
+  end
+  if not read_Summary get g_dao 0 get g_dal 0
+    ret false
+  end
+  if not and eq get in_Summary_lines 0 20 and eq get in_Summary_units 0 210 eq get in_Summary_total_cents 0 sum
+    ret false
+  end
+  if not over
+    ret false
+  end
+  if not dial
+    ret false
+  end
+  if not Shop_AddUp_start
+    ret false
+  end
+  if not send_line BAD 1
+    ret false
+  end
+  ret refused M_Shop_AddUp
+end
+
+fn send_id id ulong to bool
+  msg_open
+  put_GetItemRequest_id id
+  ret send_msg
+end
+
+fn t_look to bool
+  ids = new ulong 4 1234
+  put ids 1 1
+  put ids 2 10000
+  put ids 3 77
+  if not dial
+    ret false
+  end
+  if not Shop_Lookup_start
+    ret false
+  end
+  for i ulong 4
+    if not send_id get ids i
+      ret false
+    end
+    if not item_is get ids i
+      ret false
+    end
+  end
+  if not send_end
+    ret false
+  end
+  if not over
+    ret false
+  end
+  if not dial
+    ret false
+  end
+  if not Shop_Lookup_start
+    ret false
+  end
+  if not send_id BAD
+    ret false
+  end
+  ret refused M_Shop_Lookup
+end
+
+fn verdict name view uchar * ok bool to int
+  if ok
+    ret 0
+  end
+  say name
+  say T_FAIL
+  ret 1
+end
+
+fn main to int
+  if not address 1
+    say T_USE
+    ret 2
+  end
+  bad = verdict M_Shop_GetItem t_get
+  bad = add bad verdict M_Shop_Quote t_quote
+  bad = add bad verdict M_Shop_ListItems t_list
+  bad = add bad verdict M_Shop_AddUp t_add
+  bad = add bad verdict M_Shop_Lookup t_look
+  if ne bad 0
+    ret 1
+  end
+  say T_PASS
+  ret 0
+end
