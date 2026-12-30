@@ -11,6 +11,7 @@ note every candidate below 289. The other primes are found in the sieve itself. 
 note gets one period of its pattern marked out in scratch memory, and the sieve is written block by block as
 note the OR of all those patterns. Larger primes are crossed off one multiple at a time from p*p.
 note No prime list and no pattern is in the source, and none outlives its pass.
+note The loops over whole vectors are in cpu_wheel_v16.om and cpu_wheel_v32.om; build.sh takes the one for the machine.
 
 struct WheelSieve limit ulong bytes ulong base ulong end
 
@@ -22,7 +23,7 @@ text pr_t_line_sfx ";algorithm=wheel,faithful=yes,bits=1"
 text pr_t_j_head "{\n  \"schema\": \"aien-prime-race/impl-report/v1\",\n  \"impl\": \"cpu-wheel-faithful\",\n  \"label\": \"aien-cpu-wheel-faithful\",\n  \"algorithm\": \"wheel\",\n  \"faithful\": \"yes\",\n  \"bits\": 1,\n  \"threads\": "
 
 const CPU_MAX_WORDS ulong 1048576
-const WH_PAT_BELOW ulong 350
+const WH_PAT_BELOW ulong 240
 
 note the eight residues 1 7 11 13 17 19 23 29, one per byte
 fn wh_res i ulong to ulong inline
@@ -35,8 +36,26 @@ fn wh_gap m ulong to ulong inline
   ret and shr 0x0206040204020406 shl i 3 255
 end
 
+note the place 0 to 7 of m among the eight residues, and the gap that follows place e
+fn wh_place m ulong to ulong inline
+  ret div mul rem m 30 4 15
+end
+
+fn wh_gap_at e ulong to ulong inline
+  ret and shr 0x0206040204020406 shl and e 7 3 255
+end
+
+note the number that bit e of the sieve stands for
+fn wh_num e ulong to ulong inline
+  ret add mul shr e 3 30 wh_res and e 7
+end
+
 fn wh_bit n ulong to ulong inline
   ret div mul n 4 15
+end
+
+fn wh_crossed base ulong e ulong to ulong inline
+  ret and shr ulong get heap add base shr e 3 and e 7 1
 end
 
 fn wh_isset base ulong n ulong to ulong inline
@@ -45,150 +64,112 @@ end
 
 note mark one period of p (p bytes) at pats[off], then repeat it for one more block, so that a block read from
 note any phase never has to wrap
-fn wh_pat_build pats edit uchar 57344 off ulong p ulong to void
-  m = ulong 1
+fn wh_pat_build pats edit uchar 32768 off ulong p ulong to void
+  n = p
   for i ulong 8
-    k = wh_bit mul p m
+    k = wh_bit n
     j = add off shr k 3
     put pats j or get pats j uchar shl ulong 1 and k 7
-    m = add m wh_gap m
+    n = add n mul p wh_gap_at i
   end
   wh_pat_tile pats off add off p add add off p 512
 end
 
-fn wh_pat_tile pats edit uchar 57344 from ulong to_ ulong stop ulong to void
+note pattern 0: 7, 11 and 13 together, 1001 bytes, and one more block
+fn wh_pat_first pats edit uchar 32768 to void
+  p = ulong 7
+  while le p 13 bound 3
+    m = ulong 1
+    for r ulong 8
+      k = wh_bit mul p m
+      wh_pat_step edit pats shr k 3 p uchar shl ulong 1 and k 7
+      m = add m wh_gap m
+    end
+    p = add p wh_gap p
+  end
+  wh_pat_tile edit pats 0 1001 1513
+end
+
+fn wh_pat_step pats edit uchar 32768 from ulong p ulong mask uchar to void
   j = from
-  i = to_
-  while lt i stop bound 9223372036854775807
-    vstore pats i vload v16u8 pats j
-    i = add i 16
-    j = add j 16
+  while lt j 1001 bound 143
+    put pats j or get pats j mask
+    j = add j p
   end
 end
 
-note block = the OR of the six patterns that start at a to f
-fn wh_or_new blk edit uchar 512 pats view uchar 57344 a ulong b ulong c ulong d ulong e ulong f ulong to void
-  requires le a 56832
-  requires le b 56832
-  requires le c 56832
-  requires le d 56832
-  requires le e 56832
-  requires le f 56832
-  for j ulong 32
-    i = shl j 4
-    v = vload v16u8 pats add a i
-    v = vor v vload v16u8 pats add b i
-    v = vor v vload v16u8 pats add c i
-    v = vor v vload v16u8 pats add d i
-    v = vor v vload v16u8 pats add e i
-    v = vor v vload v16u8 pats add f i
-    vstore blk i v
-  end
-end
-
-note OR six more patterns into the block
-fn wh_or_more blk edit uchar 512 pats view uchar 57344 a ulong b ulong c ulong d ulong e ulong f ulong to void
-  requires le a 56832
-  requires le b 56832
-  requires le c 56832
-  requires le d 56832
-  requires le e 56832
-  requires le f 56832
-  for j ulong 32
-    i = shl j 4
-    v = vload v16u8 blk i
-    v = vor v vload v16u8 pats add a i
-    v = vor v vload v16u8 pats add b i
-    v = vor v vload v16u8 pats add c i
-    v = vor v vload v16u8 pats add d i
-    v = vor v vload v16u8 pats add e i
-    v = vor v vload v16u8 pats add f i
-    vstore blk i v
-  end
-end
-
-fn wh_put blk view uchar 512 to_ ulong bytes ulong to void
-  i = ulong 0
-  while lt i bytes bound 32
-    vstore heap add to_ i vload v16u8 blk i
-    i = add i 16
-  end
-end
-
-note The table of patterns, 96 places a column: where the next block starts in the pattern, how far one block
-note moves that on, the period, and the end of the first period.
-fn wh_add tab edit ulong 384 k ulong at_ ulong step ulong per ulong last ulong to void
+note The patterns: tab holds where the next block starts in pats (from 0), the period (96), how far one block moves
+note that on (192) and where the pattern starts (288)
+fn wh_add tab edit uint 384 k ulong pos ulong per ulong start ulong to void
   requires lt k 96
-  put tab k at_
-  put tab add k 96 step
-  put tab add k 192 per
-  put tab add k 288 last
+  put tab k uint add start pos
+  put tab add k 96 uint per
+  put tab add k 192 uint rem 512 per
+  put tab add k 288 uint start
 end
 
 note write bytes from .. to_-1 of the sieve, block by block, as the OR of the first n patterns
-fn wh_blocks blk edit uchar 512 pats view uchar 57344 tab edit ulong 384 n ulong base ulong from ulong to_ ulong to void
+fn wh_blocks blk edit uchar 512 pats view uchar 32768 tab edit uint 384 span ulong n ulong to void
   requires le n 90
   note fill up the last group of six with pattern 0 again
   m = n
   while ne rem m 6 0 bound 6
-    wh_add edit tab m get tab 0 get tab 96 get tab 192 get tab 288
+    wh_add edit tab m ulong get tab 0 1001 0
     m = add m 1
   end
-  i = from
-  while lt i to_ bound 9223372036854775807
-    wh_or_new edit blk view pats get tab 0 get tab 1 get tab 2 get tab 3 get tab 4 get tab 5
+  i = and span 0xffffffff
+  to_ = shr span 32
+  while lt i to_ bound 4294967295
+    wh_or_new edit blk view pats ulong get tab 0 ulong get tab 1 ulong get tab 2 ulong get tab 3 ulong get tab 4 ulong get tab 5
     k = ulong 6
     while lt k m bound 16
-      wh_or_more edit blk view pats get tab k get tab add k 1 get tab add k 2 get tab add k 3 get tab add k 4 get tab add k 5
+      wh_or_more edit blk view pats ulong get tab k ulong get tab add k 1 ulong get tab add k 2 ulong get tab add k 3 ulong get tab add k 4 ulong get tab add k 5
       k = add k 6
     end
     left = sub to_ i
     if gt left 512
       left = 512
     end
-    wh_put view blk add base i left
+    wh_put view blk i left
     wh_move edit tab m
     i = add i 512
   end
 end
 
-note move every pattern's place on by one block, back by one period when that passes the first period's end
-fn wh_move tab edit ulong 384 n ulong to void
-  requires le n 96
-  for k ulong n bound 96
-    t = add get tab k get tab add k 96
-    q = get tab add k 192
-    note the shift gives 1 while t is still below the end, 0 after it
-    put tab k add sub t q mul q shr sub t get tab add k 288 63
-  end
-end
-
-note cross off byte k, k+p, ... below stop with one mask
-fn wh_stream k ulong p ulong stop ulong mask uchar to void
-  p7 = mul p 7
-  while lt add k p7 stop bound 65535
-    put heap k or get heap k mask
-    for t ulong 7 unroll
+note cross off byte k, k+p, ... below stop with mask a, and the same from byte j on with mask b (j is the larger)
+fn wh_stream2 k ulong j ulong p ulong stop ulong a uchar b uchar to void
+  while lt add j mul p 3 stop bound 65535
+    for t ulong 4 unroll
+      put heap k or get heap k a
+      put heap j or get heap j b
       k = add k p
-      put heap k or get heap k mask
+      j = add j p
     end
-    k = add k p
   end
-  while lt k stop bound 65535
-    put heap k or get heap k mask
+  while lt j stop bound 4
+    put heap k or get heap k a
+    put heap j or get heap j b
     k = add k p
+    j = add j p
+  end
+  if lt k stop
+    put heap k or get heap k a
   end
 end
 
 note cross off p*m for the eight multipliers m from p on that are coprime to 30, and on every p bytes from each:
 note adding 30 to m moves p bytes on and keeps the mask
 fn wh_cross base ulong p ulong bytes ulong to void
-  m = p
+  n = mul p p
   stop = add base bytes
-  for i ulong 8
-    k = wh_bit mul p m
-    wh_stream add base shr k 3 p stop uchar shl ulong 1 and k 7
-    m = add m wh_gap m
+  e = wh_place p
+  for i ulong 4
+    k = wh_bit n
+    n = add n mul p wh_gap_at e
+    j = wh_bit n
+    n = add n mul p wh_gap_at add e 1
+    e = add e 2
+    wh_stream2 add base shr k 3 add base shr j 3 p stop uchar shl ulong 1 and k 7 uchar shl ulong 1 and j 7
   end
 end
 
@@ -209,29 +190,16 @@ fn sieve_run s view WheelSieve to void
   limit = get s limit
   bytes = get s bytes
   base = get s base
-  pats = new uchar 57344 0
+  pats = new uchar 32768 0
   blk = new uchar 512 0
-  tab = new ulong 384 0
+  tab = new uint 384 0
   note pattern 0 is 7, 11 and 13 together: 1001 bytes. Alone they are too short to repeat 16 bytes at a time.
-  p = ulong 7
-  while le p 13 bound 3
-    m = ulong 1
-    for r ulong 8
-      k = wh_bit mul p m
-      j = shr k 3
-      b = uchar shl ulong 1 and k 7
-      while lt j 1001 bound 143
-        put pats j or get pats j b
-        j = add j p
-      end
-      m = add m wh_gap m
-    end
-    p = add p wh_gap p
-  end
-  wh_pat_tile edit pats 0 1001 1513
-  wh_add edit tab 0 0 512 1001 1001
+  wh_pat_first edit pats
+  p = ulong 17
+  e = ulong 4
+  wh_add edit tab 0 0 1001 0
   n = ulong 1
-  off = ulong 1520
+  top = ulong 1520
   first = bytes
   if gt first 512
     first = 512
@@ -239,20 +207,21 @@ fn sieve_run s view WheelSieve to void
   note the first block with 7, 11 and 13 alone settles every candidate below 289
   wh_or_new edit blk view pats 0 0 0 0 0 0
   wh_put view blk base first
-  while and lt p 289 le mul p p limit bound 80
-    if eq wh_isset base p 0
-      wh_pat_build edit pats off p
-      wh_add edit tab n off rem 512 p p add off p
-      off = and add off add p 527 0xfffffffffffffff0
+  while and lt p 240 le mul p p limit bound 80
+    if eq wh_crossed base e 0
+      wh_pat_build edit pats top p
+      wh_add edit tab n 0 p top
+      top = and add top add p 527 0xfffffffffffffff0
       n = add n 1
     end
-    p = add p wh_gap p
+    e = add e 1
+    p = wh_num e
   end
   note and with those primes too it is final, but for the primes that crossed themselves off; 1 is not prime
-  wh_blocks edit blk view pats edit tab n base 0 first
+  wh_blocks edit blk view pats edit tab add base shl add base first 32 n
   k = ulong 1
   while lt k n bound 96
-    q = get tab add k 192
+    q = ulong get tab add k 96
     j = add base shr wh_bit q 3
     put heap j and get heap j not uchar shl ulong 1 and wh_bit q 7
     k = add k 1
@@ -262,20 +231,22 @@ fn sieve_run s view WheelSieve to void
   note this block reaches past 15000, so more primes can be read from it. In the blocks still to come their patterns
   note cannot touch the primes themselves.
   while and lt p WH_PAT_BELOW le mul p p limit bound 80
-    if eq wh_isset base p 0
-      wh_pat_build edit pats off p
-      wh_add edit tab n add off rem 512 p rem 512 p p add off p
-      off = and add off add p 527 0xfffffffffffffff0
+    if eq wh_crossed base e 0
+      wh_pat_build edit pats top p
+      wh_add edit tab n rem 512 p p top
+      top = and add top add p 527 0xfffffffffffffff0
       n = add n 1
     end
-    p = add p wh_gap p
+    e = add e 1
+    p = wh_num e
   end
-  wh_blocks edit blk view pats edit tab n base 512 bytes
+  wh_blocks edit blk view pats edit tab add add base 512 shl add base bytes 32 n
   while le mul p p limit bound 9223372036854775807
-    if eq wh_isset base p 0
+    if eq wh_crossed base e 0
       wh_cross base p bytes
     end
-    p = add p wh_gap p
+    e = add e 1
+    p = wh_num e
   end
 end
 

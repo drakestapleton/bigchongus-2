@@ -1,0 +1,138 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The vector parts of cpu_wheel_faithful.om, 32 bytes at a time: x86-64 with AVX2.
+note build.sh takes cpu_wheel_v32.om or cpu_wheel_v16.om; the two do the same work and write the same bytes.
+
+fn wh_pat_tile pats edit uchar 32768 from ulong to_ ulong stop ulong to void
+  j = from
+  i = to_
+  if ge sub to_ from 32
+    while lt add i 16 stop bound 9223372036854775807
+      vstore pats i vload v32u8 pats j
+      i = add i 32
+      j = add j 32
+    end
+  end
+  while lt i stop bound 9223372036854775807
+    vstore pats i vload v16u8 pats j
+    i = add i 16
+    j = add j 16
+  end
+end
+
+note block = the OR of the six patterns that start at a to f, four vectors at a time
+fn wh_or_new blk edit uchar 512 pats view uchar 32768 a ulong b ulong c ulong d ulong e ulong f ulong to void
+  requires le a 32128
+  requires le b 32128
+  requires le c 32128
+  requires le d 32128
+  requires le e 32128
+  requires le f 32128
+  i = ulong 0
+  while lt i 512 bound 4
+    x = add a i
+    v0 = vload v32u8 pats x
+    v1 = vload v32u8 pats add x 32
+    v2 = vload v32u8 pats add x 64
+    v3 = vload v32u8 pats add x 96
+    x = add b i
+    v0 = vor v0 vload v32u8 pats x
+    v1 = vor v1 vload v32u8 pats add x 32
+    v2 = vor v2 vload v32u8 pats add x 64
+    v3 = vor v3 vload v32u8 pats add x 96
+    x = add c i
+    v0 = vor v0 vload v32u8 pats x
+    v1 = vor v1 vload v32u8 pats add x 32
+    v2 = vor v2 vload v32u8 pats add x 64
+    v3 = vor v3 vload v32u8 pats add x 96
+    x = add d i
+    v0 = vor v0 vload v32u8 pats x
+    v1 = vor v1 vload v32u8 pats add x 32
+    v2 = vor v2 vload v32u8 pats add x 64
+    v3 = vor v3 vload v32u8 pats add x 96
+    x = add e i
+    v0 = vor v0 vload v32u8 pats x
+    v1 = vor v1 vload v32u8 pats add x 32
+    v2 = vor v2 vload v32u8 pats add x 64
+    v3 = vor v3 vload v32u8 pats add x 96
+    x = add f i
+    v0 = vor v0 vload v32u8 pats x
+    v1 = vor v1 vload v32u8 pats add x 32
+    v2 = vor v2 vload v32u8 pats add x 64
+    v3 = vor v3 vload v32u8 pats add x 96
+    vstore blk i v0
+    vstore blk add i 32 v1
+    vstore blk add i 64 v2
+    vstore blk add i 96 v3
+    i = add i 128
+  end
+end
+
+note OR six more patterns into the block
+fn wh_or_more blk edit uchar 512 pats view uchar 32768 a ulong b ulong c ulong d ulong e ulong f ulong to void
+  requires le a 32128
+  requires le b 32128
+  requires le c 32128
+  requires le d 32128
+  requires le e 32128
+  requires le f 32128
+  i = ulong 0
+  while lt i 512 bound 4
+    x = add a i
+    v0 = vor vload v32u8 blk i vload v32u8 pats x
+    v1 = vor vload v32u8 blk add i 32 vload v32u8 pats add x 32
+    v2 = vor vload v32u8 blk add i 64 vload v32u8 pats add x 64
+    v3 = vor vload v32u8 blk add i 96 vload v32u8 pats add x 96
+    x = add b i
+    v0 = vor v0 vload v32u8 pats x
+    v1 = vor v1 vload v32u8 pats add x 32
+    v2 = vor v2 vload v32u8 pats add x 64
+    v3 = vor v3 vload v32u8 pats add x 96
+    x = add c i
+    v0 = vor v0 vload v32u8 pats x
+    v1 = vor v1 vload v32u8 pats add x 32
+    v2 = vor v2 vload v32u8 pats add x 64
+    v3 = vor v3 vload v32u8 pats add x 96
+    x = add d i
+    v0 = vor v0 vload v32u8 pats x
+    v1 = vor v1 vload v32u8 pats add x 32
+    v2 = vor v2 vload v32u8 pats add x 64
+    v3 = vor v3 vload v32u8 pats add x 96
+    x = add e i
+    v0 = vor v0 vload v32u8 pats x
+    v1 = vor v1 vload v32u8 pats add x 32
+    v2 = vor v2 vload v32u8 pats add x 64
+    v3 = vor v3 vload v32u8 pats add x 96
+    x = add f i
+    v0 = vor v0 vload v32u8 pats x
+    v1 = vor v1 vload v32u8 pats add x 32
+    v2 = vor v2 vload v32u8 pats add x 64
+    v3 = vor v3 vload v32u8 pats add x 96
+    vstore blk i v0
+    vstore blk add i 32 v1
+    vstore blk add i 64 v2
+    vstore blk add i 96 v3
+    i = add i 128
+  end
+end
+
+fn wh_put blk view uchar 512 to_ ulong bytes ulong to void
+  i = ulong 0
+  while lt i bytes bound 16
+    vstore heap add to_ i vload v32u8 blk i
+    i = add i 32
+  end
+end
+
+note move every pattern's place on by one block, back by one period when that passes its end: counted from the start of
+note the pattern, t - per is a huge number while t is still below per, so the smaller of the two is the new place
+fn wh_move tab edit uint 384 n ulong to void
+  requires le n 96
+  k = ulong 0
+  while lt k n bound 12
+    s = vload v8u32 tab add k 288
+    t = vsub vadd vload v8u32 tab k vload v8u32 tab add k 192 s
+    vstore tab k vadd s vmin t vsub t vload v8u32 tab add k 96
+    k = add k 8
+  end
+end

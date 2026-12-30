@@ -4,10 +4,11 @@
 # Build one Prime Drag Race entry, or test them all.
 #   bash build.sh wheel30 OUT        entries: base fast faithful wheel30 wheel_faithful
 #   bash build.sh test               answers, labels and memory of all five
-# OMC=path/to/omc picks the compiler.
+# OMC=path/to/omc picks the compiler. VEC=16 or 32 picks the vectors of wheel_faithful; without it, 32 with AVX2, else 16.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); OMC=${OMC:-omc}
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
+VEC=${VEC:-$(if [ "$(uname -m)" = x86_64 ] && grep -qw avx2 /proc/cpuinfo; then echo 32; else echo 16; fi)}
 strip2() { sed '/^om2$/d' "$1"; }
 # omc wants texts and structs before the code that uses them, and keeps the first globals in registers,
 # so the entry's labels, structs and hot buffers go right after om2
@@ -21,7 +22,7 @@ build() { # entry out main
   esac
   if [ $1 = wheel_faithful ]; then
     # the whole entry goes before the shared globals: they would take registers its loops need. Structs come first.
-    (echo om2; grep -hE '^struct ' "$here/prime_race_impl.om"; sed "/^global heap /r $here/heap.om" "$here/cpu_$1.om"
+    (echo om2; grep -hE '^struct ' "$here/prime_race_impl.om"; sed -e "/^global heap /r $here/heap.om" -e "/^global heap /r $here/cpu_wheel_v$VEC.om" "$here/cpu_$1.om"
      grep -vE '^om2$|^struct ' "$here/prime_race_impl.om"; strip2 "$3") > "$W/all.om"
   else
     grep -E "$first" "$here/cpu_$1.om" > "$W/first"
