@@ -194,16 +194,16 @@ sh benchmarks/omc-efficiency/rm3/run_rm3.sh /path/to/omega-mv /tmp/om_rm3_run 2 
 
 ### 2.9 Prime Drag Race (`benchmarks/prime-race/`)
 
-Dave Plummer-style 5-second prime sieves (`limit = 1,000,000`), each checked by an independent 13,164-check pure-Omega trial-division oracle up to `2,000,000`. `faithful` plays by the upstream rules. `wheel30` is the fastest and is labelled `faithful=no`.
+Dave Plummer-style 5-second prime sieves (`limit = 1,000,000`), each checked by an independent 13,164-check pure-Omega trial-division oracle up to `2,000,000`. `wheel_faithful` is the fastest and plays by the upstream rules, and so does `faithful`. `wheel30` is labelled `faithful=no`.
 
 ```bash
 TMP=$(mktemp -d)
 
-# 1. Check answers, labels and memory of all four entries
+# 1. Check answers, labels and memory of all five entries
 bash benchmarks/prime-race/build.sh test
 
 # 2. Build and run the 5-second pure-Omega sieves
-for e in faithful wheel30; do
+for e in wheel_faithful faithful wheel30; do
   bash benchmarks/prime-race/build.sh $e "$TMP/$e"
   "$TMP/$e" --limit 1000000 --min-seconds 5 --bitmap-out "$TMP/$e.bits"
 done
@@ -211,7 +211,7 @@ done
 rm -rf "$TMP"
 ```
 
-- **Expected pass criteria:** `build.sh test` prints `PRIME_RACE_HOST_TEST PASS` four times (`13164 checks, 0 failures` each) and `two live sieves in fresh memory: PASS`. The runs print `aien-cpu-faithful;<passes>;<sec>;1;algorithm=base,faithful=yes,bits=1` and `aien-cpu-wheel30;<passes>;<sec>;1;algorithm=wheel,faithful=no,bits=1`. Each exported bitmap contains exactly `78,498` primes (`<= 1,000,000`, `2` implicit).
+- **Expected pass criteria:** `build.sh test` prints `PRIME_RACE_HOST_TEST PASS` five times (`13164 checks, 0 failures` each) and `two live sieves in fresh memory: PASS` for both faithful entries. The runs print `aien-cpu-wheel-faithful;<passes>;<sec>;1;algorithm=wheel,faithful=yes,bits=1`, `aien-cpu-faithful;<passes>;<sec>;1;algorithm=base,faithful=yes,bits=1` and `aien-cpu-wheel30;<passes>;<sec>;1;algorithm=wheel,faithful=no,bits=1`. Each exported bitmap contains exactly `78,498` primes (`<= 1,000,000`, `2` implicit).
 
 ### 2.10 Hutter `enwik9` Lossless Compression (`benchmarks/hutter/`)
 

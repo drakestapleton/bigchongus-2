@@ -18,7 +18,7 @@ fetch() { curl -fsSL --retry 3 -o "$2" "$1"; echo "$3  $2" | sha256sum -c --quie
 fetch https://github.com/drakestapleton/omega-mv/releases/download/v2.1.3/omc "$W/omc" e972431d503df779f6e9d7d0813af2945097e2f4478b6ca5acf465c0afa0ca67
 chmod +x "$W/omc"
 OMC="$W/omc" bash "$here/build.sh" test
-for e in base fast faithful wheel30; do OMC="$W/omc" bash "$here/build.sh" "$e" "$W/omega_$e"; done
+for e in base fast faithful wheel30 wheel_faithful; do OMC="$W/omc" bash "$here/build.sh" "$e" "$W/omega_$e"; done
 
 git init -q "$W/P"; git -C "$W/P" remote add o https://github.com/PlummersSoftwareLLC/Primes
 git -C "$W/P" fetch -q --depth 1 o "$BLOOD_PR"; mkdir "$W/blood-src"
@@ -36,7 +36,7 @@ echo "date_utc $(date -u +%FT%TZ)  core $CORE  load $(cut -d' ' -f1-3 /proc/load
 echo "omega 2.1.3 | blood $("$BLOOD" --version) entry ${BLOOD_PR:0:8} | $("$CXX" --version | head -1) | Primes ${CPP_REV:0:8}"
 : > "$W/out"
 for r in $(seq "$ROUNDS"); do
-  for e in base fast faithful wheel30; do taskset -c "$CORE" "$W/omega_$e" --limit 1000000 --min-seconds 5 2>/dev/null >> "$W/out"; done
+  for e in base fast faithful wheel30 wheel_faithful; do taskset -c "$CORE" "$W/omega_$e" --limit 1000000 --min-seconds 5 2>/dev/null >> "$W/out"; done
   taskset -c "$CORE" "$W/cpp" 2>/dev/null | grep -E ';[0-9]+;[0-9.]+;1;' >> "$W/out"
   taskset -c "$CORE" "$W/primeblood" 2>/dev/null >> "$W/out"
 done

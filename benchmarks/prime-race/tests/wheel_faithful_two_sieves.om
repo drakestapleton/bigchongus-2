@@ -1,0 +1,58 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Test for cpu_wheel_faithful.om. Exit code 42 is a pass, any other code names the check that failed.
+note Two sieves alive at once, freed and remade in a different order: each must keep its own answer.
+fn t_count s view WheelSieve to ulong
+  note 2, 3 and 5 are the wheel; every other candidate is coprime to 30
+  n = ulong 3
+  k = ulong 7
+  while le k get s limit bound 9223372036854775807
+    if eq wh_isset get s base k 0
+      n = add n 1
+    end
+    k = add k wh_gap k
+  end
+  ret n
+end
+
+fn main to int
+  a = new WheelSieve 0 0 0
+  b = new WheelSieve 0 0 0
+  c = new WheelSieve 0 0 0
+  if or ne sieve_new edit a 1000000 0 ne sieve_new edit b 10000 0
+    ret 1
+  end
+  sieve_run view b
+  sieve_run view a
+  if or ne t_count view a 78498 ne t_count view b 1229
+    ret 2
+  end
+  note dirty the memory first, so a new sieve that skips any part of its setup gives a wrong answer
+  for i ulong get a bytes bound 9223372036854775807
+    put heap add get a base i uchar 255
+  end
+  if ne heap_free get a base 0
+    ret 3
+  end
+  if ne sieve_new edit c 500000 0
+    ret 4
+  end
+  sieve_run view c
+  if or ne t_count view c 41538 ne t_count view b 1229
+    ret 5
+  end
+  if eq get c base get b base
+    ret 6
+  end
+  if or ne heap_free get b base 0 ne heap_free get c base 0
+    ret 7
+  end
+  note giving the same block back twice must be refused, and all memory must be one free block again
+  if eq heap_free get c base 0
+    ret 8
+  end
+  if or ne get hb_n 0 1 ne get hb_used 0 0
+    ret 9
+  end
+  ret 42
+end
