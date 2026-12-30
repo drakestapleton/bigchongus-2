@@ -1,9 +1,14 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note aien-cpu-c-base: conventional single-thread CPU sieve following the upstream "base" rules,
-note implemented in pure seeded OM-2.
+note implemented in pure seeded OM-2. Labelled faithful=no: it reuses one fixed buffer instead of allocating per pass.
 note Storage: 1 bit per odd number, bit k <-> number 2k+1, inverted (set = composite).
 note Concatenated after bench/prime_race/prime_race_impl.om.
+
+note the labels this entry prints
+text pr_t_line_pfx "aien-cpu-c-base;"
+text pr_t_line_sfx ";algorithm=base,faithful=no,bits=1"
+text pr_t_j_head "{\n  \"schema\": \"aien-prime-race/impl-report/v1\",\n  \"impl\": \"cpu-c-base\",\n  \"label\": \"aien-cpu-c-base\",\n  \"algorithm\": \"base\",\n  \"faithful\": \"no\",\n  \"bits\": 1,\n  \"threads\": "
 
 const CPU_MAX_WORDS ulong 1048576
 

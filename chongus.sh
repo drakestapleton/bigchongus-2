@@ -70,7 +70,7 @@ bench slowsort "$(first "$(linux)" "$(need g++ rustc curl)")" 'sh benchmarks/slo
 bench maze "$(first "$(linux)" "$(need rustc)")" 'sh benchmarks/maze-race/run_bench.sh --phase all --work "$W/maze" --omc "$OMC"'
 bench perf "" 'sh benchmarks/omc-perf/run.sh --rounds 3'
 bench kernels "$(first "$(linux)" "$(need gcc)")" 'for k in arith branch fib isort leafcall matmul sieve; do "$OMC" < benchmarks/omc-efficiency/kernels/$k.om > "$W/$k.om.bin"; chmod +x "$W/$k.om.bin"; gcc -O3 -o "$W/$k.c.bin" benchmarks/omc-efficiency/kernels/$k.c; diff <("$W/$k.om.bin" 2>/dev/null) <("$W/$k.c.bin" 2>/dev/null); echo "PASS $k"; done'
-bench prime "$(linux)" 'b=benchmarks/prime-race; (cat $b/prime_race_impl.om; sed "/^om2\$/d" $b/cpu_base.om; sed "/^om2\$/d" $b/cpu_base_main.om) | "$OMC" > "$W/cpu_base"; (cat $b/prime_race_impl.om; sed "/^om2\$/d" $b/cpu_base.om; sed "/^om2\$/d" $b/tests/prime_race_host_test.om) | "$OMC" > "$W/host_test"; chmod +x "$W/cpu_base" "$W/host_test"; "$W/host_test"; "$W/cpu_base" --limit 1000000 --min-seconds 5 --bitmap-out "$W/primes.bits"'
+bench prime "$(linux)" 'b=benchmarks/prime-race; bash $b/build.sh test; bash $b/build.sh faithful "$W/cpu_faithful"; "$W/cpu_faithful" --limit 1000000 --min-seconds 5 --bitmap-out "$W/primes.bits"'
 bench primerace "$(first "$(linux)" "$(need git)" "$([ "$(uname -m)" = aarch64 ] || echo 'aarch64 only')")" 'bash benchmarks/prime-race/vs-blood.sh'
 bench hutter "$(first "$(linux)" "$(need python3)")" '"$OMC" < benchmarks/hutter/hutter.om > "$W/hutter"; chmod +x "$W/hutter"; "$W/hutter" < README.md > "$W/a.omh"; "$W/hutter" d < "$W/a.omh" > "$W/a.md"; cmp README.md "$W/a.md"; python3 -c "import sys;p=sys.argv[1];b=bytearray(open(p,\"rb\").read());b[len(b)//2]^=255;open(p+\".bad\",\"wb\").write(b)" "$W/a.omh"; if "$W/hutter" d < "$W/a.omh.bad" >/dev/null 2>&1; then echo "corrupt archive was accepted"; exit 1; fi; echo PASS'
 bench inference "$(linux)" 'd=benchmarks/inference-cost; (echo om2; sed "/^om2\$/d" $d/io.om; sed "/^om2\$/d" $d/scorer.om) | "$OMC" > "$W/scorer"; chmod +x "$W/scorer"; printf "version 2\nattempts 2\ntask01 om plain 1 1 0 1 10 111 37 148\ntask02 om plain 1 1 0 1 12 105 41 146\n" | "$W/scorer"; rc=0; printf "version 2\nattempts 1\ntask01 om plain 1 1 1 1 10 111 37 148\n" | "$W/scorer" || rc=$?; [ $rc = 2 ]'
@@ -90,6 +90,8 @@ fi
 if [ -f "$OUT/primerace.log" ]; then   # charted as time per pass, so lower is better
   v=$(awk '$2=="aien-cpu-c-base" && $1+0>0 {printf "%.1f", 1000000/$1; exit}' "$OUT/primerace.log"); [ -n "$v" ] && point omega:prime-us-per-pass "$v"
   v=$(awk '$2=="aien-cpu-omega-fast" && $1+0>0 {printf "%.1f", 1000000/$1; exit}' "$OUT/primerace.log"); [ -n "$v" ] && point omega:prime-fast-us-per-pass "$v"
+  v=$(awk '$2=="aien-cpu-faithful" && $1+0>0 {printf "%.1f", 1000000/$1; exit}' "$OUT/primerace.log"); [ -n "$v" ] && point omega:prime-faithful-us-per-pass "$v"
+  v=$(awk '$2=="aien-cpu-wheel30" && $1+0>0 {printf "%.1f", 1000000/$1; exit}' "$OUT/primerace.log"); [ -n "$v" ] && point omega:prime-wheel-us-per-pass "$v"
 fi
 awk -F'\t' '$2=="PASS"{print $1 "\t" $3}' "$OUT/scoreboard.tsv" | while IFS="$(printf '\t')" read -r name secs; do point "$name-seconds" "$secs"; done
 bash "$ROOT/scripts/measure.sh" "$OMC" "$utc" "$commit" "$machine" >> "$OUT/points.tsv" 2>"$OUT/broken.log"

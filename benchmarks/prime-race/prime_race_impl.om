@@ -3,6 +3,7 @@ note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note AIEN Prime Drag Race: pure seeded OM-2 implementation-side protocol.
 note Contract: canonical bitmap, bit k (u64 word k/64, bit k%64) set iff 2k+1 is prime,
 note 0 <= k < (limit+1)/2, tail bits zero; prime 2 is implicit when limit >= 2.
+note Each entry states its own labels: pr_t_line_pfx, pr_t_line_sfx and pr_t_j_head.
 om2
 
 struct PrArgs limit ulong min_sec f64 audit_passes ulong has_bm int has_rep int end
@@ -42,9 +43,6 @@ text pr_t_usage1 "usage error: "
 text pr_t_usage2 "\nusage: cpu_base [--limit N=1000000] [--min-seconds S=5] [--bitmap-out PATH] [--report-out PATH] [--audit-passes K]\n"
 text pr_t_exec_pfx "EXEC_FAILED: "
 text pr_t_nl "\n"
-text pr_t_line_pfx "aien-cpu-c-base;"
-text pr_t_line_sfx ";algorithm=base,faithful=yes,bits=1"
-text pr_t_j_head "{\n  \"schema\": \"aien-prime-race/impl-report/v1\",\n  \"impl\": \"cpu-c-base\",\n  \"label\": \"aien-cpu-c-base\",\n  \"algorithm\": \"base\",\n  \"faithful\": \"yes\",\n  \"bits\": 1,\n  \"threads\": "
 text pr_t_j_env ",\n  \"environment\": \"linux-host-cpu\",\n  \"limit\": "
 text pr_t_j_minsec ",\n  \"min_seconds\": "
 text pr_t_j_mode ",\n  \"mode\": "
