@@ -1,0 +1,731 @@
+note serve.om: a starpc server for any service. It goes after wire.om, the generated file and your handlers.
+note Usage: NAME [port] [workers]     prints LISTENING 127.0.0.1:PORT
+note
+note One process and one poll loop, so handlers share memory with no locks and must not block. With more workers
+note each is a process of its own on the same port, for more cores: they do not share memory. One TCP connection
+note carries one call, as in starpc's own cross-language programs. A call has a 16 KiB buffer; a
+note bigger message borrows a 10 MiB one for as long as the call lasts, and waits its turn when all are lent.
+
+const SLOTS ulong 1024
+const SMALL ulong 16384
+const BIGS ulong 32
+const BIGSZ ulong 10485760
+const CHUNK ulong 65536
+note states: free, waiting for the call's name, open, streaming replies, over and waiting for the other side to close
+const S_FREE uchar 0
+const S_NEW uchar 1
+const S_OPEN uchar 2
+const S_PULL uchar 3
+const S_OVER uchar 4
+
+global g_pfd uchar 8192
+global g_fd int 1024
+global g_st uchar 1024
+global g_m ulong 1024
+global g_end uchar 1024
+global g_wait uchar 1024
+global g_r ulong 1024
+global g_w ulong 1024
+global g_rb ulong 1024
+global g_re ulong 1024
+global g_big ulong 1024
+global g_po ulong 1024
+global g_pn ulong 1024
+global g_tbig ulong 1024
+global g_ling ulong 1024
+global g_free ulong 1024
+global g_ftop ulong 1
+global g_hi ulong 1
+global g_now ulong 1
+global g_rfree ulong 32
+global g_rtop ulong 1
+global g_tfree ulong 32
+global g_ttop ulong 1
+global g_nwait ulong 1
+global g_worker ulong 1
+note replies the other side has not made room for yet
+global g_tx uchar *
+global g_chunk uchar 65536
+
+text E_UN "unimplemented"
+text E_MSG "invalid message"
+text E_BIG "message too large"
+text E_EOF "EOF"
+text T_LISTEN "LISTENING 127.0.0.1:"
+
+fn watch i ulong ev uchar to void
+  p = mul i 8
+  put g_pfd add p 4 ev
+  put g_pfd add p 5 0
+  put g_pfd add p 6 0
+  put g_pfd add p 7 0
+end
+
+fn setfd i ulong fd int to void
+  p = mul i 8
+  v = ulong and long fd 4294967295
+  put g_pfd p uchar and v 255
+  put g_pfd add p 1 uchar and shr v 8 255
+  put g_pfd add p 2 uchar and shr v 16 255
+  put g_pfd add p 3 uchar and shr v 24 255
+end
+
+fn give_back i ulong to void
+  b = get g_big i
+  if ne b 0
+    t = get g_rtop 0
+    put g_rfree t b
+    put g_rtop 0 add t 1
+    put g_big i 0
+  end
+  b = get g_tbig i
+  if ne b 0
+    t = get g_ttop 0
+    put g_tfree t b
+    put g_ttop 0 add t 1
+    put g_tbig i 0
+  end
+  if ne get g_wait i 0
+    put g_wait i 0
+    put g_nwait 0 sub get g_nwait 0 1
+  end
+  s = mul i SMALL
+  put g_rb i s
+  put g_re i add s SMALL
+  put g_r i s
+  put g_w i s
+end
+
+fn drop i ulong to void
+  r = fclose get g_fd i
+  put g_fd i -1
+  put g_st i S_FREE
+  setfd i -1
+  watch i 0
+  give_back i
+  put g_pn i 0
+  t = get g_ftop 0
+  put g_free t i
+  put g_ftop 0 add t 1
+  watch 0 1
+end
+
+note the call's last byte is out: say so, then let the other side hang up first
+fn finish i ulong to void
+  k = shutdown get g_fd i 1
+  if lt k 0
+    drop i
+    ret
+  end
+  put g_st i S_OVER
+  put g_ling i get g_now 0
+  give_back i
+  watch i 1
+end
+
+note send what is in g_out. What does not fit in the socket is kept for later and the call stops reading
+fn flush i ulong to void
+  s = get g_s 0
+  e = get g_o 0
+  put g_s 0 0
+  put g_o 0 0
+  if eq get g_st i S_FREE
+    ret
+  end
+  while lt s e bound 1000000000
+    k = send get g_fd i g_out s sub e s 16384
+    if lt k 0
+      if eq k -4
+        continue
+      end
+      if ne k -11
+        drop i
+        ret
+      end
+      n = sub e s
+      b = mul i SMALL
+      if gt n SMALL
+        t = get g_ttop 0
+        if eq t 0
+          drop i
+          ret
+        end
+        put g_ttop 0 sub t 1
+        j = get g_tfree sub t 1
+        put g_tbig i j
+        b = add mul SLOTS SMALL mul sub j 1 OUTCAP
+      end
+      for j ulong n bound 16777216
+        put g_tx add b j get g_out add s j
+      end
+      put g_po i b
+      put g_pn i n
+      watch i 4
+      ret
+    end
+    s = add s ulong k
+  end
+  if ne get g_end i 0
+    finish i
+  end
+end
+
+fn end_ok i ulong to void
+  put g_end i 1
+  frame_done
+end
+
+fn end_err i ulong to void
+  put g_end i 1
+  frame_err
+end
+
+fn end_text i ulong s view uchar * to void
+  err_clear
+  err_s s
+  end_err i
+end
+
+note a handler gave c: 0 when all is well. Otherwise the call fails with the handler's error text
+fn settled i ulong c int to bool
+  if eq c 0
+    msg_drop
+    ret true
+  end
+  msg_drop
+  if eq get g_en 0 0
+    err_s E_MSG
+  end
+  end_err i
+  ret false
+end
+
+note make streamed replies until enough is waiting to be sent, the stream ends, or the socket is full
+fn pull i ulong to void
+  m = get g_m i
+  while lt sub get g_o 0 get g_s 0 CHUNK bound 1000000
+    err_clear
+    msg_open
+    c = svc_next m i
+    if gt c 0
+      if not msg_data
+        end_text i E_BIG
+        break
+      end
+    else
+      msg_drop
+      if eq c 0
+        end_ok i
+      else
+        x = settled i c
+      end
+      break
+    end
+  end
+  flush i
+  if and eq get g_st i S_PULL eq get g_pn i 0
+    note more to come: other calls get their turn first
+    watch i 4
+  end
+end
+
+note one message for call i, in g_rx at o for n bytes
+fn message i ulong o ulong n ulong to void
+  m = get g_m i
+  k = svc_kind m
+  put g_bad 0 0
+  err_clear
+  if eq k 0
+    msg_open
+    if settled_msg i svc_call m i o n
+      end_ok i
+    end
+    ret
+  end
+  if eq k 1
+    if settled i svc_call m i o n
+      put g_st i S_PULL
+    end
+    ret
+  end
+  x = settled i svc_call m i o n
+end
+
+note as settled, for the calls whose handler wrote one reply into the open message
+fn settled_msg i ulong c int to bool
+  if ne c 0
+    ret settled i c
+  end
+  if not msg_data
+    end_text i E_BIG
+    ret false
+  end
+  ret true
+end
+
+fn complete i ulong to void
+  m = get g_m i
+  k = svc_kind m
+  err_clear
+  if eq k 2
+    msg_open
+    if settled_msg i svc_end m i
+      end_ok i
+    end
+    ret
+  end
+  if eq k 3
+    if settled i svc_end m i
+      end_ok i
+    end
+    ret
+  end
+  end_text i E_EOF
+end
+
+note the packet just decoded. Replies gather in g_out
+fn packet i ulong to void
+  k = get g_kind 0
+  s = get g_st i
+  if eq k 3
+    if ne get g_zero 0 0
+      drop i
+    end
+    ret
+  end
+  if eq k 1
+    if ne s S_NEW
+      drop i
+      ret
+    end
+    put g_st i S_OPEN
+    m = svc_find
+    if eq m 0
+      end_text i E_UN
+      ret
+    end
+    put g_m i m
+    o = get g_dao 0
+    n = get g_dal 0
+    has = or ne n 0 ne get g_zero 0 0
+    if ge svc_kind m 2
+      err_clear
+      if not settled i svc_open m i
+        ret
+      end
+    end
+    if has
+      message i o n
+    end
+    ret
+  end
+  if eq s S_NEW
+    note data before the call was named
+    drop i
+    ret
+  end
+  done = or ne get g_cmp 0 0 or ne get g_erl 0 0 ne get g_code 0 0
+  if or ne get g_dal 0 0 ne get g_zero 0 0
+    message i get g_dao 0 get g_dal 0
+    if or ne get g_st i S_OPEN ne get g_end i 0
+      ret
+    end
+  end
+  if done
+    complete i
+  end
+end
+
+note a frame of n bytes needs a big buffer. False when all are lent: the call waits
+fn borrow i ulong to bool
+  t = get g_rtop 0
+  if eq t 0
+    if eq get g_wait i 0
+      put g_wait i 1
+      put g_nwait 0 add get g_nwait 0 1
+    end
+    watch i 0
+    ret false
+  end
+  put g_rtop 0 sub t 1
+  j = get g_rfree sub t 1
+  put g_big i j
+  b = add mul SLOTS SMALL mul sub j 1 BIGSZ
+  r = get g_r i
+  n = sub get g_w i r
+  for x ulong n bound 16384
+    put g_rx add b x get g_rx add r x
+  end
+  put g_rb i b
+  put g_re i add b BIGSZ
+  put g_r i b
+  put g_w i add b n
+  ret true
+end
+
+note take whole frames out of call i's buffer, then send what they gave
+fn frames i ulong to void
+  while true bound 16777216
+    r = get g_r i
+    w = get g_w i
+    if lt sub w r 4
+      break
+    end
+    n = u32at r
+    if or eq n 0 gt n MAXMSG
+      flush i
+      if ne get g_st i S_FREE
+        drop i
+      end
+      ret
+    end
+    if gt add n 4 sub w r
+      if gt add n 4 sub get g_re i get g_rb i
+        x = borrow i
+        flush i
+        ret
+      end
+      break
+    end
+    fe = add add r 4 n
+    put g_r i fe
+    if not dec_packet add r 4 fe
+      flush i
+      if ne get g_st i S_FREE
+        drop i
+      end
+      ret
+    end
+    packet i
+    if eq get g_st i S_PULL
+      pull i
+      ret
+    end
+    if or ne get g_end i 0 ne get g_st i S_OPEN
+      break
+    end
+    if ge get g_o 0 CHUNK
+      flush i
+      if or ne get g_st i S_OPEN ne get g_pn i 0
+        ret
+      end
+    end
+  end
+  flush i
+  if or eq get g_st i S_FREE eq get g_st i S_OVER
+    ret
+  end
+  note make room for the rest of a frame
+  b = get g_rb i
+  r = get g_r i
+  w = get g_w i
+  if eq r w
+    put g_r i b
+    put g_w i b
+    ret
+  end
+  if gt r b
+    need = ulong 0
+    if ge sub w r 4
+      need = add u32at r 4
+    end
+    if gt add r max_u need 4 get g_re i
+      for j ulong sub w r bound 16777216
+        put g_rx add b j get g_rx add r j
+      end
+      put g_r i b
+      put g_w i add b sub w r
+    end
+  end
+end
+
+fn max_u a ulong b ulong to ulong inline
+  if gt a b
+    ret a
+  end
+  ret b
+end
+
+fn readable i ulong to void
+  w = get g_w i
+  k = read get g_fd i g_rx w sub get g_re i w
+  if le k 0
+    if or eq k -11 eq k -4
+      ret
+    end
+    drop i
+    ret
+  end
+  if eq get g_st i S_OVER
+    ret
+  end
+  put g_w i add w ulong k
+  frames i
+end
+
+fn writable i ulong to void
+  n = get g_pn i
+  while gt n 0 bound 16777216
+    c = n
+    if gt c CHUNK
+      c = CHUNK
+    end
+    o = get g_po i
+    for j ulong c bound 65536
+      put g_chunk j get g_tx add o j
+    end
+    k = send get g_fd i g_chunk 0 c 16384
+    if lt k 0
+      if eq k -11
+        ret
+      end
+      drop i
+      ret
+    end
+    n = sub n ulong k
+    put g_pn i n
+    put g_po i add o ulong k
+  end
+  j = get g_tbig i
+  if ne j 0
+    t = get g_ttop 0
+    put g_tfree t j
+    put g_ttop 0 add t 1
+    put g_tbig i 0
+  end
+  if ne get g_end i 0
+    finish i
+    ret
+  end
+  if eq get g_st i S_PULL
+    pull i
+    ret
+  end
+  watch i 1
+  frames i
+end
+
+fn welcome lfd int to void
+  o1 = new uchar 4 0
+  put o1 0 1
+  for a ulong 64
+    t = get g_ftop 0
+    if eq t 0
+      note full: stop accepting until a call ends
+      watch 0 0
+      ret
+    end
+    k = accept lfd 526336
+    if lt k 0
+      ret
+    end
+    fd = int k
+    o = sockopt fd 6 1 o1 0 4
+    i = get g_free sub t 1
+    put g_ftop 0 sub t 1
+    put g_fd i fd
+    put g_st i S_NEW
+    put g_end i 0
+    setfd i fd
+    watch i 1
+    if ge i get g_hi 0
+      put g_hi 0 add i 1
+    end
+    readable i
+  end
+end
+
+note once in a while: a peer that never hangs up loses its slot five seconds after its call ended
+fn sweep to void
+  now = ulong monons
+  put g_now 0 now
+  for j ulong get g_hi 0 bound 1024
+    if eq get g_st j S_OVER
+      if gt sub now get g_ling j 5000000000
+        drop j
+      end
+    end
+  end
+end
+
+fn serve lfd int to int
+  r = enlarge g_rx add mul SLOTS SMALL mul BIGS BIGSZ
+  if ne r 0
+    ret 1
+  end
+  r = enlarge g_tx add mul SLOTS SMALL mul BIGS OUTCAP
+  if ne r 0
+    ret 1
+  end
+  for i ulong BIGS bound 32
+    put g_rfree i add i 1
+    put g_tfree i add i 1
+  end
+  put g_rtop 0 BIGS
+  put g_ttop 0 BIGS
+  for i ulong SLOTS
+    put g_fd i -1
+    setfd i -1
+    give_back i
+  end
+  t = ulong 0
+  i = sub SLOTS 1
+  while gt i 0 bound 1024
+    put g_free t i
+    t = add t 1
+    i = sub i 1
+  end
+  put g_ftop 0 t
+  put g_hi 0 1
+  put g_fd 0 lfd
+  setfd 0 lfd
+  watch 0 1
+  sweep
+  turns = ulong 0
+  parent = getppid
+  while true bound 9223372036854775807
+    hi = get g_hi 0
+    n = pollfds g_pfd 0 mul hi 8 1000000000
+    if and lt n 0 ne n -4
+      ret 1
+    end
+    turns = add turns 1
+    if or le n 0 eq and turns 255 0
+      sweep
+      note a worker leaves with the process that started it
+      if and ne get g_worker 0 0 ne getppid parent
+        ret 0
+      end
+    end
+    left = n
+    if ne get g_pfd 6 0
+      put g_pfd 6 0
+      welcome lfd
+      left = sub left 1
+    end
+    i = ulong 1
+    while and gt left 0 lt i hi bound 1024
+      p = add mul i 8 6
+      if ne get g_pfd p 0
+        left = sub left 1
+        put g_pfd p 0
+        if ne get g_st i S_FREE
+          if eq get g_pfd sub p 2 4
+            writable i
+          else
+            if eq get g_pfd sub p 2 0
+              note waiting for a big buffer when the other side went away
+              drop i
+            else
+              readable i
+            end
+          end
+        end
+      end
+      i = add i 1
+    end
+    if and gt get g_nwait 0 0 gt get g_rtop 0 0
+      for j ulong get g_hi 0 bound 1024
+        if and ne get g_wait j 0 gt get g_rtop 0 0
+          put g_wait j 0
+          put g_nwait 0 sub get g_nwait 0 1
+          watch j 1
+          frames j
+        end
+      end
+    end
+  end
+  ret 0
+end
+
+fn argnum i ulong d ulong to ulong
+  if le argcnt long i
+    ret d
+  end
+  a = new uchar 16 0
+  n = argread i a 0 16
+  if le n 0
+    ret d
+  end
+  v = ulong 0
+  for k ulong ulong n bound 16
+    c = ulong get a k
+    if or lt c 48 gt c 57
+      ret d
+    end
+    v = add mul v 10 sub c 48
+  end
+  ret v
+end
+
+fn open_port port ulong to int
+  sa = new uchar 16 0
+  o1 = new uchar 4 0
+  put o1 0 1
+  s = socknew 2 526337 0
+  if lt s 0
+    ret -1
+  end
+  fd = int s
+  r = sockopt fd 1 2 o1 0 4
+  r = sockopt fd 1 15 o1 0 4
+  put sa 0 2
+  put sa 2 uchar and shr port 8 255
+  put sa 3 uchar and port 255
+  put sa 4 127
+  put sa 7 1
+  if lt bind fd sa 0 16 0
+    ret -1
+  end
+  if lt listen fd 4096 0
+    ret -1
+  end
+  ret fd
+end
+
+fn main to int
+  sa = new uchar 16 0
+  fds = new int 64 -1
+  nw = argnum 2 1
+  if or eq nw 0 gt nw 64
+    nw = 1
+  end
+  put fds 0 open_port argnum 1 0
+  if lt get fds 0 0
+    ret 1
+  end
+  r = sockname get fds 0 sa 0 16
+  port = or shl ulong get sa 2 8 ulong get sa 3
+  for i ulong nw bound 64
+    if gt i 0
+      put fds i open_port port
+      if lt get fds i 0
+        ret 1
+      end
+    end
+  end
+  setup
+  err_clear
+  err_s T_LISTEN
+  err_u port
+  n = get g_en 0
+  put g_err n 10
+  w = write 1 g_err 0 add n 1
+  mine = ulong 0
+  for i ulong nw bound 64
+    if and gt i 0 eq mine 0
+      pid = fork
+      if eq pid 0
+        mine = i
+        break
+      end
+    end
+  end
+  for j ulong nw bound 64
+    if ne j mine
+      r = fclose get fds j
+    end
+  end
+  put g_worker 0 mine
+  ret serve get fds mine
+end

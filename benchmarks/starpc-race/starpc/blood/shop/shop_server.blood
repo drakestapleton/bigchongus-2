@@ -1,0 +1,82 @@
+/// The catalog answers the Shop service from a table that never changes after start.
+namespace shop
+
+/// MAX_ITEM is the highest item id; ids start at 1.
+pub const MAX_ITEM: u32 = 10000
+
+/// make_item builds the item with the id.
+pub fn make_item(id: u32) -> Item {
+    let n = id.to_u64()
+    Item {
+        id,
+        name: "Item $id",
+        price_cents: 100 + n * 7919 % 99900,
+        stock: (id * 31 % 201).to_i32() - 100,
+        kind: Kind.from_i32((id % 3 + 1).to_i32()),
+        tags: ["t${id % 10}", "shelf-${id % 100}"],
+        weight_kg: id.to_f64() * 0.25,
+        active: id % 2 == 0,
+        related: [id + 1, id + 2, id + 300],
+    }
+}
+
+/// make_catalog builds every item, with item id at index id - 1.
+pub fn make_catalog() -> Vec<Item> {
+    let items = Vec.with_capacity<Item>(MAX_ITEM.to_u64())
+    for id in 1..=MAX_ITEM { items.push(make_item(id)) }
+    items
+}
+
+/// find returns the item with the id, or fails when the catalog has none.
+priv fn find(items: [Item], id: u32) -> view Item from { items } fails { starpc.Error } {
+    if id == 0 || id.to_u64() > items.len() { fail starpc.Error.from_message("no item $id") }
+    items[id.to_u64() - 1]
+}
+
+/// Catalog serves Shop from items, as make_catalog builds them.
+pub layer Catalog(move items: Vec<Item>): ShopServer {
+    /// get_item returns one item.
+    fn get_item(move request: GetItemRequest) -> Item fails { starpc.Error } {
+        find(items, request.id)?.to_owned()
+    }
+
+    /// quote prices each line and sums the token's bytes.
+    fn r#quote(move request: QuoteRequest) -> QuoteReply fails { starpc.Error } {
+        let QuoteRequest { customer, lines, token, .. } = move request
+        let quoted = Vec.with_capacity<QuotedLine>(lines.len())
+        let total_cents: u64 = 0
+        for line in move lines {
+            let cents = find(items, line.item_id)?.price_cents * line.quantity.to_u64()
+            total_cents += cents
+            quoted.push(QuotedLine { line: .Some(move line), cents })
+        }
+        let token_sum: u64 = 0
+        for byte in token { token_sum += byte.to_u64() }
+        QuoteReply { customer: move customer, lines: move quoted, total_cents, token_sum }
+    }
+
+    /// list_items sends count items from first and stops at the end of the catalog.
+    fn list_items(move request: ListItemsRequest, move stream: ShopListItemsStream) fails { starpc.Error } {
+        let _ = find(items, request.first)?
+        let begin = request.first.to_u64() - 1
+        let end = std.num.min(begin + request.count.to_u64(), items.len())
+        for i in begin..end { stream.send(items[i])? }
+    }
+
+    /// add_up totals the lines until the client completes.
+    fn add_up(mut stream: ShopAddUpStream) -> Summary fails { starpc.Error } {
+        let sum = Summary {}
+        while stream.recv()? is .Some(line) {
+            let quantity = line.quantity.to_u64()
+            sum.lines += 1
+            sum.units += quantity
+            sum.total_cents += find(items, line.item_id)?.price_cents * quantity
+        }
+        sum
+    }
+
+    /// lookup sends each requested item at once until the client completes.
+    fn lookup(move stream: ShopLookupStream) fails { starpc.Error } {
+        while stream.recv()? is .Some(request) { stream.send(find(items, request.id)?)? }
+    }
+}

@@ -1,0 +1,9 @@
+syntax = "proto3";
+package echo;
+message EchoMsg { string body = 1; }
+service Echoer {
+  rpc Echo(EchoMsg) returns (EchoMsg);
+  rpc EchoServerStream(EchoMsg) returns (stream EchoMsg);
+  rpc EchoClientStream(stream EchoMsg) returns (EchoMsg);
+  rpc EchoBidiStream(stream EchoMsg) returns (stream EchoMsg);
+}

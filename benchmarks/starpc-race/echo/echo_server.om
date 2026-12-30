@@ -1,0 +1,79 @@
+note echo_server.om: starpc's echo.Echoer on the general server, for the hostile-input checks.
+global c_left ulong 1024
+global c_o ulong 1024
+global c_n ulong 1024
+global c_got ulong 1024
+text T_HELLO "hello from server"
+text T_EMPTY "got message with empty body"
+
+fn setup to void
+end
+
+fn back_again to void
+  put_EchoMsg_body_rx get in_EchoMsg_body_o 0 get in_EchoMsg_body_n 0
+end
+
+fn Echoer_Echo c ulong to int
+  back_again
+  ret 0
+end
+
+note the request stays in the call's buffer while its replies stream, so it can be sent again from there
+fn Echoer_EchoServerStream c ulong to int
+  put c_left c 5
+  put c_o c get in_EchoMsg_body_o 0
+  put c_n c get in_EchoMsg_body_n 0
+  ret 0
+end
+
+fn Echoer_EchoServerStream_next c ulong to int
+  if eq get c_left c 0
+    ret 0
+  end
+  put c_left c sub get c_left c 1
+  put_EchoMsg_body_rx get c_o c get c_n c
+  ret 1
+end
+
+fn Echoer_EchoClientStream_open c ulong to int
+  put c_got c 0
+  ret 0
+end
+
+fn Echoer_EchoClientStream c ulong to int
+  if eq get c_got c 0
+    put c_o c get in_EchoMsg_body_o 0
+    put c_n c get in_EchoMsg_body_n 0
+    put c_got c 1
+  end
+  ret 0
+end
+
+fn Echoer_EchoClientStream_end c ulong to int
+  put_EchoMsg_body_rx get c_o c get c_n c
+  ret 0
+end
+
+fn Echoer_EchoBidiStream_open c ulong to int
+  msg_open
+  put_EchoMsg_body T_HELLO
+  x = msg_data
+  ret 0
+end
+
+fn Echoer_EchoBidiStream c ulong to int
+  if eq get in_EchoMsg_body_n 0 0
+    err_s T_EMPTY
+    ret -1
+  end
+  msg_open
+  back_again
+  if not msg_data
+    ret -1
+  end
+  ret 0
+end
+
+fn Echoer_EchoBidiStream_end c ulong to int
+  ret 0
+end

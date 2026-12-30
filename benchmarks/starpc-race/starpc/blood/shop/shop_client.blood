@@ -1,0 +1,136 @@
+/// The shop client checks every reply field of each Shop method.
+namespace shop
+
+/// CLIENT_METHODS are the methods that exercise accepts.
+pub const CLIENT_METHODS: [str; 5] = ["GetItem", "Quote", "ListItems", "AddUp", "Lookup"]
+
+/// BAD_ID is one past the end of the catalog.
+priv const BAD_ID: u32 = MAX_ITEM + 1
+
+/// Outcome is what exercise found.
+pub struct Outcome {
+    /// passed reports whether every reply was right.
+    pub passed: bool
+    /// refused holds the error text of each call that named an unknown id.
+    pub refused: Vec<str>
+}
+
+/// exercise calls method_id with known and unknown ids and checks every reply.
+pub fn exercise(client: starpc.Client, method_id: str) -> Outcome fails { starpc.Error } {
+    let shop = ShopClient.new(client)
+    let refused: Vec<str> = []
+    let passed = match method_id {
+        "GetItem" => check_get_item(shop, mut refused)?,
+        "Quote" => check_quote(shop, mut refused)?,
+        "ListItems" => check_list_items(shop, mut refused)?,
+        "AddUp" => check_add_up(shop, mut refused)?,
+        "Lookup" => check_lookup(shop, mut refused)?,
+        _ => false,
+    }
+    Outcome { passed, refused }
+}
+
+/// is_refused records the error the server sent, and is false for success or a local failure.
+priv fn is_refused<T>(result: Result<T, starpc.Error>, mut refused: Vec<str>) -> bool {
+    let .Err(e) = result else { return false }
+    if !(e is .Application { .. }) { return false }
+    refused.push(e.message())
+    true
+}
+
+/// check_get_item reads single items.
+priv fn check_get_item(shop: ShopClient, mut refused: Vec<str>) -> bool fails { starpc.Error } {
+    for id in [1u32, 2, 3, 1234, 10000] {
+        if shop.get_item(GetItemRequest { id })? != make_item(id) { return false }
+    }
+    for id in [0u32, BAD_ID] {
+        if !is_refused(try shop.get_item(GetItemRequest { id }), mut refused) { return false }
+    }
+    true
+}
+
+/// check_quote prices ten lines with a 64-byte token.
+priv fn check_quote(shop: ShopClient, mut refused: Vec<str>) -> bool fails { starpc.Error } {
+    // Build the request and the reply it must get.
+    let request = QuoteRequest { customer: "Acme Tools" }
+    let want = QuoteReply { customer: "Acme Tools", token_sum: 2016 }
+    for i in 1..=10u32 {
+        let line = Line { item_id: 100 * i + 7, quantity: i }
+        let cents = make_item(line.item_id).price_cents * i.to_u64()
+        request.lines.push(line.clone())
+        want.lines.push(QuotedLine { line: .Some(move line), cents })
+        want.total_cents += cents
+    }
+    for b in 0..64u8 { request.token.push(b) }
+    if shop.r#quote(request)? != want { return false }
+
+    // One unknown line fails the whole quote.
+    request.lines.push(Line { item_id: BAD_ID, quantity: 1 })
+    is_refused(try shop.r#quote(request), mut refused)
+}
+
+/// check_list_items reads ranges inside, past the end of, and outside the catalog.
+priv fn check_list_items(shop: ShopClient, mut refused: Vec<str>) -> bool fails { starpc.Error } {
+    if !list_matches(shop, 500, 100, 100)? { return false }
+    if !list_matches(shop, 9990, 50, 11)? { return false }
+    if !list_matches(shop, 7, 0, 0)? { return false }
+    let call = shop.list_items(ListItemsRequest { first: BAD_ID, count: 1 })?
+    defer ShopListItemsCall.close(move call)
+    is_refused(try call.recv(), mut refused)
+}
+
+/// list_matches lists count items from first and expects the first want of them.
+priv fn list_matches(shop: ShopClient, first: u32, count: u32, want: u32) -> bool fails { starpc.Error } {
+    let call = shop.list_items(ListItemsRequest { first, count })?
+    defer ShopListItemsCall.close(move call)
+    let received: u32 = 0
+    while call.recv()? is .Some(item) {
+        if item != make_item(first + received) { return false }
+        received += 1
+    }
+    received == want
+}
+
+/// check_add_up totals twenty lines.
+priv fn check_add_up(shop: ShopClient, mut refused: Vec<str>) -> bool fails { starpc.Error } {
+    // Send every line before reading the only reply.
+    let call = shop.add_up()?
+    let want = Summary {}
+    let all_sent = true
+    for i in 1..=20u32 {
+        if (try call.send(Line { item_id: 37 * i, quantity: i })).is_err() { all_sent = false }
+        want.lines += 1
+        want.units += i.to_u64()
+        want.total_cents += make_item(37 * i).price_cents * i.to_u64()
+    }
+    let got = ShopAddUpCall.close_and_recv(move call)?
+    if !all_sent || got != want { return false }
+
+    // An unknown line fails the call.
+    let bad = shop.add_up()?
+    let sent = try bad.send(Line { item_id: BAD_ID, quantity: 1 })
+    is_refused(try ShopAddUpCall.close_and_recv(move bad), mut refused) && sent.is_ok()
+}
+
+/// check_lookup follows a right call with a refused one.
+/// The transport carries one call at a time, so each is closed before the next opens.
+priv fn check_lookup(shop: ShopClient, mut refused: Vec<str>) -> bool fails { starpc.Error } {
+    if !lookup_matches(shop)? { return false }
+    let bad = shop.lookup()?
+    defer ShopLookupCall.close(move bad)
+    bad.send(GetItemRequest { id: BAD_ID })?
+    is_refused(try bad.recv(), mut refused)
+}
+
+/// lookup_matches alternates requests and replies on one call.
+priv fn lookup_matches(shop: ShopClient) -> bool fails { starpc.Error } {
+    let call = shop.lookup()?
+    defer ShopLookupCall.close(move call)
+    for id in [1234u32, 1, 10000, 77] {
+        call.send(GetItemRequest { id })?
+        let reply = call.recv()?
+        if !(reply is .Some(item) && item == make_item(id)) { return false }
+    }
+    call.close_send()
+    call.recv()?.is_none()
+}

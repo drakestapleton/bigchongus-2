@@ -1,0 +1,229 @@
+note shop_server.om: the Shop service of shop.proto. Handlers return 0, or -1 after writing the error text.
+
+const ITEMS ulong 10000
+global t_name uchar 160000
+global t_nlen ulong 10001
+global t_price ulong 10001
+global t_stock long 10001
+global t_kind long 10001
+global t_tag uchar 160000
+global t_tlen ulong 20002
+global t_kg f64 10001
+global t_on ulong 10001
+global t_rel ulong 30003
+note one of each per open call
+global c_next ulong 1024
+global c_left ulong 1024
+global c_lines ulong 1024
+global c_units ulong 1024
+global c_cents ulong 1024
+global g_text uchar 32
+
+text T_ITEM "Item "
+text T_T "t"
+text T_SHELF "shelf-"
+text T_NONE "no item "
+
+fn keep s view uchar * v ulong to ulong
+  err_clear
+  err_s s
+  err_u v
+  n = get g_en 0
+  for i ulong n bound 16
+    put g_text i get g_err i
+  end
+  ret n
+end
+
+note the table of items, made once at the start
+fn setup to void
+  id = ulong 1
+  while le id ITEMS bound 10000
+    n = keep T_ITEM id
+    for i ulong n bound 16
+      put t_name add mul sub id 1 16 i get g_text i
+    end
+    put t_nlen id n
+    put t_price id add 100 rem mul id 7919 99900
+    put t_stock id sub long rem mul id 31 201 100
+    put t_kind id long add rem id 3 1
+    n = keep T_T rem id 10
+    for i ulong n bound 16
+      put t_tag add mul sub id 1 16 i get g_text i
+    end
+    put t_tlen mul id 2 n
+    m = keep T_SHELF rem id 100
+    for i ulong m bound 16
+      put t_tag add add mul sub id 1 16 n i get g_text i
+    end
+    put t_tlen add mul id 2 1 m
+    put t_kg id mul f64 id 0.25f64
+    put t_on id sub 1 and id 1
+    put t_rel mul id 3 add id 1
+    put t_rel add mul id 3 1 add id 2
+    put t_rel add mul id 3 2 add id 300
+    id = add id 1
+  end
+end
+
+fn no_item id ulong to int
+  err_s T_NONE
+  err_u id
+  ret -1
+end
+
+fn known id ulong to bool inline
+  ret and ge id 1 le id ITEMS
+end
+
+note write item id into the open message
+fn write_item id ulong to void
+  put_Item_id id
+  a = mul sub id 1 16
+  n = get t_nlen id
+  for i ulong n bound 16
+    put g_text i get t_name add a i
+  end
+  item_text 18 n
+  put_Item_price_cents get t_price id
+  put_Item_stock get t_stock id
+  put_Item_kind get t_kind id
+  n = get t_tlen mul id 2
+  for i ulong n bound 16
+    put g_text i get t_tag add a i
+  end
+  item_text 50 n
+  m = get t_tlen add mul id 2 1
+  for i ulong m bound 16
+    put g_text i get t_tag add add a n i
+  end
+  item_text 50 m
+  put_Item_weight_kg get t_kg id
+  put_Item_active get t_on id
+  p = open_Item_related
+  r = mul id 3
+  add_Item_related get t_rel r
+  add_Item_related get t_rel add r 1
+  add_Item_related get t_rel add r 2
+  close_Item_related p
+end
+
+note a text field from g_text
+fn item_text t ulong n ulong to void
+  ov t
+  ov n
+  for i ulong n bound 32
+    ofix ulong get g_text i 1
+  end
+end
+
+fn Shop_GetItem c ulong to int
+  id = get in_GetItemRequest_id 0
+  if not known id
+    ret no_item id
+  end
+  write_item id
+  ret 0
+end
+
+fn Shop_Quote c ulong to int
+  put_QuoteReply_customer_rx get in_QuoteRequest_customer_o 0 get in_QuoteRequest_customer_n 0
+  total = ulong 0
+  for i ulong get in_QuoteRequest_lines_c 0 bound 65536
+    if not read_Line get in_QuoteRequest_lines_o i get in_QuoteRequest_lines_n i
+      ret -1
+    end
+    id = get in_Line_item_id 0
+    q = get in_Line_quantity 0
+    if not known id
+      ret no_item id
+    end
+    cents = mul get t_price id q
+    total = add total cents
+    a = open_QuoteReply_lines
+    b = open_QuotedLine_line
+    put_Line_item_id id
+    put_Line_quantity q
+    sub_close b
+    put_QuotedLine_cents cents
+    sub_close a
+  end
+  put_QuoteReply_total_cents total
+  s = ulong 0
+  o = get in_QuoteRequest_token_o 0
+  for i ulong get in_QuoteRequest_token_n 0 bound 16777216
+    s = add s ulong get g_rx add o i
+  end
+  put_QuoteReply_token_sum s
+  ret 0
+end
+
+fn Shop_ListItems c ulong to int
+  first = get in_ListItemsRequest_first 0
+  n = get in_ListItemsRequest_count 0
+  if not known first
+    ret no_item first
+  end
+  put c_next c first
+  put c_left c n
+  ret 0
+end
+
+fn Shop_ListItems_next c ulong to int
+  id = get c_next c
+  n = get c_left c
+  if or eq n 0 gt id ITEMS
+    ret 0
+  end
+  write_item id
+  put c_next c add id 1
+  put c_left c sub n 1
+  ret 1
+end
+
+fn Shop_AddUp_open c ulong to int
+  put c_lines c 0
+  put c_units c 0
+  put c_cents c 0
+  ret 0
+end
+
+fn Shop_AddUp c ulong to int
+  id = get in_Line_item_id 0
+  q = get in_Line_quantity 0
+  if not known id
+    ret no_item id
+  end
+  put c_lines c add get c_lines c 1
+  put c_units c add get c_units c q
+  put c_cents c add get c_cents c mul get t_price id q
+  ret 0
+end
+
+fn Shop_AddUp_end c ulong to int
+  put_Summary_lines get c_lines c
+  put_Summary_units get c_units c
+  put_Summary_total_cents get c_cents c
+  ret 0
+end
+
+fn Shop_Lookup_open c ulong to int
+  ret 0
+end
+
+fn Shop_Lookup c ulong to int
+  id = get in_GetItemRequest_id 0
+  if not known id
+    ret no_item id
+  end
+  msg_open
+  write_item id
+  if not msg_data
+    ret -1
+  end
+  ret 0
+end
+
+fn Shop_Lookup_end c ulong to int
+  ret 0
+end
