@@ -302,7 +302,7 @@ SERVER_CPUS=0,1 LOAD_CPUS=2-3 LANGS="go rust" ROUNDS=9 SECONDS_EACH=0.8 bash ben
 ```
 
 - **Expected pass criteria:** `check.sh` ends with `STARPC_CHECK PASS`. `vs-starpc.sh` prints `every reply byte matches` for each server and `0 of the failures involve Omega`. Every line of the race shows `errors 0`.
-- **Honest scope notes:** Go leads two-way messages on one core. On two cores a single Omega process loses them to Go, Rust and C++. ARM64 is `NOT_RUN`.
+- **Honest scope notes:** Omega finishes the most calls on every method, but C++ has the quicker middle reply on some. ARM64 is `NOT_RUN`.
 
 ---
 

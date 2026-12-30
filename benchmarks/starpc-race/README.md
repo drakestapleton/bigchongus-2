@@ -32,6 +32,7 @@ For your own service, run `omega-proto server < my.proto > my.gen.om`, write one
 2026-12-30, x86-64, starpc commit `3c2f9e66`, every language built from a fresh download:
 
 - **Reply bytes:** PASS. Omega and all six starpc servers send exactly the same bytes for all five methods.
+- **Shared memory:** PASS. The total is exact with four workers, and a missing lock is caught.
 - **Pairings:** PASS, 49 of 49, 13 of them with Omega.
 - **Hostile and large input:** PASS, 38 of 38 (9.9 MB messages, slow readers, 4,000 damaged calls, 900 open calls).
 - **Every protobuf type:** PASS. 1,000 random messages came back identical to Google's library, and damaged ones were accepted or
@@ -52,42 +53,66 @@ Go 1.27.5, Rust 1.100.1, Blood 0.0.26, C++ with CMake's Release setting, Node 22
 
 | Method | Omega | Go | Rust | C++ | Blood | Python | TypeScript |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| GetItem | **63,519** | 32,724 | 32,992 | 14,755 | 7,424 | 5,625 | 2,362 |
-| Quote, 10 nested lines | **57,602** | 27,610 | 32,710 | 12,496 | 7,356 | 5,175 | 2,256 |
-| AddUp, 20 requests streamed in | **55,950** | 26,400 | 17,602 | 11,932 | 6,194 | 2,358 | 1,825 |
-| ListItems, 100 replies streamed out | **19,308** | 3,366 | 2,209 | 2,240 | 1,945 | 406 | 274 |
-| Lookup, two-way messages | 82,719 | **94,401** | 64,631 | 57,660 | 25,422 | 24,679 | 14,449 |
+| GetItem | **115,369** | 33,138 | 36,446 | 16,866 | 8,370 | 5,625 | 2,502 |
+| Quote, 10 nested lines | **105,258** | 28,908 | 34,802 | 12,179 | 7,760 | 5,025 | 2,542 |
+| AddUp, 20 requests streamed in | **90,896** | 27,300 | 17,706 | 13,294 | 6,050 | 2,475 | 2,146 |
+| ListItems, 100 replies streamed out | **19,661** | 2,966 | 2,434 | 2,359 | 2,178 | 375 | 296 |
+| Lookup, two-way messages | **189,279** | 98,352 | 63,918 | 58,530 | 25,595 | 23,641 | 15,446 |
 
 **Server on two cores:**
 
-| Method | Omega | Omega, 2 processes | Go | Rust | C++ | Blood | Python | TypeScript |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| GetItem | **79,566** | 62,424 | 49,806 | 46,020 | 13,319 | 11,071 | 5,522 | 3,018 |
-| Quote | **74,542** | 66,910 | 41,865 | 49,664 | 12,330 | 11,639 | 4,664 | 2,680 |
-| AddUp | 68,268 | **69,855** | 40,759 | 30,195 | 13,070 | 8,780 | 2,160 | 1,949 |
-| ListItems | 18,492 | **33,625** | 5,711 | 4,379 | 3,830 | 2,518 | 360 | 232 |
-| Lookup | 87,169 | **358,490** | 143,028 | 127,854 | 129,520 | 38,308 | 22,752 | 12,071 |
+| Method | Omega | Go | Rust | C++ | Blood | Python | TypeScript |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GetItem | **99,024** | 53,350 | 63,290 | 14,559 | 12,821 | 5,880 | 3,958 |
+| Quote | **100,479** | 45,829 | 54,549 | 15,000 | 11,760 | 5,520 | 3,504 |
+| AddUp | **102,522** | 44,596 | 31,388 | 14,831 | 11,026 | 2,600 | 2,504 |
+| ListItems | **33,609** | 5,456 | 4,415 | 4,024 | 2,812 | 360 | 292 |
+| Lookup | **383,890** | 157,568 | 140,761 | 152,058 | 41,301 | 23,578 | 16,304 |
+
+**Reply times under load,** server on one core, middle and slowest 1%, in microseconds:
+
+| Method | Omega | Go | Rust | C++ |
+| --- | --- | --- | --- | --- |
+| GetItem | **234** / **803** | 882 / 1,716 | 814 / 1,321 | 405 / 2,728 |
+| Quote | 258 / **817** | 986 / 2,020 | 864 / 1,428 | **165** / 19,861 |
+| AddUp | 292 / **926** | 1,054 / 2,116 | 1,673 / 2,705 | **127** / 40,013 |
+| ListItems | 1,479 / **2,143** | 9,528 / 17,342 | 12,316 / 23,291 | **692** / over 100,000 |
+| Lookup | **150** / **390** | 293 / 704 | 465 / 806 | 523 / 1,185 |
 
 **One GetItem at a time, and memory,** server on one core:
 
 | | Omega | Go | Rust | C++ | Blood | Python | TypeScript |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Middle reply time | 36 us | 65 us | 58 us | 48 us | 88 us | 228 us | 397 us |
-| Memory at start | 1.3 MB | 8.4 MB | 6.2 MB | 8.6 MB | 5.6 MB | 32 MB | 59 MB |
-| Memory after the race | 2.0 MB | 14 MB | 7.3 MB | 68 MB | 32 MB | 34 MB | 131 MB |
+| Middle reply time | 25 us | 65 us | 55 us | 52 us | 89 us | 228 us | 373 us |
+| Memory at start | 1.4 MB | 8.2 MB | 6.2 MB | 8.7 MB | 5.5 MB | 32 MB | 59 MB |
+| Memory after the race | 2.0 MB | 14 MB | 7.3 MB | 73 MB | 32 MB | 34 MB | 130 MB |
 
 How to read it:
 
-- **Go wins two-way messages on one core,** by about 14%, though the ranges overlap.
-- **On two cores a single Omega process loses two-way messages** to Go, Rust and C++, because it runs on one core. Two Omega
-  processes win it, but they share no memory, and the others do.
+- **Omega finishes the most calls on every method,** on one core and on two.
+- **C++ still has the quicker middle reply on some methods:** Quote, AddUp and ListItems on one core, and GetItem, Quote and
+  AddUp on two. It serves a few callers at once and leaves the rest waiting, so its slowest 1% wait about 20
+  milliseconds or more there, and it finishes far fewer calls. Serving the newest callers first brought Omega close to it or
+  past it, but cost 15 to 20% of Omega's speed. I kept the speed.
+- **The second core adds little to Omega's single calls.** GetItem was slower than on one core. The callers have only two
+  cores left in that race, and in short tests one Omega worker was as fast as two, so the callers are probably the limit.
+- **Omega looks for work before it sleeps,** for up to a tenth of a millisecond. An idle server uses no processor time. With one
+  caller at a time on two cores, though, it uses more processor time for each call than Rust (71 against 51 us).
+- **Two-way messages gain most from answering together.** The server times its own sends to learn which calls share a receiver,
+  and answers those back to back. My race program has three caller threads with about 11 calls each. In short tests with
+  one caller thread and 32 calls, my first version was about 20% faster than this one, and both beat Go.
 - **ListItems is a design difference.** Omega gathers a stream's replies into one send. starpc sends each one by itself.
-- **Under load, C++ answers its middle single call sooner** than Omega (433 against 460 us for GetItem on one core), but its
-  slowest 1% wait far longer and it finishes fewer calls.
 - **starpc does more.** Its libraries carry features this folder lacks, listed below.
-- **We wrote the Shop programs for the other languages,** on starpc's libraries. Its authors might write faster ones. The Rust
+- **I wrote the Shop programs for the other languages,** on starpc's libraries. Its authors might write faster ones. The Rust
   server, for one, starts a task for each connection.
 - **It is a shared cloud machine.** Medians moved by up to about 30% between runs. Every range and delay is in `results/`.
+
+## How the Omega server uses its cores
+
+It starts one worker for each core it may use. The workers are set up alike before the first call, then each owns the calls the
+system hands it and never passes a message to another. Memory they do share is 65,536 words, reached with `shared_get` and
+`shared_put`. `hold` and `let_go` are a spin lock around them. `tests/together/` has four workers add to one number: the total
+comes out exact, and with the lock taken out the same check fails.
 
 ## What is missing
 
@@ -95,7 +120,7 @@ How to read it:
 - In `.proto` files: proto2, groups, extensions, and imports other than `google/protobuf/empty.proto`. A repeated field holds
   up to 65,536 values.
 - A handler that traps ends the whole server process, and a handler must not block.
-- One process holds up to 1,023 open calls.
+- Each worker holds up to 1,023 open calls. Shared words are plain numbers: anything bigger is up to the handler.
 - A real network, ARM64 and macOS are `NOT_RUN`. The speed of the Omega client was not measured.
 
 ## Credits and licences
