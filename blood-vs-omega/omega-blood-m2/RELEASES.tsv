@@ -1,0 +1,10 @@
+# The exact file each named Omega release makes from blood.cpp b725c792. repro.sh reads this table.
+# A release only passes with its own file. A compiler that is not listed must make the 2.1.3 file, as before.
+# To add a release: build with its published omc on Linux arm64, Linux x86-64 and macOS, check that all make one file, add its lines.
+# release	compiler for	omc sha256	omega_blood bytes	omega_blood sha256
+2.1-blood	linux-arm64	17410cfee6b1e65bfea3e255132af1c236488a3875a52ae4d4b528e1211170ef	330432	62267f746e3a47a4a5b4a85faae059cc26faa99472dcc36723748225a68aeb93
+2.1-blood	macos-arm64	45650adbf0f81c2b1c3b28a7130e57d1db5382ba46a2acaf2d15e698e6bdf364	330432	62267f746e3a47a4a5b4a85faae059cc26faa99472dcc36723748225a68aeb93
+2.1.3	linux-arm64	e972431d503df779f6e9d7d0813af2945097e2f4478b6ca5acf465c0afa0ca67	330432	62267f746e3a47a4a5b4a85faae059cc26faa99472dcc36723748225a68aeb93
+2.1.3	macos-arm64	42055299e2b59ab87a264a34f345034dde1bd99f3b59a99749bab37690d1efde	330432	62267f746e3a47a4a5b4a85faae059cc26faa99472dcc36723748225a68aeb93
+2.1.4	linux-arm64	952ca536b931865fafb84cb7b38933331daeb1fdb5bf8cafb974f9715a1f621d	330432	f878dbdad55217e76e3af4fc9656e8655ee7558bd63b607b67f7416114620a26
+2.1.4	macos-arm64	208cf56cb944294dccf4c901723fe13e2a54205a29ed314c304823205a0a4390	330432	f878dbdad55217e76e3af4fc9656e8655ee7558bd63b607b67f7416114620a26
