@@ -1,0 +1,63 @@
+
+addup open=32  (median of 9)
+  omega           55950/s [47520-62521]  p50    515.8us p99   1102.5us  server cpu   17.7us/call  errors 0
+  go              26400/s [17079-28561]  p50   1069.0us p99   2220.5us  server cpu   37.2us/call  errors 0
+  rust            17602/s [15230-19481]  p50   1671.5us p99   2566.2us  server cpu   56.5us/call  errors 0
+  cpp             11932/s [10636-15214]  p50    208.8us p99  25049.8us  server cpu   77.8us/call  errors 0
+  blood            6194/s [5324-6991]  p50   4656.5us p99   9490.2us  server cpu  165.5us/call  errors 0
+  python           2358/s [1751-2768]  p50  12382.8us p99  22579.5us  server cpu  421.9us/call  errors 0
+  ts               1825/s [1689-2468]  p50  14580.8us p99  36767.5us  server cpu  554.6us/call  errors 0
+
+getitem open=1  (median of 9)
+  omega           18319/s [16594-20720]  p50     35.8us p99     93.2us  server cpu   25.0us/call  errors 0
+  cpp             14764/s [13316-15442]  p50     48.2us p99    179.2us  server cpu   52.2us/call  errors 0
+  rust            13141/s [12391-13468]  p50     58.2us p99    140.5us  server cpu   48.9us/call  errors 0
+  go              12715/s [12058-13232]  p50     65.0us p99    200.8us  server cpu   59.1us/call  errors 0
+  blood            9646/s [7561-9970]  p50     87.8us p99    186.0us  server cpu   97.6us/call  errors 0
+  python           3896/s [3682-4066]  p50    227.5us p99    497.5us  server cpu  250.5us/call  errors 0
+  ts               1442/s [1366-1545]  p50    397.2us p99   6167.5us  server cpu  698.7us/call  errors 0
+
+getitem open=32  (median of 9)
+  omega           63519/s [61886-68126]  p50    460.2us p99   1073.0us  server cpu   15.2us/call  errors 0
+  rust            32992/s [27239-36146]  p50    890.8us p99   1894.8us  server cpu   29.5us/call  errors 0
+  go              32724/s [28199-33935]  p50    884.5us p99   1815.0us  server cpu   31.6us/call  errors 0
+  cpp             14755/s [12851-17272]  p50    432.8us p99   3616.0us  server cpu   61.7us/call  errors 0
+  blood            7424/s [6420-7811]  p50   3825.2us p99   8994.2us  server cpu  134.9us/call  errors 0
+  python           5625/s [5234-6646]  p50   5091.2us p99  11646.8us  server cpu  175.1us/call  errors 0
+  ts               2362/s [2009-2690]  p50  10667.8us p99  37913.8us  server cpu  453.3us/call  errors 0
+
+listitems open=32  (median of 9)
+  omega           19308/s [17202-21189]  p50   1492.5us p99   2387.2us  server cpu   51.0us/call  errors 0
+  go               3366/s [1336-3651]  p50   8529.2us p99  16187.2us  server cpu  299.1us/call  errors 0
+  cpp              2240/s [1886-2415]  p50    801.8us p99  99999.8us  server cpu  462.8us/call  errors 0
+  rust             2209/s [2039-2640]  p50  13115.5us p99  24682.5us  server cpu  459.0us/call  errors 0
+  blood            1945/s [1490-2401]  p50  13678.0us p99  39167.0us  server cpu  507.6us/call  errors 0
+  python            406/s [375-450]  p50  76565.2us p99  85186.0us  server cpu 2597.4us/call  errors 0
+  ts                274/s [244-286]  p50  99999.8us p99  99999.8us  server cpu 3976.4us/call  errors 0
+
+lookup open=32  (median of 9)
+  go              94401/s [87252-104332]  p50    307.8us p99    724.0us  server cpu   10.6us/call  errors 0
+  omega           82719/s [76840-99669]  p50    349.8us p99    713.2us  server cpu   12.1us/call  errors 0
+  rust            64631/s [57628-67064]  p50    459.2us p99    822.8us  server cpu   15.4us/call  errors 0
+  cpp             57660/s [51834-60274]  p50    525.5us p99   1202.8us  server cpu   17.5us/call  errors 0
+  blood           25422/s [22790-25981]  p50   1141.8us p99   2063.0us  server cpu   39.4us/call  errors 0
+  python          24679/s [21818-27688]  p50   1183.5us p99   1753.0us  server cpu   41.0us/call  errors 0
+  ts              14449/s [10535-15802]  p50   1729.5us p99   6791.2us  server cpu   71.1us/call  errors 0
+
+quote open=32  (median of 9)
+  omega           57602/s [53230-60671]  p50    501.5us p99   1154.2us  server cpu   16.9us/call  errors 0
+  rust            32710/s [24809-34590]  p50    906.5us p99   1671.2us  server cpu   30.6us/call  errors 0
+  go              27610/s [23892-28669]  p50   1019.5us p99   2289.8us  server cpu   35.7us/call  errors 0
+  cpp             12496/s [9886-13966]  p50    191.2us p99   7090.0us  server cpu   78.7us/call  errors 0
+  blood            7356/s [6335-8018]  p50   3933.8us p99   8752.0us  server cpu  137.1us/call  errors 0
+  python           5175/s [3825-5555]  p50   5701.5us p99  14709.8us  server cpu  193.6us/call  errors 0
+  ts               2256/s [1894-2949]  p50  12134.2us p99  44725.0us  server cpu  502.0us/call  errors 0
+
+start ms / memory kB at start / after
+  omega           3.1     1344     2024
+  go              8.8     8368    14028
+  rust            5.8     6216     7276
+  ts             68.5    59356   130772
+  cpp             6.3     8644    68412
+  python        119.7    32092    33664
+  blood           4.9     5584    31704

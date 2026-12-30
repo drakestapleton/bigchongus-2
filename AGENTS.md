@@ -288,6 +288,22 @@ bash chongus.sh energy
 # The loopback and comparator steps need seed/net + seed/json from omega-mv (see verify.sh)
 ```
 
+### 2.12 starpc Race (`benchmarks/starpc-race/`)
+
+Pure-Omega server, client and `.proto` reader for [starpc](https://github.com/aperturerobotics/starpc)'s wire format, checked and raced against starpc's Go, Rust, TypeScript, C++, Python and Blood. Linux only.
+
+```bash
+# Omega side alone, no download (needs python3)
+bash benchmarks/starpc-race/check.sh
+
+# Against starpc at a pinned commit (needs git, gcc, python3, 4 CPUs, and the tools of each language you want)
+LANGS="go rust" ROUNDS=9 SECONDS_EACH=0.8 bash benchmarks/starpc-race/vs-starpc.sh
+SERVER_CPUS=0,1 LOAD_CPUS=2-3 LANGS="go rust" ROUNDS=9 SECONDS_EACH=0.8 bash benchmarks/starpc-race/vs-starpc.sh
+```
+
+- **Expected pass criteria:** `check.sh` ends with `STARPC_CHECK PASS`. `vs-starpc.sh` prints `every reply byte matches` for each server and `0 of the failures involve Omega`. Every line of the race shows `errors 0`.
+- **Honest scope notes:** Go leads two-way messages on one core. On two cores a single Omega process loses them to Go, Rust and C++. ARM64 is `NOT_RUN`.
+
 ---
 
 ## 3. Recording Live Side-by-Side Terminal Videos
