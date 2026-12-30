@@ -14,9 +14,11 @@ What is here:
 - `cpu_wheel_faithful.om`: **my fastest sieve, and it plays by the rules.** A 2/3/5 wheel that only stores numbers
   that could be prime. Every pass makes a new `WheelSieve`, with flag memory taken at run time and sized to the
   limit. 7, 11 and 13 are marked first. Every other prime is found in the sieve itself. The patterns of the
-  primes below 350 are marked out again in each pass, then the sieve is written block by block as the OR of those
+  primes below 240 are marked out again in each pass, then the sieve is written block by block as the OR of those
   patterns. Larger primes are crossed off one multiple at a time. No prime list or pattern is in the source, and
   none outlives its pass. It prints `algorithm=wheel,faithful=yes`.
+- `cpu_wheel_v16.om`, `cpu_wheel_v32.om`: the loops over whole vectors of `cpu_wheel_faithful.om`, 16 or 32 bytes at a time.
+  They do the same work. `build.sh` takes the 32-byte one on x86-64 with AVX2 and the 16-byte one everywhere else.
 - `cpu_wheel30.om`: the older wheel. It reuses one fixed buffer, so it prints `algorithm=wheel,faithful=no`.
 - `cpu_faithful.om`: the base algorithm by the rules. One bit per odd number, each composite cleared by its
   own store, a new `PrimeSieve` for every pass, its memory taken at run time and sized to the limit. It prints
@@ -42,7 +44,7 @@ You need the Omega compiler, `omc`, on Linux aarch64. From this folder:
     bash build.sh wheel_faithful ./wheel_faithful && ./wheel_faithful --limit 1000000 --min-seconds 5
     bash build.sh faithful ./faithful && ./faithful --limit 1000000 --min-seconds 5
 
-Set `OMC=path/to/omc` if it is not on your PATH.
+Set `OMC=path/to/omc` if it is not on your PATH. `VEC=16` or `VEC=32` overrides the vector choice of `wheel_faithful`.
 
 Options: `--limit N` (default 1000000; these entries hold up to about 134 million), `--min-seconds S` (default 5),
 `--bitmap-out PATH`, `--report-out PATH`, `--audit-passes K`. Exit code 0 is success, 2 is an execution failure
@@ -74,29 +76,30 @@ Blood and C++ entries from their authors, checks our answers, and races everythi
 ## Measured
 
 Verified on 2026-12-30 (UTC), DGX Spark, one Cortex-X925 core, limit 1,000,000, median of 5 runs of 5 s,
-entries alternated on the same core. Nothing else ran on that core; small jobs ran on others. Omega 2.1.3,
+entries alternated on the same core. Other jobs were running on the machine (load 2.7 to 4.9 on 20 cores). Omega 2.1.3,
 Blood 0.0.26, clang 18.1.3:
 
 | Entry | Algorithm | Faithful | Passes per second |
 | --- | --- | --- | --- |
-| **Omega `cpu_wheel_faithful`** | wheel | yes | **22,475** |
-| Omega `cpu_wheel30` | wheel | no | 17,548 |
-| Blood `PrimeBlood/solution_1`, wheel | wheel | yes | 16,363 |
-| Omega `cpu_fast` | other | no | 8,835 |
-| Blood `PrimeBlood/solution_1`, odd | other | yes | 8,804 |
-| **Omega `cpu_faithful`** | base | yes | **3,402** |
-| C++ `PrimeCPP/solution_1` | base | yes | 3,021 |
-| Omega `cpu_base` | base | no | 1,817 |
+| **Omega `cpu_wheel_faithful`** | wheel | yes | **25,662** |
+| Omega `cpu_wheel30` | wheel | no | 17,549 |
+| Blood `PrimeBlood/solution_1`, wheel | wheel | yes | 16,236 |
+| Omega `cpu_fast` | other | no | 8,834 |
+| Blood `PrimeBlood/solution_1`, odd | other | yes | 8,826 |
+| **Omega `cpu_faithful`** | base | yes | **3,404** |
+| C++ `PrimeCPP/solution_1` | base | yes | 3,015 |
+| Omega `cpu_base` | base | no | 1,816 |
 
 How to read it:
 
-- **Wheel against wheel, both by the rules,** Omega is about 37% ahead of Blood. Its slowest run beat Blood's fastest.
+- **Wheel against wheel, both by the rules,** Omega is about 58% ahead of Blood. Its slowest run beat Blood's fastest.
 - **Base against base, both by the rules,** Omega is about 13% ahead of the C++ entry.
 - **The design choices differ.** Blood marks each small prime over the whole sieve in turn. Mine marks them all in one pass,
-  512 bytes at a time, so the work stays in registers and the nearest cache. The pattern size and the cutoff at 350 were
+  512 bytes at a time, so the work stays in registers and the nearest cache. The pattern size and the cutoff at 240 were
   picked by a short test on this same machine, and that favours it here.
-- **Blood is still ahead on Intel.** On a cloud Intel machine at 2.3 GHz Blood's wheel makes about 19,000 passes a second and
-  this one about 13,000. That machine was shared and noisy, so read those two as rough. The table is one machine and one core type.
+- **On Intel it is not a win yet.** On a shared cloud Intel machine, built with Omega 2.1.3, this sieve's best of 4 runs was
+  19,052 passes a second and Blood's 19,501; the medians were 13,647 and 15,116. The machine was noisy, so read those as
+  rough. The table is one machine and one core type.
 
 The labels of the Blood and C++ entries are the ones their authors print. I did not audit them.
 
