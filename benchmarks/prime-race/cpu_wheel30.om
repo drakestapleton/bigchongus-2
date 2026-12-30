@@ -1,0 +1,297 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note aien-cpu-wheel30: 2/3/5 wheel sieve in pure seeded OM-2, one thread. This is a WHEEL entry:
+note compare it with other wheel sieves, not with base (odd-only) ones.
+note Our fastest sieve. Labelled faithful=no: it reuses one fixed buffer instead of allocating per pass.
+note Storage: 1 bit per candidate (numbers coprime to 30), 8 bits per 30 numbers, set = composite.
+note The bit of a candidate n is n*4/15, so one u64 word covers 240 numbers.
+note Every pass rebuilds everything from the sieve itself: no stored prime list or stored pattern.
+note A prime marks the same pattern every p words. The first few small primes are built by tiling the
+note sieve, the rest OR their p-word patterns in, four per pass. Large primes are crossed off from p*p:
+note for each wheel residue, streams that step p words and so keep one fixed mask.
+note Same entry points as cpu_base.om, so prime_race_impl.om and the host test run unchanged.
+
+note the labels this entry prints
+text pr_t_line_pfx "aien-cpu-wheel30;"
+text pr_t_line_sfx ";algorithm=wheel,faithful=no,bits=1"
+text pr_t_j_head "{\n  \"schema\": \"aien-prime-race/impl-report/v1\",\n  \"impl\": \"cpu-wheel30\",\n  \"label\": \"aien-cpu-wheel30\",\n  \"algorithm\": \"wheel\",\n  \"faithful\": \"no\",\n  \"bits\": 1,\n  \"threads\": "
+
+const CPU_MAX_WORDS ulong 1048576
+note must stay below 240: candidates under 289 are settled by 7, 11 and 13 alone
+const WH_PAT_BELOW ulong 64
+
+global cpu_comp ulong 1048576
+global cpu_exp ulong 1048576
+global wh_pat ulong 4096
+global wh_pend ulong 4
+global cpu_limit ulong 1
+global cpu_nwords ulong 1
+global cpu_ready int 1
+
+note the eight residues 1 7 11 13 17 19 23 29, one per byte
+fn wh_res i ulong to ulong inline
+  ret and shr 0x1d1713110d0b0701 shl i 3 255
+end
+
+note distance from a candidate to the next candidate
+fn wh_gap m ulong to ulong inline
+  i = div mul rem m 30 4 15
+  ret and shr 0x0206040204020406 shl i 3 255
+end
+
+fn wh_bit n ulong to ulong inline
+  ret div mul n 4 15
+end
+
+note cross off bit k, k+stride, ... below end
+fn wh_stream pos ulong stride ulong stop ulong to void
+  k = pos
+  three = mul stride 3
+  while lt add k three stop bound 9223372036854775807
+    for j ulong 4 unroll
+      put cpu_comp shr k 6 or get cpu_comp shr k 6 shl ulong 1 and k 63
+      k = add k stride
+    end
+  end
+  while lt k stop bound 9223372036854775807
+    put cpu_comp shr k 6 or get cpu_comp shr k 6 shl ulong 1 and k 63
+    k = add k stride
+  end
+end
+
+note repeat the first from words up to word upto
+fn wh_tile from ulong upto ulong to void
+  i = from
+  j = ulong 0
+  while lt i upto bound 9223372036854775807
+    put cpu_comp i get cpu_comp j
+    i = add i 1
+    j = add j 1
+  end
+end
+
+note all multiples of p (p itself included) in words 0 .. words-1
+fn wh_mark_all p ulong words ulong to void
+  m = ulong 1
+  end_bit = shl words 6
+  stride = shl p 3
+  for i ulong 8
+    m = wh_res i
+    wh_stream wh_bit mul p m stride end_bit
+  end
+end
+
+note one period of p (p words) at wh_pat[off], repeated far enough that a 512-word block read from any
+note phase never has to wrap
+fn wh_pat_build p ulong off ulong to void
+  for i ulong p bound 9223372036854775807
+    put wh_pat add off i 0
+  end
+  stride = shl p 3
+  end_bit = shl p 6
+  for i ulong 8
+    k = wh_bit mul p wh_res i
+    while lt k end_bit bound 9223372036854775807
+      w = add off shr k 6
+      put wh_pat w or get wh_pat w shl ulong 1 and k 63
+      k = add k stride
+    end
+  end
+  j = off
+  a = add off p
+  stop = add a 520
+  while lt a stop bound 9223372036854775807
+    put wh_pat a get wh_pat j
+    a = add a 1
+    j = add j 1
+  end
+end
+
+note OR the patterns of the n waiting primes (1 to 4) into the sieve in one pass. ORing a pattern twice
+note changes nothing, so empty places take the first prime again. Works in groups of 8 words and may
+note run up to 7 words past nw, which nothing reads.
+fn wh_pat_flush n ulong nw ulong to void
+  if eq n 0
+    ret
+  end
+  for s ulong 4
+    if ge s n
+      put wh_pend s get wh_pend 0
+    end
+    wh_pat_build get wh_pend s shl s 10
+  end
+  i = ulong 0
+  while lt i nw bound 9223372036854775807
+    a = rem i get wh_pend 0
+    b = add 1024 rem i get wh_pend 1
+    c = add 2048 rem i get wh_pend 2
+    d = add 3072 rem i get wh_pend 3
+    stop = add i 512
+    if gt stop nw
+      stop = nw
+    end
+    w = i
+    while lt w stop bound 9223372036854775807
+      for t ulong 8 unroll
+        put cpu_comp add w t or get cpu_comp add w t or or get wh_pat add a t get wh_pat add b t or get wh_pat add c t get wh_pat add d t
+      end
+      w = add w 8
+      a = add a 8
+      b = add b 8
+      c = add c 8
+      d = add d 8
+    end
+    i = add i 512
+  end
+end
+
+note cross off pos, pos+stride, pos+2*stride, pos+3*stride and on every p words from each: the mask
+note of each of the four stays the same
+fn wh_quad pos ulong p ulong nw ulong to void
+  stride = shl p 3
+  a = shr pos 6
+  ma = shl ulong 1 and pos 63
+  k = add pos stride
+  b = shr k 6
+  mb = shl ulong 1 and k 63
+  k = add k stride
+  c = shr k 6
+  mc = shl ulong 1 and k 63
+  k = add k stride
+  d = shr k 6
+  md = shl ulong 1 and k 63
+  while lt d nw bound 9223372036854775807
+    put cpu_comp a or get cpu_comp a ma
+    put cpu_comp b or get cpu_comp b mb
+    put cpu_comp c or get cpu_comp c mc
+    put cpu_comp d or get cpu_comp d md
+    a = add a p
+    b = add b p
+    c = add c p
+    d = add d p
+  end
+  if lt a nw
+    put cpu_comp a or get cpu_comp a ma
+  end
+  if lt b nw
+    put cpu_comp b or get cpu_comp b mb
+  end
+  if lt c nw
+    put cpu_comp c or get cpu_comp c mc
+  end
+end
+
+note large prime: from p*p, the eight multipliers coprime to 30 starting at p
+fn wh_cross p ulong nw ulong to void
+  m = p
+  half = shl p 5
+  for i ulong 8
+    k = wh_bit mul p m
+    wh_quad k p nw
+    wh_quad add k half p nw
+    m = add m wh_gap m
+  end
+end
+
+fn cpu_setup limit ulong to int
+  nw = pr_words64 limit
+  if gt nw CPU_MAX_WORDS
+    ret -1
+  end
+  put cpu_limit 0 limit
+  put cpu_nwords 0 nw
+  put cpu_ready 0 1
+  ret 0
+end
+
+fn cpu_pass limit ulong to int
+  if gt pr_words64 limit CPU_MAX_WORDS
+    ret -1
+  end
+  put cpu_limit 0 limit
+  nw = add div limit 240 1
+  put cpu_nwords 0 nw
+  put cpu_comp 0 0
+  filled = ulong 1
+  restore = ulong 0
+  waiting = ulong 0
+  p = ulong 7
+  while le mul p p limit bound 9223372036854775807
+    k = wh_bit p
+    if ge p WH_PAT_BELOW
+      note every waiting pattern must be in before candidates from 289 up are tested
+      wh_pat_flush waiting nw
+      waiting = 0
+    end
+    if eq and shr get cpu_comp shr k 6 and k 63 1 0
+      if lt p WH_PAT_BELOW
+        restore = or restore shl ulong 1 k
+        if and lt filled nw le mul filled p nw
+          upto = mul filled p
+          wh_tile filled upto
+          wh_mark_all p upto
+          filled = upto
+        else
+          wh_tile filled nw
+          filled = nw
+          put wh_pend waiting p
+          waiting = add waiting 1
+          note 7, 11 and 13 are never made to wait
+          if or eq waiting 4 lt p 17
+            wh_pat_flush waiting nw
+            waiting = 0
+          end
+        end
+      else
+        wh_tile filled nw
+        filled = nw
+        wh_cross p nw
+      end
+    end
+    p = add p wh_gap p
+  end
+  wh_tile filled nw
+  wh_pat_flush waiting nw
+  note patterns crossed off their own prime; put those back, and 1 is not prime
+  put cpu_comp 0 or and get cpu_comp 0 not restore 1
+  ret 0
+end
+
+note canonical answer: bit k set iff 2k+1 is prime, k below (limit+1)/2
+fn cpu_export limit ulong to int
+  if or eq get cpu_ready 0 0 ne get cpu_limit 0 limit
+    ret -1
+  end
+  ow = pr_words64 limit
+  for w ulong ow bound 9223372036854775807
+    put cpu_exp w 0
+  end
+  if ge limit 3
+    put cpu_exp 0 or get cpu_exp 0 2
+  end
+  if ge limit 5
+    put cpu_exp 0 or get cpu_exp 0 4
+  end
+  nw = get cpu_nwords 0
+  for w ulong nw bound 9223372036854775807
+    x = not get cpu_comp w
+    for b ulong 64
+      if ne and shr x b 1 0
+        n = add add mul w 240 mul shr b 3 30 wh_res and b 7
+        if le n limit
+          k = shr n 1
+          put cpu_exp shr k 6 or get cpu_exp shr k 6 shl ulong 1 and k 63
+        end
+      end
+    end
+  end
+  ret 0
+end
+
+fn cpu_get_export_word idx ulong to ulong
+  ret get cpu_exp idx
+end
+
+fn cpu_threads to ulong
+  ret 1
+end

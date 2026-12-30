@@ -6,6 +6,11 @@ note that set many bits in one store, so it is labelled algorithm=other, faithfu
 note Storage: 1 bit per odd number, bit k <-> number 2k+1, inverted (set = composite).
 note Concatenated after bench/prime_race/prime_race_impl.om.
 
+note the labels this entry prints
+text pr_t_line_pfx "aien-cpu-omega-fast;"
+text pr_t_line_sfx ";algorithm=other,faithful=no,bits=1"
+text pr_t_j_head "{\n  \"schema\": \"aien-prime-race/impl-report/v1\",\n  \"impl\": \"cpu-omega-fast\",\n  \"label\": \"aien-cpu-omega-fast\",\n  \"algorithm\": \"other\",\n  \"faithful\": \"no\",\n  \"bits\": 1,\n  \"threads\": "
+
 const CPU_MAX_WORDS ulong 1048576
 
 global cpu_comp ulong 1048576
