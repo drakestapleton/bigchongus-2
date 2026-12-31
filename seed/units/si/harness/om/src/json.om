@@ -1054,9 +1054,6 @@ fn json_sse_reset_fields to void
   put g_sse_delta_tc_args_len ulong 0 ulong 0
   put g_sse_delta_tc_idx ulong 0 long 0
   put g_sse_delta_has_tc ulong 0 ulong 0
-  put g_sse_comp_tokens ulong 0 long -1
-  put g_sse_decode_ms_x100 ulong 0 long -1
-  put g_sse_arboris_hit_x100 ulong 0 long -1
 end
 
 fn json_parse_tc0 tc0 ulong lim ulong to void
@@ -1114,6 +1111,19 @@ fn json_parse_delta_obj d0 ulong lim ulong to void
   end
 end
 
+note Times and counts describe a response, even when they arrive in separate events.
+fn json_timing_count tp ulong lim ulong key view uchar * to long
+  ok = new long 1 0
+  k = json_find_key tp lim key
+  if ge k long 0
+    v = json_extract_long bitcast ulong k lim ok
+    if and eq get ok ulong 0 long 1 ge v long 0
+      ret v
+    end
+  end
+  ret long -1
+end
+
 fn json_parse_scan_meta p ulong lim ulong to void
   ok = new long 1 0
   up = json_find_key p lim t_json_k_usage
@@ -1128,7 +1138,27 @@ fn json_parse_scan_meta p ulong lim ulong to void
   end
   tp = json_find_key p lim t_json_k_timings
   if ge tp long 0
-    dmp = json_find_key bitcast ulong tp lim t_json_k_decms
+    t = bitcast ulong tp
+    rp = json_find_key t lim t_json_k_read_rate
+    if ge rp long 0
+      put g_sse_read_x100 ulong 0 json_extract_x100 bitcast ulong rp lim
+    end
+    dp = json_find_key t lim t_json_k_decode_rate
+    if ge dp long 0
+      put g_sse_rate_x100 ulong 0 json_extract_x100 bitcast ulong dp lim
+    end
+    np = json_timing_count t lim t_json_k_prompt_n
+    if ge np long 0
+      put g_sse_prompt_n ulong 0 np
+    end
+    nc = json_timing_count t lim t_json_k_cache_n
+    if ge nc long 0
+      put g_sse_cache_n ulong 0 nc
+    end
+    if lt get g_sse_comp_tokens ulong 0 long 0
+      put g_sse_comp_tokens ulong 0 json_timing_count t lim t_json_k_predicted_n
+    end
+    dmp = json_find_key t lim t_json_k_decms
     if ge dmp long 0
       put g_sse_decode_ms_x100 ulong 0 json_extract_x100 bitcast ulong dmp lim
     end

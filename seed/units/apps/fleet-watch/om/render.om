@@ -1,7 +1,7 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note omega-fleet-watch/om/render.om: 100% Zero-JS Pure-OM-2 Server-Rendered HTML5 & Inline SVG Charts
-note Deep-navy 4-strand Interplane/AienOS craft, Daily Morning Digest, 7d/90d/1y trends, Tailnet presence,
+note Deep-navy 4-strand Forge/AienOS craft, Daily Morning Digest, 7d/90d/1y trends, Tailnet presence,
 note Ops & Anonymized Edge Security timeline. Compose after om/heal.om.
 
 note Digest scratch stats per device (8 ulongs: n, sum_cpu, max_cpu, sum_mem, max_mem, max_disk, max_load, max_temp)

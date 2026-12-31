@@ -1,7 +1,7 @@
 om2
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
-note landrec.om: the one place that decides what a native Interplane record may say.
+note landrec.om: the one place that decides what a native Forge record may say.
 note   landrec project NAME BRANCH VISIBILITY OWNER ALIAS NONCE
 note   landrec land NAME BRANCH OLD NEW RECEIPT VERDICT REQUEST
 note   landrec successor NAME OLD NEW PUB REASON

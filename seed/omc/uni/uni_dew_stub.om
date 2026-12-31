@@ -1,0 +1,5 @@
+note SPDX-License-Identifier: MIT
+text udw_unavailable "omc: --dew-backend requires a Linux host\n"
+fn udw_exec to int
+  ret int uc_fail udw_unavailable
+end

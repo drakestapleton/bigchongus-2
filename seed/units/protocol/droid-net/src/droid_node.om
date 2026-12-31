@@ -5,7 +5,7 @@ note Features:
 note   - keygen <prefix>          : generate RFC 8032 Ed25519 droid identity
 note   - selftest                 : verify X25519 + Ed25519 + ChaCha20-Poly1305 + SSRF guard
 note   - patrol <reg> --key <k> --peer <ip:port> : Tier-0 global probe of www.aienos.com,
-note                                interplane.io, and nearest regional droid peer;
+note                                github.com, and    nearest regional droid peer;
 note                                emits Ed25519-signed OMDN01 Omegese receipt frame
 note   - serve <ip:port> --key <k> --allow-peer <mesh.pub> : authenticated OMTN01 droid mesh peer
 
@@ -41,10 +41,10 @@ text dn_srv_l1 "OMDN01 DROID LISTEN ip="
 text dn_srv_l2 " port="
 text dn_srv_l3 " pub="
 text dn_dom_aienos "www.aienos.com"
-text dn_dom_inter "interplane.io"
+text dn_dom_inter "github.com"
 text dn_p_hdr "OMDN01|reg="
 text dn_p_ai "|aienos_ms="
-text dn_p_in "|interplane_ms="
+text dn_p_in "|forge_ms="
 text dn_p_pr "|peer_ms="
 text dn_p_tr "|trit="
 text dn_p_pk "|pk="

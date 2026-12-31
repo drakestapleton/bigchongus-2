@@ -78,7 +78,7 @@ text T_mf "-f"
 text T_mi "-I"
 text T_owner "owner"
 text T_mn "-n"
-text T_ns "interplane"
+text T_ns "forge"
 text T_ms "-s"
 text T_sigsfx ".sig"
 text T_zero "0000000000000000000000000000000000000000"
@@ -107,11 +107,11 @@ text T_capspfx "capsules/"
 text T_omrcsfx ".omrc"
 text T_ominsfx ".omin"
 text T_sshrawpfx "ssh-ed25519"
-text T_vomrcf "an interplane-land 2 OMRC01 proof capsule is missing, tampered, or failed verification: record "
+text T_vomrcf "an OMRC01 proof capsule is missing, tampered, or failed verification: record "
 text T_vnogrant "a landing by a key that no grant covered then: record "
 text T_vgrantc "a record is not a canonical grant or revoke record: record "
 text T_vgrantk "a grant's key is not the key its fingerprint names: record "
-text T_sig1 "interplane-sig 1\nkind "
+text T_sig1 "forge-sig 1\nkind "
 text T_sig2 "\nactor "
 text T_sig3 "\nsubject "
 text T_sig4 "\npayload "
@@ -1039,7 +1039,7 @@ ret 0
 end
 ret pn
 end
-note s_sigst: 0 when sig is a signature over the file msg, purpose interplane, by the key in the file
+note s_sigst: 0 when sig is a signature over the file msg, purpose forge, by the key in the file
 note pub; 1 when it is not; 2 when that could not be asked: a scratch file could not be written, or
 note ssh-keygen could not be started (126, 127), was ended by a signal (256) or never ran (-1)
 fn s_sigst msg view uchar * sig view uchar * pub view uchar * to ulong

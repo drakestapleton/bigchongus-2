@@ -1,0 +1,791 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note seed/omc/uni/uni_apps_os.om: Core Aienux & Core AienOS Embedded App Builders for Unified Rung-6 omc.
+note Library unit (no om2 header, no fn main; all symbols prefixed uapp_ / UAPP_, locals u_*).
+note Composes after: uni_omz and zsource:/zasset: embedded texts; before uni_apps.
+
+const UAPP_AIENUX_SPARK_EFI ulong 96
+const UAPP_AIENUX_SPARK_EFI_QEMU ulong 97
+const UAPP_AIENUX_ALLEN_FW ulong 98
+const UAPP_AIENUX_SPARK_IMAGE ulong 99
+const UAPP_AIENUX_IMAC_IMAGE ulong 100
+const UAPP_AIENUX_MK_QEMU_DISK ulong 101
+const UAPP_AIENUX_SPEC_AUDIT ulong 102
+const UAPP_AIENUX_ALLEN ulong 103
+const UAPP_AIENUX_WATCHDOG ulong 104
+const UAPP_AIENUX_NVME ulong 105
+const UAPP_AIENUX_RTL8127 ulong 106
+const UAPP_AIENUX_TCPD ulong 107
+const UAPP_AIENUX_IMMUNE ulong 108
+const UAPP_AIENUX_IMMUNE_VACCINE ulong 109
+const UAPP_AIENUX_ATLAS ulong 110
+const UAPP_AIENUX_DEBUGGER ulong 111
+const UAPP_AIENUX_PI_REGISTER ulong 112
+const UAPP_AIENOS_SERVE ulong 113
+const UAPP_AIENOS_HUD ulong 114
+const UAPP_AIENOS_FORGE_APP ulong 115
+const UAPP_AIENOS_VERDANT_NEURAL ulong 116
+const UAPP_AIENOS_VERDANT_RASTER ulong 117
+const UAPP_AIENOS_VRAM ulong 118
+const UAPP_AIENOS_AQM ulong 119
+const UAPP_AIENOS_CORTEX ulong 120
+const UAPP_AIENOS_CORTEX_IMPORT ulong 121
+const UAPP_AIENOS_MIND4D ulong 122
+const UAPP_AIENOS_MIND4D_CLI ulong 123
+const UAPP_AIENOS_EVIDENTIA_STORE ulong 124
+const UAPP_AIENOS_PROC ulong 125
+const UAPP_AIENOS_OLLM ulong 126
+const UAPP_AIENOS_OLLM_GB10 ulong 127
+const UAPP_AIENOS_LOOM ulong 128
+const UAPP_AIENOS_IMMORTAL ulong 129
+const UAPP_AIENOS_HALO ulong 130
+const UAPP_AIENOS_HALO_OMSD ulong 131
+const UAPP_AIENOS_EDGE ulong 132
+const UAPP_AIENOS_OMEGA_FIELD ulong 133
+const UAPP_AIENOS_TELEPATHY_MAC ulong 134
+
+note Allowed target bitmask bits: bit 1=a64linux, 2=a64macos, 4=a64efi, 8=x86linux, 16=x86efi
+const UAPP_MASK_A64L ulong 1
+const UAPP_MASK_MAC ulong 2
+const UAPP_MASK_A64E ulong 4
+const UAPP_MASK_X86L ulong 8
+const UAPP_MASK_X86E ulong 16
+const UAPP_MASK_LINUX ulong 9
+const UAPP_MASK_HOST ulong 11
+
+text uapp_n_ax_spark_efi "aienux-spark-efi"
+text uapp_n_ax_spark_qemu "aienux-spark-efi-qemu"
+text uapp_n_ax_allen_fw "aienux-allen-fw"
+text uapp_n_ax_spark_img "aienux-spark-image"
+text uapp_n_ax_imac_img "aienux-imac-image"
+text uapp_n_ax_qemu_disk "aienux-mk-qemu-disk"
+text uapp_n_ax_spec_audit "aienux-spec-audit"
+text uapp_n_ax_allen "aienux-allen"
+text uapp_n_ax_watchdog "aienux-watchdog"
+text uapp_n_ax_nvme "aienux-nvme"
+text uapp_n_ax_rtl8127 "aienux-rtl8127"
+text uapp_n_ax_tcpd "aienux-tcpd"
+text uapp_n_ax_immune "aienux-immune"
+text uapp_n_ax_immune_vac "aienux-immune-vaccine"
+text uapp_n_ax_atlas "aienux-atlas"
+text uapp_n_ax_debugger "aienux-debugger"
+text uapp_n_ax_pi_reg "aienux-pi-register"
+text uapp_n_ao_serve "aienos-serve"
+text uapp_n_ao_hud "aienos-hud"
+text uapp_n_ao_forge_app "aienos-forge-app"
+text uapp_n_ao_vneural "aienos-verdant-neural"
+text uapp_n_ao_vraster "aienos-verdant-raster"
+text uapp_n_ao_vram "aienos-vram"
+text uapp_n_ao_aqm "aienos-aqm"
+text uapp_n_ao_cortex "aienos-cortex"
+text uapp_n_ao_cortex_imp "aienos-cortex-import"
+text uapp_n_ao_mind4d "aienos-mind4d"
+text uapp_n_ao_mind4d_cli "aienos-mind4d-cli"
+text uapp_n_ao_ev_store "aienos-evidentia-store"
+text uapp_n_ao_proc "aienos-proc"
+text uapp_n_ao_ollm "aienos-ollm"
+text uapp_n_ao_ollm_gb10 "aienos-ollm-gb10"
+text uapp_n_ao_loom "aienos-loom"
+text uapp_n_ao_immortal "aienos-immortal"
+text uapp_n_ao_halo "aienos-halo"
+text uapp_n_ao_halo_omsd "aienos-halo-omsd"
+text uapp_n_ao_edge "aienos-edge"
+text uapp_n_ao_ofield "aienos-omega-field"
+text uapp_n_ao_telemac "aienos-telepathy-mac"
+
+text uapp_e_os_tgt "omc: incompatible --target for this embedded Aienux/AienOS app\n"
+text uapp_t_sc_idx "sc_emb_index"
+text uapp_t_sc_css "sc_emb_css"
+text uapp_t_sc_js "sc_emb_js"
+text uapp_t_sc_gl "sc_emb_gl"
+text uapp_t_sa_tsv "sa_emb_tsv"
+text uapp_t_sa_main "sa_emb_main"
+text uapp_t_sa_gb10 "sa_emb_pgb10"
+text uapp_t_sa_qemu "sa_emb_pqemu"
+text uapp_t_sa_e2e "sa_emb_e2e"
+text uapp_t_fn_main_line "fn main to int"
+
+text uapp_catalog_os "\nAienux Bare-Metal Firmware & Disk Tools:\n  aienux-spark-efi        Bare-metal DGX Spark GB10 SPARK.EFI PE32+ kernel and GPU driver image (a64efi)\n  aienux-spark-efi-qemu   Bare-metal 20-core QEMU virt SPARK.EFI PE32+ test firmware image (a64efi)\n  aienux-allen-fw         Bare-metal x86-64 UEFI Allen graphical UI and local runtime firmware (x86efi)\n  aienux-spark-image      Deterministic GPT and FAT32 AArch64 UEFI boot disk image writer\n  aienux-imac-image       Deterministic GPT and FAT32 x86-64 UEFI boot disk image writer\n  aienux-mk-qemu-disk     QEMU virt disk image generator for bare-metal SPARK.EFI testing\n  aienux-spec-audit       SPARK.EFI error-code bijection and trap-safety auditor with embedded spec\n\nAienux OS Daemons, Drivers & Core Utilities:\n  aienux-allen            Hosted Allen UI, courier, scheduler, and local runtime CLI\n  aienux-watchdog         Aienux user-space service watchdog daemon\n  aienux-nvme             Native Pure Seeded Omega NVMe storage transport and CLI\n  aienux-rtl8127          Realtek RTL8127 10GbE hardware probe and driver CLI\n  aienux-tcpd             Native user-space TCP/IPv4/ARP/Ethernet daemon\n  aienux-immune           Omega Immune forensic defense ledger and runtime daemon\n  aienux-immune-vaccine   Omega Immune vaccine signing and verification CLI\n  aienux-atlas            Stage-0 boot verifier and SHA-256 machine contract engine\n  aienux-debugger         Continuous watchdog, metric triage, and JSON-RPC debugger\n  aienux-pi-register      Service registry parser, conflict detector, and renderer\n\nAienOS Desktop, Studio & Verdant Core:\n  aienos-serve            AienOS Studio HTTP/SSE and Forge workspace server with embedded Web UI\n  aienos-hud              Native Apple Silicon macOS AppKit AienOS Studio HUD (a64macos)\n  aienos-forge-app        Native Apple Silicon macOS AppKit AienOS Studio Forge app (a64macos)\n  aienos-verdant-neural   Verdant persistent neural and vTensor compute worker\n  aienos-verdant-raster   Verdant deterministic 16x16 tile PBR software rasterizer\n  aienos-vram             Verdant lossless 4 KiB tensor-page compression codec (VOMV)\n  aienos-aqm              Verdant exact algebraic quantum simulation engine (VOMA)\n\nAienOS Memory, Observatory, Proofs & Verification:\n  aienos-cortex           Live Pure-OM CXLOG001 Cortex Lattice memory server (:18080)\n  aienos-cortex-import    Cortex SQLite and CRC32C archive importer CLI\n  aienos-mind4d           Live OM4D02 4D semantic graph and Artisan surface server (:18140)\n  aienos-mind4d-cli       Standalone OM4D02 semantic graph inspection and query CLI\n  aienos-evidentia-store  Evidentia OMEV02 content-addressed proof store CLI\n  aienos-proc             Omega-Proc OSC1IR binary verifier, capsule checker, and superoptimizer\n\nAienOS Inference, Loom & Immortal:\n  aienos-ollm             Pure-OM CPU LLM training, inference, and OpenAI HTTP/SSE server (:18098)\n  aienos-ollm-gb10        Pure-OM native Blackwell GB10 SM121 ollm training and inference engine\n  aienos-loom             Omega Loom dual numerical composition and Q28 certification engine\n  aienos-immortal         Omega Immortal capability lineage and protected checkpoint verifier\n\nOmega Network, Halo Control & TLS 1.3 Edge:\n  aienos-halo             Omega Halo realm certificate, Turing lease, and OM URI CLI (Linux/macOS)\n  aienos-halo-omsd        Omega Halo signed seed directory verifier and publisher (Linux/macOS)\n  aienos-edge             Pure-OM TLS 1.3 + SNI + HTTP/1.1 reverse-proxy edge worker\n  aienos-omega-field      Omega Field v1.1 zero-copy peer messaging and telemetry daemon\n  aienos-telepathy-mac    Native Apple Silicon macOS Omega Telepathy transport (a64macos)\n"
+
+fn uapp_os_find_id to ulong
+  if uapp_name_eq uapp_n_ax_spark_efi
+    ret UAPP_AIENUX_SPARK_EFI
+  end
+  if uapp_name_eq uapp_n_ax_spark_qemu
+    ret UAPP_AIENUX_SPARK_EFI_QEMU
+  end
+  if uapp_name_eq uapp_n_ax_allen_fw
+    ret UAPP_AIENUX_ALLEN_FW
+  end
+  if uapp_name_eq uapp_n_ax_spark_img
+    ret UAPP_AIENUX_SPARK_IMAGE
+  end
+  if uapp_name_eq uapp_n_ax_imac_img
+    ret UAPP_AIENUX_IMAC_IMAGE
+  end
+  if uapp_name_eq uapp_n_ax_qemu_disk
+    ret UAPP_AIENUX_MK_QEMU_DISK
+  end
+  if uapp_name_eq uapp_n_ax_spec_audit
+    ret UAPP_AIENUX_SPEC_AUDIT
+  end
+  if uapp_name_eq uapp_n_ax_allen
+    ret UAPP_AIENUX_ALLEN
+  end
+  if uapp_name_eq uapp_n_ax_watchdog
+    ret UAPP_AIENUX_WATCHDOG
+  end
+  if uapp_name_eq uapp_n_ax_nvme
+    ret UAPP_AIENUX_NVME
+  end
+  if uapp_name_eq uapp_n_ax_rtl8127
+    ret UAPP_AIENUX_RTL8127
+  end
+  if uapp_name_eq uapp_n_ax_tcpd
+    ret UAPP_AIENUX_TCPD
+  end
+  if uapp_name_eq uapp_n_ax_immune
+    ret UAPP_AIENUX_IMMUNE
+  end
+  if uapp_name_eq uapp_n_ax_immune_vac
+    ret UAPP_AIENUX_IMMUNE_VACCINE
+  end
+  if uapp_name_eq uapp_n_ax_atlas
+    ret UAPP_AIENUX_ATLAS
+  end
+  if uapp_name_eq uapp_n_ax_debugger
+    ret UAPP_AIENUX_DEBUGGER
+  end
+  if uapp_name_eq uapp_n_ax_pi_reg
+    ret UAPP_AIENUX_PI_REGISTER
+  end
+  if uapp_name_eq uapp_n_ao_serve
+    ret UAPP_AIENOS_SERVE
+  end
+  if uapp_name_eq uapp_n_ao_hud
+    ret UAPP_AIENOS_HUD
+  end
+  if uapp_name_eq uapp_n_ao_forge_app
+    ret UAPP_AIENOS_FORGE_APP
+  end
+  if uapp_name_eq uapp_n_ao_vneural
+    ret UAPP_AIENOS_VERDANT_NEURAL
+  end
+  if uapp_name_eq uapp_n_ao_vraster
+    ret UAPP_AIENOS_VERDANT_RASTER
+  end
+  if uapp_name_eq uapp_n_ao_vram
+    ret UAPP_AIENOS_VRAM
+  end
+  if uapp_name_eq uapp_n_ao_aqm
+    ret UAPP_AIENOS_AQM
+  end
+  if uapp_name_eq uapp_n_ao_cortex
+    ret UAPP_AIENOS_CORTEX
+  end
+  if uapp_name_eq uapp_n_ao_cortex_imp
+    ret UAPP_AIENOS_CORTEX_IMPORT
+  end
+  if uapp_name_eq uapp_n_ao_mind4d
+    ret UAPP_AIENOS_MIND4D
+  end
+  if uapp_name_eq uapp_n_ao_mind4d_cli
+    ret UAPP_AIENOS_MIND4D_CLI
+  end
+  if uapp_name_eq uapp_n_ao_ev_store
+    ret UAPP_AIENOS_EVIDENTIA_STORE
+  end
+  if uapp_name_eq uapp_n_ao_proc
+    ret UAPP_AIENOS_PROC
+  end
+  if uapp_name_eq uapp_n_ao_ollm
+    ret UAPP_AIENOS_OLLM
+  end
+  if uapp_name_eq uapp_n_ao_ollm_gb10
+    ret UAPP_AIENOS_OLLM_GB10
+  end
+  if uapp_name_eq uapp_n_ao_loom
+    ret UAPP_AIENOS_LOOM
+  end
+  if uapp_name_eq uapp_n_ao_immortal
+    ret UAPP_AIENOS_IMMORTAL
+  end
+  if uapp_name_eq uapp_n_ao_halo
+    ret UAPP_AIENOS_HALO
+  end
+  if uapp_name_eq uapp_n_ao_halo_omsd
+    ret UAPP_AIENOS_HALO_OMSD
+  end
+  if uapp_name_eq uapp_n_ao_edge
+    ret UAPP_AIENOS_EDGE
+  end
+  if uapp_name_eq uapp_n_ao_ofield
+    ret UAPP_AIENOS_OMEGA_FIELD
+  end
+  if uapp_name_eq uapp_n_ao_telemac
+    ret UAPP_AIENOS_TELEPATHY_MAC
+  end
+  ret 0
+end
+
+fn uapp_os_is_om1 u_id ulong to bool
+  if or eq u_id UAPP_AIENUX_ALLEN_FW or eq u_id UAPP_AIENUX_SPARK_IMAGE eq u_id UAPP_AIENUX_IMAC_IMAGE
+    ret true
+  end
+  ret eq u_id UAPP_AIENUX_ALLEN
+end
+
+fn uapp_os_intrinsic_tgt u_id ulong to ulong
+  if or eq u_id UAPP_AIENUX_SPARK_EFI eq u_id UAPP_AIENUX_SPARK_EFI_QEMU
+    ret UC_TGT_A64EFI
+  end
+  if eq u_id UAPP_AIENUX_ALLEN_FW
+    ret UC_TGT_X86EFI
+  end
+  if or eq u_id UAPP_AIENOS_HUD or eq u_id UAPP_AIENOS_FORGE_APP eq u_id UAPP_AIENOS_TELEPATHY_MAC
+    ret UC_TGT_A64MACOS
+  end
+  ret UC_TGT_NONE
+end
+
+fn uapp_os_tgt_bit u_tid ulong to ulong
+  if eq u_tid UC_TGT_A64LINUX
+    ret UAPP_MASK_A64L
+  end
+  if eq u_tid UC_TGT_A64MACOS
+    ret UAPP_MASK_MAC
+  end
+  if eq u_tid UC_TGT_A64EFI
+    ret UAPP_MASK_A64E
+  end
+  if eq u_tid UC_TGT_X86LINUX
+    ret UAPP_MASK_X86L
+  end
+  if eq u_tid UC_TGT_X86EFI
+    ret UAPP_MASK_X86E
+  end
+  ret 0
+end
+
+fn uapp_os_allowed_mask u_id ulong to ulong
+  if or eq u_id UAPP_AIENUX_SPARK_EFI eq u_id UAPP_AIENUX_SPARK_EFI_QEMU
+    ret UAPP_MASK_A64E
+  end
+  if eq u_id UAPP_AIENUX_ALLEN_FW
+    ret UAPP_MASK_X86E
+  end
+  if or eq u_id UAPP_AIENOS_HUD or eq u_id UAPP_AIENOS_FORGE_APP eq u_id UAPP_AIENOS_TELEPATHY_MAC
+    ret UAPP_MASK_MAC
+  end
+  if or eq u_id UAPP_AIENOS_OLLM_GB10 eq u_id UAPP_AIENOS_EDGE
+    ret UAPP_MASK_A64L
+  end
+  if or and ge u_id UAPP_AIENUX_WATCHDOG le u_id UAPP_AIENUX_IMMUNE_VACCINE or eq u_id UAPP_AIENOS_CORTEX or eq u_id UAPP_AIENOS_CORTEX_IMPORT or eq u_id UAPP_AIENOS_MIND4D or eq u_id UAPP_AIENOS_PROC or eq u_id UAPP_AIENOS_OLLM eq u_id UAPP_AIENOS_OMEGA_FIELD
+    ret UAPP_MASK_LINUX
+  end
+  ret UAPP_MASK_HOST
+end
+
+fn uapp_os_self_host_tgt to ulong
+  u_a = ua_plat_arch_id
+  if eq u_a 2
+    ret UC_TGT_X86LINUX
+  end
+  if eq u_a 3
+    ret UC_TGT_A64MACOS
+  end
+  ret UC_TGT_A64LINUX
+end
+
+fn uapp_os_resolve_tgt u_id ulong to ulong
+  u_req = get uc_st 0
+  u_intr = uapp_os_intrinsic_tgt u_id
+  u_eff = u_req
+  if eq u_eff UC_TGT_NONE
+    if ne u_intr UC_TGT_NONE
+      u_eff = u_intr
+    else
+      u_eff = uapp_os_self_host_tgt
+    end
+  end
+  u_mask = uapp_os_allowed_mask u_id
+  if eq and u_mask uapp_os_tgt_bit u_eff 0
+    ret 0
+  end
+  ret u_eff
+end
+
+fn uapp_asm_spark_efi_p1 to void
+  uapp_push_om2 uapp_u_sp_s01
+  uapp_push_om2 uapp_u_sp_s02
+  uapp_push_om2 uapp_u_sp_s03
+  uapp_push_om2 uapp_u_sp_s04
+  uapp_push_om2 uapp_u_sp_s05
+  uapp_push_om2 uapp_u_sp_s06
+  uapp_push_om2 uapp_u_sp_s07
+  uapp_push_om2 uapp_u_sp_s08
+  uapp_push_om2 uapp_u_sp_s09
+  uapp_push_om2 uapp_u_sp_s10
+  uapp_push_om2 uapp_u_sp_s11
+  uapp_push_om2 uapp_u_sp_s12
+  uapp_push_om2 uapp_u_sp_s13
+  uapp_push_om2 uapp_u_sp_s14
+  uapp_push_om2 uapp_u_sp_s15
+  uapp_push_om2 uapp_u_sp_s16
+  uapp_push_om2 uapp_u_sp_s17
+  uapp_push_om2 uapp_u_sp_s18
+  uapp_push_om2 uapp_u_sp_s19
+  uapp_push_om2 uapp_u_sp_s20
+  uapp_push_om2 uapp_u_sp_s21
+  uapp_push_om2 uapp_u_sp_s22
+  uapp_push_om2 uapp_u_sp_s23
+  uapp_push_om2 uapp_u_sp_s24
+  uapp_push_om2 uapp_u_sp_s25
+end
+
+fn uapp_asm_spark_efi_p2 u_qemu bool to void
+  uapp_push_om2 uapp_u_sp_s26
+  uapp_push_om2 uapp_u_sp_s27
+  uapp_push_om2 uapp_u_sp_s28
+  uapp_push_om2 uapp_u_sp_s29
+  uapp_push_om2 uapp_u_sp_s30
+  uapp_push_om2 uapp_u_sp_s31
+  uapp_push_om2 uapp_u_sp_s32
+  uapp_push_om2 uapp_u_sp_s33
+  uapp_push_om2 uapp_u_sp_s34
+  uapp_push_om2 uapp_u_sp_s35
+  uapp_push_om2 uapp_u_sp_s36
+  uapp_push_om2 uapp_u_sp_s37
+  uapp_push_om2 uapp_u_sp_s38
+  uapp_push_om2 uapp_u_sp_s39
+  uapp_push_om2 uapp_u_sp_s40
+  uapp_push_om2 uapp_u_sp_s41
+  uapp_push_om2 uapp_u_sp_s42
+  uapp_push_om2 uapp_u_sp_s43
+  uomz_push_spark_xform uapp_u_sp_s44 1
+  uomz_push_spark_xform uapp_u_sp_s45 2
+  uapp_push_om2 uapp_u_sp_s46
+  uomz_push_spark_xform uapp_u_sp_s47 3
+  uapp_push_om2 uapp_u_sp_s48
+  uapp_push_om2 uapp_u_sp_s49
+  if u_qemu
+    uapp_push_om2 uapp_u_sp_pqemu
+  else
+    uapp_push_om2 uapp_u_sp_pgb10
+  end
+  uapp_push_om2 uapp_u_sp_s50
+end
+
+fn uapp_asm_allen_fw to void
+  uapp_push_raw uapp_u_al_plat
+  uapp_push_raw uapp_u_al_base
+  uapp_push_raw uapp_u_al_sha256
+  uapp_push_raw uapp_u_al_fdata
+  uapp_push_raw uapp_u_al_font
+  uapp_push_raw uapp_u_al_lpaint
+  uapp_push_raw uapp_u_al_lskyd
+  uapp_push_raw uapp_u_al_lsky
+  uapp_push_raw uapp_u_al_lnight
+  uapp_push_raw uapp_u_al_lmind
+  uapp_push_raw uapp_u_al_lhome
+  uapp_push_raw uapp_u_al_surf
+  uapp_push_raw uapp_u_al_gh
+  uapp_push_raw uapp_u_al_http
+  uapp_push_raw uapp_u_al_net
+  uapp_push_raw uapp_u_al_tlscr
+  uapp_push_raw uapp_u_al_tlscmit
+  uapp_push_raw uapp_u_al_tls
+  uapp_push_raw uapp_u_al_sess
+  uapp_push_raw uapp_u_al_rscr
+  uapp_push_raw uapp_u_al_rt
+  uapp_push_raw uapp_u_al_code
+  uapp_push_raw uapp_u_al_cour
+  uapp_push_raw uapp_u_al_sched
+  uapp_push_raw uapp_u_al_mem
+  uapp_push_raw uapp_u_al_int
+  uapp_push_raw uapp_u_al_rep
+  uapp_push_raw uapp_u_al_ctx
+  uapp_push_raw uapp_u_al_app
+  uapp_push_raw uapp_u_al_lchat
+  uapp_push_raw uapp_u_al_linst
+  uapp_push_raw uapp_u_al_lstat
+  uapp_push_raw uapp_u_al_lshow
+  uapp_push_raw uapp_u_al_efim
+  uapp_push_raw uapp_u_al_demo
+end
+
+fn uapp_asm_allen_host to void
+  uapp_push_raw uapp_u_al_base
+  uapp_push_raw uapp_u_al_sha256
+  uapp_push_raw uapp_u_al_rt
+  uapp_push_raw uapp_u_al_code
+  uapp_push_raw uapp_u_al_cour
+  uapp_push_raw uapp_u_al_sched
+  uapp_push_raw uapp_u_al_mem
+  uapp_push_raw uapp_u_al_int
+  uapp_push_raw uapp_u_al_rep
+  uapp_push_raw uapp_u_al_view
+  uapp_push_raw uapp_u_al_scene
+  uapp_push_raw uapp_u_al_paint
+  uapp_push_raw uapp_u_al_app
+  uapp_push_raw uapp_u_al_sinp
+  uapp_push_raw uapp_u_al_ctx
+  uapp_push_raw uapp_u_al_fdata
+  uapp_push_raw uapp_u_al_font
+  uapp_push_raw uapp_u_al_lpaint
+  uapp_push_raw uapp_u_al_surf
+  uapp_push_raw uapp_u_al_pres
+  uapp_push_raw uapp_u_al_pcore
+  uapp_push_raw uapp_u_al_main
+end
+
+fn uapp_asm_aienux u_id ulong to void
+  if eq u_id UAPP_AIENUX_SPARK_EFI
+    uapp_asm_spark_efi_p1
+    uapp_asm_spark_efi_p2 false
+    ret
+  end
+  if eq u_id UAPP_AIENUX_SPARK_EFI_QEMU
+    uapp_asm_spark_efi_p1
+    uapp_asm_spark_efi_p2 true
+    ret
+  end
+  if eq u_id UAPP_AIENUX_ALLEN_FW
+    uapp_asm_allen_fw
+    ret
+  end
+  if eq u_id UAPP_AIENUX_SPARK_IMAGE
+    uapp_push_raw uapp_u_ax_spkimg
+    ret
+  end
+  if eq u_id UAPP_AIENUX_IMAC_IMAGE
+    uapp_push_raw uapp_u_ax_imcimg
+    ret
+  end
+  if eq u_id UAPP_AIENUX_MK_QEMU_DISK
+    uapp_push_om2 uapp_u_ax_mkqdisk
+    ret
+  end
+  if eq u_id UAPP_AIENUX_SPEC_AUDIT
+    uomz_emit_text_decl uapp_t_sa_tsv uapp_a_spark_tsv
+    uomz_emit_text_decl uapp_t_sa_main uapp_u_sp_s50
+    uomz_emit_text_decl uapp_t_sa_gb10 uapp_u_sp_pgb10
+    uomz_emit_text_decl uapp_t_sa_qemu uapp_u_sp_pqemu
+    uomz_emit_text_decl uapp_t_sa_e2e uapp_u_sp_e2e
+    uomz_push_om2_skip_emb uapp_u_ax_specaud uomz_t_sa_emb
+    ret
+  end
+  if eq u_id UAPP_AIENUX_ALLEN
+    uapp_asm_allen_host
+    ret
+  end
+  if eq u_id UAPP_AIENUX_WATCHDOG
+    uapp_push_om2 uapp_u_sup_lib
+    uapp_push_om2 uapp_u_sup_sys
+    uapp_push_om2 uapp_u_ax_wdog
+    ret
+  end
+  if eq u_id UAPP_AIENUX_NVME
+    uapp_push_om2 uapp_u_ax_nvme
+    uapp_push_om2 uapp_u_ax_nvme_tr
+    uapp_push_om2 uapp_u_ax_nvme_m
+    ret
+  end
+  if eq u_id UAPP_AIENUX_RTL8127
+    uapp_push_om2 uapp_u_sp_s20
+    uapp_push_om2 uapp_u_ax_rtl_hw
+    uapp_push_om2 uapp_u_ax_rtl_prb
+    ret
+  end
+  if eq u_id UAPP_AIENUX_TCPD
+    uapp_push_om2 uapp_u_sp_s22
+    uapp_push_om2 uapp_u_ax_tcpd
+    ret
+  end
+  if eq u_id UAPP_AIENUX_IMMUNE
+    uapp_push_om2 uapp_u_mp_sha256
+    uapp_push_om2 uapp_u_ax_imm_led
+    uapp_push_om2 uapp_u_ax_imm_m
+    ret
+  end
+  if eq u_id UAPP_AIENUX_IMMUNE_VACCINE
+    uapp_push_om2 uapp_u_mp_sha256
+    uapp_push_om2 uapp_u_ax_imm_led
+    uapp_push_om2 uapp_u_ax_imm_vac
+    uapp_push_om2 uapp_u_ax_imm_vc
+    ret
+  end
+  if eq u_id UAPP_AIENUX_ATLAS
+    uapp_push_om2 uapp_u_ax_atl_lib
+    uapp_push_om2 uapp_u_ax_atl_m
+    ret
+  end
+  if eq u_id UAPP_AIENUX_DEBUGGER
+    uapp_push_om2 uapp_u_ax_dbg_lib
+    uapp_push_om2 uapp_u_ax_dbg_m
+    ret
+  end
+  if eq u_id UAPP_AIENUX_PI_REGISTER
+    uapp_push_om2 uapp_u_ax_pir_lib
+    uapp_push_om2 uapp_u_ax_pir_m
+    ret
+  end
+end
+
+fn uapp_push_studio_hud_lib to void
+  u_n = uomz_decode uapp_u_ao_hud
+  u_p = ulong 0
+  u_cut = u_n
+  while lt u_p u_n bound 16777216
+    u_ls = u_p
+    while lt u_p u_n bound 16777216
+      if eq get uomz_buf u_p 10
+        break
+      end
+      u_p = add u_p 1
+    end
+    if uomz_buf_line_eq u_ls u_p uapp_t_fn_main_line
+      u_cut = u_ls
+      break
+    end
+    if lt u_p u_n
+      u_p = add u_p 1
+    end
+  end
+  uomz_push_buf_om2_span 0 u_cut false
+end
+
+fn uapp_asm_aienos_studio u_id ulong u_tid ulong to void
+  if eq u_id UAPP_AIENOS_SERVE
+    if eq u_tid UC_TGT_A64MACOS
+      uapp_push_om2 uapp_u_ao_srv_mac
+    else
+      uapp_push_om2 uapp_u_ao_srv_lx
+    end
+    uomz_emit_text_decl uapp_t_sc_idx uapp_a_web_idx
+    uomz_emit_text_decl uapp_t_sc_css uapp_a_web_css
+    uomz_emit_text_decl uapp_t_sc_js uapp_a_web_js
+    uomz_emit_text_decl uapp_t_sc_gl uapp_a_web_gl
+    uomz_push_om2_skip_emb uapp_u_ao_srv_core uomz_t_sc_emb
+    uapp_push_om2 uapp_u_ao_srv_ws
+    ret
+  end
+  if eq u_id UAPP_AIENOS_HUD
+    uapp_push_om2 uapp_u_ao_hud
+    ret
+  end
+  if eq u_id UAPP_AIENOS_FORGE_APP
+    uapp_push_studio_hud_lib
+    uapp_push_om2 uapp_u_ao_forge
+    ret
+  end
+  if eq u_id UAPP_AIENOS_VERDANT_NEURAL
+    uapp_push_om2 uapp_u_ao_vneu
+    ret
+  end
+  if eq u_id UAPP_AIENOS_VERDANT_RASTER
+    uapp_push_om2 uapp_u_ao_vras
+    ret
+  end
+  if eq u_id UAPP_AIENOS_VRAM
+    uapp_push_om2 uapp_u_ao_vram
+    ret
+  end
+  if eq u_id UAPP_AIENOS_AQM
+    uapp_push_om2 uapp_u_ao_aqm
+    ret
+  end
+end
+
+fn uapp_asm_aienos_core u_id ulong to void
+  if eq u_id UAPP_AIENOS_CORTEX
+    uapp_push_om2 uapp_u_cx_f64
+    uapp_push_om2 uapp_u_cx_urust
+    uapp_push_om2 uapp_u_cx_json
+    uapp_push_om2 uapp_u_cx_crc
+    uapp_push_om2 uapp_u_cx_ufts
+    uapp_push_om2 uapp_u_cx_flog
+    uapp_push_om2 uapp_u_cx_fts
+    uapp_push_om2 uapp_u_cx_like
+    uapp_push_om2 uapp_u_cx_http
+    uapp_push_om2 uapp_u_cx_store
+    uapp_push_om2 uapp_u_cx_log
+    uapp_push_om2 uapp_u_cx_api
+    uapp_push_om2 uapp_u_cx_api2
+    uapp_push_om2 uapp_u_cx_api3
+    uapp_push_om2 uapp_u_cx_qs
+    uapp_push_om2 uapp_u_cx_enc
+    uapp_push_om2 uapp_u_cx_de
+    uapp_push_om2 uapp_u_cx_brain
+    uapp_push_om2 uapp_u_cx_srv
+    uapp_push_om2 uapp_u_cx_main
+    ret
+  end
+  if eq u_id UAPP_AIENOS_CORTEX_IMPORT
+    uapp_push_om2 uapp_u_cx_crc
+    uapp_push_om2 uapp_u_cx_sql
+    uapp_push_om2 uapp_u_cx_imp
+    ret
+  end
+  if eq u_id UAPP_AIENOS_MIND4D
+    uapp_push_om2 uapp_u_ao_m4d_h
+    ret
+  end
+  if eq u_id UAPP_AIENOS_MIND4D_CLI
+    uapp_push_om2 uapp_u_ao_m4d_c
+    uapp_push_om2 uapp_u_ao_m4d_cli
+    ret
+  end
+  if eq u_id UAPP_AIENOS_EVIDENTIA_STORE
+    uapp_push_om2 uapp_u_ao_ev_st
+    ret
+  end
+  if eq u_id UAPP_AIENOS_PROC
+    uapp_push_om2 uapp_u_prc_defs
+    uapp_push_om2 uapp_u_prc_s256
+    uapp_push_om2 uapp_u_prc_s512
+    uapp_push_om2 uapp_u_prc_ed
+    uapp_push_om2 uapp_u_prc_eds
+    uapp_push_om2 uapp_u_prc_io
+    uapp_push_om2 uapp_u_prc_cap
+    uapp_push_om2 uapp_u_prc_ir
+    uapp_push_om2 uapp_u_prc_evo
+    uapp_push_om2 uapp_u_prc_main
+    ret
+  end
+end
+
+fn uapp_asm_ollm_base to void
+  uapp_push_om2 uapp_u_hx_http
+  uapp_push_om2 uapp_u_hx_json
+  uapp_push_om2 uapp_u_hx_jsonw
+  uapp_push_om2 uapp_u_hx_math
+  uapp_push_om2 uapp_u_hx_data
+  uapp_push_om2 uapp_u_hx_lpool
+  uapp_push_om2 uapp_u_hx_model
+  uapp_push_om2 uapp_u_hx_adam
+  uapp_push_om2 uapp_u_hx_ckpt
+  uapp_push_om2 uapp_u_hx_bpe
+  uapp_push_om2 uapp_u_hx_spec
+  uapp_push_om2 uapp_u_hx_rev
+  uapp_push_om2 uapp_u_hx_arb
+  uapp_push_om2 uapp_u_hx_spslv
+  uapp_push_om2 uapp_u_hx_spir
+  uapp_push_om2 uapp_u_hx_apuw
+  uapp_push_om2 uapp_u_hx_omg
+  uapp_push_om2 uapp_u_hx_pcli
+  uapp_push_om2 uapp_u_hx_cli
+  uapp_push_om2 uapp_u_hx_lio
+  uapp_push_om2 uapp_u_hx_srv
+end
+
+fn uapp_asm_aienos_helix u_id ulong to void
+  if eq u_id UAPP_AIENOS_OLLM
+    uapp_asm_ollm_base
+    uapp_push_om2 uapp_u_hx_nogpu
+    uapp_push_om2 uapp_u_hx_apflx
+    uapp_push_om2 uapp_u_hx_apfng
+    ret
+  end
+  if eq u_id UAPP_AIENOS_OLLM_GB10
+    uapp_asm_ollm_base
+    uapp_push_om2 uapp_u_hx_gctx
+    uapp_push_om2 uapp_u_hx_gvec
+    uapp_push_om2 uapp_u_hx_glnc
+    uapp_push_om2 uapp_u_hx_gbat
+    uapp_push_om2 uapp_u_hx_ggk
+    uapp_push_om2 uapp_u_hx_ggr
+    uapp_push_om2 uapp_u_hx_ggb
+    uapp_push_om2 uapp_u_hx_ggg
+    uapp_push_om2 uapp_u_hx_ggt
+    uapp_push_om2 uapp_u_hx_ggm
+    uapp_push_om2 uapp_u_hx_grng
+    uapp_push_om2 uapp_u_hx_gejit
+    uapp_push_om2 uapp_u_hx_apflx
+    uapp_push_om2 uapp_u_hx_apfgb
+    ret
+  end
+  if eq u_id UAPP_AIENOS_LOOM
+    uapp_push_om2 uapp_u_ao_loom
+    uapp_push_om2 uapp_u_ao_lcert
+    ret
+  end
+  if eq u_id UAPP_AIENOS_IMMORTAL
+    uapp_push_om2 uapp_u_ao_imm
+    ret
+  end
+end
+
+fn uapp_asm_aienos_net u_id ulong u_tid ulong to void
+  if or eq u_id UAPP_AIENOS_HALO eq u_id UAPP_AIENOS_HALO_OMSD
+    uapp_push_ed_base
+    uapp_push_om2 uapp_u_dn_chacha
+    uapp_push_om2 uapp_u_dn_x25519
+    if eq u_tid UC_TGT_A64MACOS
+      uapp_push_om2 uapp_u_hl_pmac
+      uapp_push_om2 uapp_u_hl_util
+      uapp_push_om2 uapp_u_hl_pme
+    else
+      uapp_push_om2 uapp_u_hl_plat
+      uapp_push_om2 uapp_u_hl_util
+    end
+    if eq u_id UAPP_AIENOS_HALO_OMSD
+      uapp_push_om2 uapp_u_hl_omsd
+      ret
+    end
+    uapp_push_om2 uapp_u_hl_ppol
+    uapp_push_om2 uapp_u_hl_epol
+    uapp_push_om2 uapp_u_hl_cpol
+    uapp_push_om2 uapp_u_hl_sshd
+    uapp_push_om2 uapp_u_hl_cjoin
+    uapp_push_om2 uapp_u_hl_uri
+    uapp_push_om2 uapp_u_hl_ctl
+    ret
+  end
+  if eq u_id UAPP_AIENOS_EDGE
+    uapp_push_om2 uapp_u_tls_sha2
+    uapp_push_om2 uapp_u_ed_hkdf
+    uapp_push_om2 uapp_u_ed_x25519
+    uapp_push_om2 uapp_u_ed_aesgcm
+    uapp_push_om2 uapp_u_ed_chacha
+    uapp_push_om2 uapp_u_ed_chfast
+    uapp_push_om2 uapp_u_ed_ec
+    uapp_push_om2 uapp_u_ed_ecdh
+    uapp_push_om2 uapp_u_ed_ecdsa
+    uapp_push_om2 uapp_u_ed_ciph
+    uapp_push_om2 uapp_u_ed_tsrv
+    uapp_push_om2 uapp_u_ed_rl
+    uapp_push_om2 uapp_u_ed_http
+    uapp_push_om2 uapp_u_ed_vh
+    uapp_push_om2 uapp_u_ed_wk
+    ret
+  end
+  if eq u_id UAPP_AIENOS_OMEGA_FIELD
+    uapp_push_om2 uapp_u_ao_ofield
+    ret
+  end
+  if eq u_id UAPP_AIENOS_TELEPATHY_MAC
+    uapp_push_om2 uapp_u_ao_tmac
+    ret
+  end
+end
+
+fn uapp_os_assemble u_id ulong u_tid ulong to void
+  if le u_id UAPP_AIENUX_PI_REGISTER
+    uapp_asm_aienux u_id
+    ret
+  end
+  if le u_id UAPP_AIENOS_AQM
+    uapp_asm_aienos_studio u_id u_tid
+    ret
+  end
+  if le u_id UAPP_AIENOS_PROC
+    uapp_asm_aienos_core u_id
+    ret
+  end
+  if le u_id UAPP_AIENOS_IMMORTAL
+    uapp_asm_aienos_helix u_id
+    ret
+  end
+  uapp_asm_aienos_net u_id u_tid
+end

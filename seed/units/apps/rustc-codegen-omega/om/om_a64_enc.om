@@ -1,0 +1,484 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note apps/rustc-codegen-omega/om/om_a64_enc.om: Complete Pure-OM-2 AArch64 Instruction
+note Encoder (ALU, 64/128-bit, Float, Atomics LL/SC, Mem, Branches, Relocatable ADRP/GOT).
+
+fn a6_emit c_w ulong to void
+  c_p = get oc_st 6
+  oc_ens_txt add c_p 4
+  put oc_txt c_p uchar and c_w 255
+  put oc_txt add c_p 1 uchar and shr c_w 8 255
+  put oc_txt add c_p 2 uchar and shr c_w 16 255
+  put oc_txt add c_p 3 uchar and shr c_w 24 255
+  put oc_st 6 add c_p 4
+end
+
+fn a6_patch32 c_off ulong c_w ulong to void
+  put oc_txt c_off uchar and c_w 255
+  put oc_txt add c_off 1 uchar and shr c_w 8 255
+  put oc_txt add c_off 2 uchar and shr c_w 16 255
+  put oc_txt add c_off 3 uchar and shr c_w 24 255
+end
+
+fn a6_align16 to void
+  for c_pad ulong 4 bound 4
+    c_rem = and get oc_st 6 15
+    if eq c_rem 0
+      ret
+    end
+    a6_emit 3573751839
+  end
+end
+
+note Materialize any 64-bit constant into Xd (1..4 instructions)
+fn a6_mov_imm c_rd ulong c_v ulong to void
+  c_lo = and c_v 65535
+  a6_emit or or 3531603968 shl c_lo 5 c_rd
+  c_h1 = and shr c_v 16 65535
+  if ne c_h1 0
+    a6_emit or or 4070572032 shl c_h1 5 c_rd
+  end
+  c_h2 = and shr c_v 32 65535
+  if ne c_h2 0
+    a6_emit or or 4072669184 shl c_h2 5 c_rd
+  end
+  c_h3 = and shr c_v 48 65535
+  if ne c_h3 0
+    a6_emit or or 4074766336 shl c_h3 5 c_rd
+  end
+end
+
+note MOV Xd, Xm (for X0..X30; not SP!)
+fn a6_mov_reg c_rd ulong c_rm ulong to void
+  if ne c_rd c_rm
+    a6_emit or or 2852127712 shl c_rm 16 c_rd
+  end
+end
+
+note ADD Xd, Xn, #imm12 (works with SP=31)
+fn a6_add_imm c_rd ulong c_rn ulong c_imm ulong to void
+  a6_emit or or or 2432696320 shl and c_imm 4095 10 shl c_rn 5 c_rd
+end
+
+note SUB Xd, Xn, #imm12 (works with SP=31)
+fn a6_sub_imm c_rd ulong c_rn ulong c_imm ulong to void
+  a6_emit or or or 3506438144 shl and c_imm 4095 10 shl c_rn 5 c_rd
+end
+
+note ADD Xd, Xn, Xm (extended UXTX, works when Xn or Xd is SP=31)
+fn a6_add_ext c_rd ulong c_rn ulong c_rm ulong to void
+  a6_emit or or or 2334154752 shl c_rm 16 shl c_rn 5 c_rd
+end
+
+note SUB Xd, Xn, Xm (extended UXTX, works when Xn or Xd is SP=31)
+fn a6_sub_ext c_rd ulong c_rn ulong c_rm ulong to void
+  a6_emit or or or 3407896576 shl c_rm 16 shl c_rn 5 c_rd
+end
+
+note Compute Xd = Xn + off (arbitrary 64-bit unsigned off; uses scratch X15 if off > 4095)
+fn a6_add_off c_rd ulong c_rn ulong c_off ulong to void
+  if eq c_off 0
+    if or eq c_rd 31 eq c_rn 31
+      a6_add_imm c_rd c_rn 0
+    else
+      a6_mov_reg c_rd c_rn
+    end
+    ret
+  end
+  if le c_off 4095
+    a6_add_imm c_rd c_rn c_off
+    ret
+  end
+  a6_mov_imm 15 c_off
+  a6_add_ext c_rd c_rn 15
+end
+
+note Compute Xd = Xn - off (arbitrary 64-bit unsigned off; uses scratch X15 if off > 4095)
+fn a6_sub_off c_rd ulong c_rn ulong c_off ulong to void
+  if eq c_off 0
+    if or eq c_rd 31 eq c_rn 31
+      a6_add_imm c_rd c_rn 0
+    else
+      a6_mov_reg c_rd c_rn
+    end
+    ret
+  end
+  if le c_off 4095
+    a6_sub_imm c_rd c_rn c_off
+    ret
+  end
+  a6_mov_imm 15 c_off
+  a6_sub_ext c_rd c_rn 15
+end
+
+note ALU reg-reg (sf: 0=32bit, 1=64bit)
+fn a6_add c_sf ulong c_rd ulong c_rn ulong c_rm ulong to void
+  a6_emit or or or or shl c_sf 31 184549376 shl c_rm 16 shl c_rn 5 c_rd
+end
+
+fn a6_adds c_sf ulong c_rd ulong c_rn ulong c_rm ulong to void
+  a6_emit or or or or shl c_sf 31 721420288 shl c_rm 16 shl c_rn 5 c_rd
+end
+
+fn a6_adc c_sf ulong c_rd ulong c_rn ulong c_rm ulong to void
+  a6_emit or or or or shl c_sf 31 436207616 shl c_rm 16 shl c_rn 5 c_rd
+end
+
+fn a6_sub c_sf ulong c_rd ulong c_rn ulong c_rm ulong to void
+  a6_emit or or or or shl c_sf 31 1258291200 shl c_rm 16 shl c_rn 5 c_rd
+end
+
+fn a6_subs c_sf ulong c_rd ulong c_rn ulong c_rm ulong to void
+  a6_emit or or or or shl c_sf 31 1795162112 shl c_rm 16 shl c_rn 5 c_rd
+end
+
+fn a6_sbc c_sf ulong c_rd ulong c_rn ulong c_rm ulong to void
+  a6_emit or or or or shl c_sf 31 1509949440 shl c_rm 16 shl c_rn 5 c_rd
+end
+
+fn a6_mul c_sf ulong c_rd ulong c_rn ulong c_rm ulong to void
+  a6_emit or or or or shl c_sf 31 453016576 shl c_rm 16 shl c_rn 5 c_rd
+end
+
+fn a6_madd c_sf ulong c_rd ulong c_rn ulong c_rm ulong c_ra ulong to void
+  a6_emit or or or or or shl c_sf 31 452984832 shl c_rm 16 shl c_ra 10 shl c_rn 5 c_rd
+end
+
+fn a6_msub c_sf ulong c_rd ulong c_rn ulong c_rm ulong c_ra ulong to void
+  a6_emit or or or or or shl c_sf 31 453017600 shl c_rm 16 shl c_ra 10 shl c_rn 5 c_rd
+end
+
+fn a6_umulh c_rd ulong c_rn ulong c_rm ulong to void
+  a6_emit or or or 2613083136 shl c_rm 16 shl c_rn 5 c_rd
+end
+
+fn a6_smulh c_rd ulong c_rn ulong c_rm ulong to void
+  a6_emit or or or 2604694528 shl c_rm 16 shl c_rn 5 c_rd
+end
+
+fn a6_udiv c_sf ulong c_rd ulong c_rn ulong c_rm ulong to void
+  a6_emit or or or or shl c_sf 31 448792576 shl c_rm 16 shl c_rn 5 c_rd
+end
+
+fn a6_sdiv c_sf ulong c_rd ulong c_rn ulong c_rm ulong to void
+  a6_emit or or or or shl c_sf 31 448793600 shl c_rm 16 shl c_rn 5 c_rd
+end
+
+fn a6_and c_sf ulong c_rd ulong c_rn ulong c_rm ulong to void
+  a6_emit or or or or shl c_sf 31 167772160 shl c_rm 16 shl c_rn 5 c_rd
+end
+
+fn a6_orr c_sf ulong c_rd ulong c_rn ulong c_rm ulong to void
+  a6_emit or or or or shl c_sf 31 704643072 shl c_rm 16 shl c_rn 5 c_rd
+end
+
+fn a6_eor c_sf ulong c_rd ulong c_rn ulong c_rm ulong to void
+  a6_emit or or or or shl c_sf 31 1241513984 shl c_rm 16 shl c_rn 5 c_rd
+end
+
+fn a6_mvn c_sf ulong c_rd ulong c_rm ulong to void
+  a6_emit or or or shl c_sf 31 706741216 shl c_rm 16 c_rd
+end
+
+fn a6_lslv c_sf ulong c_rd ulong c_rn ulong c_rm ulong to void
+  a6_emit or or or or shl c_sf 31 448798720 shl c_rm 16 shl c_rn 5 c_rd
+end
+
+fn a6_lsrv c_sf ulong c_rd ulong c_rn ulong c_rm ulong to void
+  a6_emit or or or or shl c_sf 31 448799744 shl c_rm 16 shl c_rn 5 c_rd
+end
+
+fn a6_asrv c_sf ulong c_rd ulong c_rn ulong c_rm ulong to void
+  a6_emit or or or or shl c_sf 31 448800768 shl c_rm 16 shl c_rn 5 c_rd
+end
+
+fn a6_rorv c_sf ulong c_rd ulong c_rn ulong c_rm ulong to void
+  a6_emit or or or or shl c_sf 31 448801792 shl c_rm 16 shl c_rn 5 c_rd
+end
+
+fn a6_clz c_sf ulong c_rd ulong c_rn ulong to void
+  a6_emit or or or shl c_sf 31 1522536448 shl c_rn 5 c_rd
+end
+
+fn a6_rbit c_sf ulong c_rd ulong c_rn ulong to void
+  a6_emit or or or shl c_sf 31 1522532352 shl c_rn 5 c_rd
+end
+
+fn a6_rev64 c_rd ulong c_rn ulong to void
+  a6_emit or or 3670019072 shl c_rn 5 c_rd
+end
+
+fn a6_rev32 c_rd ulong c_rn ulong to void
+  a6_emit or or 1522534400 shl c_rn 5 c_rd
+end
+
+fn a6_rev16 c_rd ulong c_rn ulong to void
+  a6_emit or or 1522533376 shl c_rn 5 c_rd
+end
+
+fn a6_cset c_rd ulong c_cond ulong to void
+  a6_emit or or 2594113504 shl xor c_cond 1 12 c_rd
+end
+
+fn a6_ubfx c_rd ulong c_rn ulong c_bits ulong to void
+  a6_emit or or or 3544186880 shl sub c_bits 1 10 shl c_rn 5 c_rd
+end
+
+fn a6_sbfx c_rd ulong c_rn ulong c_bits ulong to void
+  a6_emit or or or 2470445056 shl sub c_bits 1 10 shl c_rn 5 c_rd
+end
+
+note Memory loads/stores at [Xn, #0] for size 1, 2, 4, 8
+fn a6_ldr c_sz ulong c_rt ulong c_rn ulong to void
+  if eq c_sz 1
+    a6_emit or or 960495616 shl c_rn 5 c_rt
+    ret
+  end
+  if eq c_sz 2
+    a6_emit or or 2034237440 shl c_rn 5 c_rt
+    ret
+  end
+  if eq c_sz 4
+    a6_emit or or 3107979264 shl c_rn 5 c_rt
+    ret
+  end
+  a6_emit or or 4181721088 shl c_rn 5 c_rt
+end
+
+fn a6_str c_sz ulong c_rt ulong c_rn ulong to void
+  if eq c_sz 1
+    a6_emit or or 956301312 shl c_rn 5 c_rt
+    ret
+  end
+  if eq c_sz 2
+    a6_emit or or 2030043136 shl c_rn 5 c_rt
+    ret
+  end
+  if eq c_sz 4
+    a6_emit or or 3103784960 shl c_rn 5 c_rt
+    ret
+  end
+  a6_emit or or 4177526784 shl c_rn 5 c_rt
+end
+
+fn a6_ldr_fp c_is64 ulong c_vt ulong c_rn ulong to void
+  if eq c_is64 2
+    a6_emit or or 1035993088 shl c_rn 5 c_vt
+    ret
+  end
+  if ne c_is64 0
+    a6_emit or or 4248829952 shl c_rn 5 c_vt
+  else
+    a6_emit or or 3175088128 shl c_rn 5 c_vt
+  end
+end
+
+fn a6_str_fp c_is64 ulong c_vt ulong c_rn ulong to void
+  if eq c_is64 2
+    a6_emit or or 1031798784 shl c_rn 5 c_vt
+    ret
+  end
+  if ne c_is64 0
+    a6_emit or or 4244635648 shl c_rn 5 c_vt
+  else
+    a6_emit or or 3170893824 shl c_rn 5 c_vt
+  end
+end
+
+note Floating-point ALU (c_ft: 0=f32, 1=f64)
+fn a6_fadd c_ft ulong c_vd ulong c_vn ulong c_vm ulong to void
+  a6_emit or or or or 505423872 shl c_ft 22 shl c_vm 16 shl c_vn 5 c_vd
+end
+
+fn a6_fsub c_ft ulong c_vd ulong c_vn ulong c_vm ulong to void
+  a6_emit or or or or 505427968 shl c_ft 22 shl c_vm 16 shl c_vn 5 c_vd
+end
+
+fn a6_fmul c_ft ulong c_vd ulong c_vn ulong c_vm ulong to void
+  a6_emit or or or or 505415680 shl c_ft 22 shl c_vm 16 shl c_vn 5 c_vd
+end
+
+fn a6_fdiv c_ft ulong c_vd ulong c_vn ulong c_vm ulong to void
+  a6_emit or or or or 505419776 shl c_ft 22 shl c_vm 16 shl c_vn 5 c_vd
+end
+
+fn a6_fneg c_ft ulong c_vd ulong c_vn ulong to void
+  a6_emit or or or 505495552 shl c_ft 22 shl c_vn 5 c_vd
+end
+
+fn a6_fabs c_ft ulong c_vd ulong c_vn ulong to void
+  a6_emit or or or 505462784 shl c_ft 22 shl c_vn 5 c_vd
+end
+
+fn a6_fsqrt c_ft ulong c_vd ulong c_vn ulong to void
+  a6_emit or or or 505528320 shl c_ft 22 shl c_vn 5 c_vd
+end
+
+fn a6_fcmp c_ft ulong c_vn ulong c_vm ulong to void
+  a6_emit or or or 505421824 shl c_ft 22 shl c_vm 16 shl c_vn 5
+end
+
+fn a6_fcvt_s2d c_vd ulong c_vn ulong to void
+  a6_emit or or 505593856 shl c_vn 5 c_vd
+end
+
+fn a6_fcvt_d2s c_vd ulong c_vn ulong to void
+  a6_emit or or 509755392 shl c_vn 5 c_vd
+end
+
+fn a6_scvtf c_ft ulong c_vd ulong c_xn ulong to void
+  a6_emit or or or 2653028352 shl c_ft 22 shl c_xn 5 c_vd
+end
+
+fn a6_ucvtf c_ft ulong c_vd ulong c_xn ulong to void
+  a6_emit or or or 2653093888 shl c_ft 22 shl c_xn 5 c_vd
+end
+
+fn a6_fcvtzs c_ft ulong c_xd ulong c_vn ulong to void
+  a6_emit or or or 2654470144 shl c_ft 22 shl c_vn 5 c_xd
+end
+
+fn a6_fcvtzu c_ft ulong c_xd ulong c_vn ulong to void
+  a6_emit or or or 2654535680 shl c_ft 22 shl c_vn 5 c_xd
+end
+
+fn a6_fmov_g2f c_ft ulong c_vd ulong c_xn ulong to void
+  if ne c_ft 0
+    a6_emit or or 2657550336 shl c_xn 5 c_vd
+  else
+    a6_emit or or 505872384 shl c_xn 5 c_vd
+  end
+end
+
+fn a6_fmov_f2g c_ft ulong c_xd ulong c_vn ulong to void
+  if ne c_ft 0
+    a6_emit or or 2657484800 shl c_vn 5 c_xd
+  else
+    a6_emit or or 505806848 shl c_vn 5 c_xd
+  end
+end
+
+note Atomics (szcode: 0=1B, 1=2B, 2=4B, 3=8B)
+fn a6_szcode c_sz ulong to ulong
+  if eq c_sz 1
+    ret 0
+  end
+  if eq c_sz 2
+    ret 1
+  end
+  if eq c_sz 4
+    ret 2
+  end
+  ret 3
+end
+
+fn a6_ldar c_sz ulong c_rt ulong c_rn ulong to void
+  c_sc = a6_szcode c_sz
+  a6_emit or or or shl c_sc 30 148896768 shl c_rn 5 c_rt
+end
+
+fn a6_stlr c_sz ulong c_rt ulong c_rn ulong to void
+  c_sc = a6_szcode c_sz
+  a6_emit or or or shl c_sc 30 144702464 shl c_rn 5 c_rt
+end
+
+fn a6_ldaxr c_sz ulong c_rt ulong c_rn ulong to void
+  c_sc = a6_szcode c_sz
+  a6_emit or or or shl c_sc 30 140508160 shl c_rn 5 c_rt
+end
+
+fn a6_stlxr c_sz ulong c_rs ulong c_rt ulong c_rn ulong to void
+  c_sc = a6_szcode c_sz
+  a6_emit or or or or shl c_sc 30 134282240 shl c_rs 16 shl c_rn 5 c_rt
+end
+
+fn a6_dmb_ish to void
+  a6_emit 3573758911
+end
+
+note Branches & Calls
+fn a6_enc_b26 c_from ulong c_to ulong c_op ulong to ulong
+  c_imm = and shr sub c_to c_from 2 67108863
+  ret or c_op c_imm
+end
+
+fn a6_enc_cbnz c_from ulong c_to ulong c_rt ulong to ulong
+  c_imm = and shr sub c_to c_from 2 524287
+  ret or or 3036676096 shl c_imm 5 c_rt
+end
+
+fn a6_enc_cbz c_from ulong c_to ulong c_rt ulong to ulong
+  c_imm = and shr sub c_to c_from 2 524287
+  ret or or 3019898880 shl c_imm 5 c_rt
+end
+
+fn a6_enc_bcond c_from ulong c_to ulong c_cond ulong to ulong
+  c_imm = and shr sub c_to c_from 2 524287
+  ret or or 1409286144 shl c_imm 5 c_cond
+end
+
+fn a6_blr c_rn ulong to void
+  a6_emit or 3594452992 shl c_rn 5
+end
+
+fn a6_ret to void
+  a6_emit 3596551104
+end
+
+fn a6_brk to void
+  a6_emit 3558866976
+end
+
+note Emit relocatable symbol address load into Xd (plus optional addend)
+fn a6_addr_sym c_rd ulong c_sym ulong c_add ulong to void
+  if ge c_sym get oc_st 1
+    oc_die oc_e_sym
+  end
+  c_k = get oc_sym_kind c_sym
+  c_lk = get oc_sym_link c_sym
+  c_p = get oc_st 6
+  if and ne c_k OC_SK_EXTERN eq c_lk OC_SL_LOCAL
+    note Local defined symbol: ADRP + ADD (PC-relative)
+    oc_add_trel c_p c_sym OC_RK_PAGE21
+    a6_emit or 2415919104 c_rd
+    oc_add_trel add c_p 4 c_sym OC_RK_PAGEOFF12
+    a6_emit or or 2432696320 shl c_rd 5 c_rd
+  else
+    note Global/weak/extern symbol: GOT load (works in PIE, PIC, dylib, and macOS!)
+    oc_add_trel c_p c_sym OC_RK_GOT_PAGE21
+    a6_emit or 2415919104 c_rd
+    oc_add_trel add c_p 4 c_sym OC_RK_GOT_PAGEOFF12
+    a6_emit or or 4181721088 shl c_rd 5 c_rd
+  end
+  if ne c_add 0
+    a6_mov_imm 15 c_add
+    a6_add 1 c_rd c_rd 15
+  end
+end
+
+note Emit direct BL to symbol (R_AARCH64_CALL26 / ARM64_RELOC_BRANCH26)
+fn a6_bl_sym c_sym ulong to void
+  if ge c_sym get oc_st 1
+    oc_die oc_e_sym
+  end
+  c_p = get oc_st 6
+  oc_add_trel c_p c_sym OC_RK_CALL26
+  a6_emit 2483027968
+end
+
+note Emit ELF64 AArch64 Initial-Exec TLS symbol address into Xd
+fn a6_tls_addr c_rd ulong c_sym ulong to void
+  if ge c_sym get oc_st 1
+    oc_die oc_e_sym
+  end
+  if eq get oc_sym_kind c_sym OC_SK_EXTERN
+    put oc_sym_kind c_sym OC_SK_EXTERN_TLS
+  end
+  c_p = get oc_st 6
+  oc_add_trel c_p c_sym OC_RK_TLSIE_PAGE21
+  a6_emit 2415919119
+  oc_add_trel add c_p 4 c_sym OC_RK_TLSIE_LO12
+  a6_emit 4181721583
+  a6_emit or 3577466944 c_rd
+  a6_add 1 c_rd c_rd 15
+end

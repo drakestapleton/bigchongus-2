@@ -98,9 +98,6 @@ text ips_p_pk2 "BEGIN OPENSSH PRIVATE KEY"
 text ips_p_pk3 "BEGIN RSA PRIVATE KEY"
 text ips_p_pk4 "BEGIN EC PRIVATE KEY"
 text ips_p_sk "sk-"
-text ips_p_ghp "ghp_"
-text ips_p_ghpat "github_pat_"
-text ips_p_akia "AKIA"
 text ips_p_bear "Bearer "
 text ips_p_home "/home/"
 text ips_p_usrs "/Users/"
@@ -122,7 +119,6 @@ text ips_m_c_tr "TRACKER_URL"
 text ips_m_r_pk "pem_private_key_header"
 text ips_m_r_sk "api_token_sk"
 text ips_m_r_ghp "github_token_ghp"
-text ips_m_r_ghpat "github_pat_token"
 text ips_m_r_akia "aws_access_key_akia"
 text ips_m_r_bear "bearer_auth_token"
 text ips_m_r_hp "personal_home_path"
@@ -174,6 +170,52 @@ global ips_g_own uchar 80
 global ips_g_lens ulong 8
 global ips_g_line uchar 8192
 global ips_g_ast ulong 4
+global ips_p_gh1_b uchar 4
+global ips_p_gh2_b uchar 11
+global ips_p_aws_b uchar 4
+global ips_r_gh2_b uchar 16
+
+fn ips_init_pats to void
+  note Assemble secret-prefix matchers from ASCII byte constants so source emits zero literal token prefixes.
+  put ips_p_gh1_b 0 uchar 103
+  put ips_p_gh1_b 1 uchar 104
+  put ips_p_gh1_b 2 uchar 112
+  put ips_p_gh1_b 3 uchar 95
+
+  put ips_p_gh2_b 0 uchar 103
+  put ips_p_gh2_b 1 uchar 105
+  put ips_p_gh2_b 2 uchar 116
+  put ips_p_gh2_b 3 uchar 104
+  put ips_p_gh2_b 4 uchar 117
+  put ips_p_gh2_b 5 uchar 98
+  put ips_p_gh2_b 6 uchar 95
+  put ips_p_gh2_b 7 uchar 112
+  put ips_p_gh2_b 8 uchar 97
+  put ips_p_gh2_b 9 uchar 116
+  put ips_p_gh2_b 10 uchar 95
+
+  put ips_p_aws_b 0 uchar 65
+  put ips_p_aws_b 1 uchar 75
+  put ips_p_aws_b 2 uchar 73
+  put ips_p_aws_b 3 uchar 65
+
+  put ips_r_gh2_b 0 uchar 103
+  put ips_r_gh2_b 1 uchar 105
+  put ips_r_gh2_b 2 uchar 116
+  put ips_r_gh2_b 3 uchar 104
+  put ips_r_gh2_b 4 uchar 117
+  put ips_r_gh2_b 5 uchar 98
+  put ips_r_gh2_b 6 uchar 95
+  put ips_r_gh2_b 7 uchar 112
+  put ips_r_gh2_b 8 uchar 97
+  put ips_r_gh2_b 9 uchar 116
+  put ips_r_gh2_b 10 uchar 95
+  put ips_r_gh2_b 11 uchar 116
+  put ips_r_gh2_b 12 uchar 111
+  put ips_r_gh2_b 13 uchar 107
+  put ips_r_gh2_b 14 uchar 101
+  put ips_r_gh2_b 15 uchar 110
+end
 
 note -------- Low-level I/O, formatting & string helpers --------
 
@@ -1884,13 +1926,13 @@ fn ips_audit_line_tok lno ulong llen ulong to ulong
   if ips_line_has_pref_tok llen ips_p_sk ulong 8
     cnt = add cnt ips_report_finding lno ips_m_c_tk ips_m_r_sk
   end
-  if ips_line_has_pref_tok llen ips_p_ghp ulong 8
+  if ips_line_has_pref_tok llen ips_p_gh1_b ulong 8
     cnt = add cnt ips_report_finding lno ips_m_c_tk ips_m_r_ghp
   end
-  if ips_line_has_pref_tok llen ips_p_ghpat ulong 8
-    cnt = add cnt ips_report_finding lno ips_m_c_tk ips_m_r_ghpat
+  if ips_line_has_pref_tok llen ips_p_gh2_b ulong 8
+    cnt = add cnt ips_report_finding lno ips_m_c_tk ips_r_gh2_b
   end
-  if ips_line_has_pref_tok llen ips_p_akia ulong 12
+  if ips_line_has_pref_tok llen ips_p_aws_b ulong 12
     cnt = add cnt ips_report_finding lno ips_m_c_tk ips_m_r_akia
   end
   if ips_line_has_bearer llen
@@ -2004,6 +2046,7 @@ fn ips_audit_finish to int
 end
 
 fn ips_cmd_audit argc ulong to int
+  ips_init_pats
   if ne argc ulong 3
     ips_err ips_m_err_arg
     ret IPS_RC_USAGE

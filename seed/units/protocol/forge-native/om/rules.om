@@ -1,5 +1,5 @@
 note SPDX-License-Identifier: MIT
-note rules.om: the one place that decides what a native Interplane record may say. A library unit:
+note rules.om: the one place that decides what a native Forge record may say. A library unit:
 note no om2 line and no main; landrec (rules.om + landrec-main.om) and the store compose it.
 note   landrec project NAME BRANCH VISIBILITY OWNER ALIAS NONCE
 note   landrec land NAME BRANCH OLD NEW RECEIPT VERDICT REQUEST
@@ -55,8 +55,8 @@ text kvis "visibility "
 text kown "owner "
 text kali "alias "
 text knon "nonce "
-text hgrant "interplane-grant 1\n"
-text hrevoke "interplane-revoke 1\n"
+text hgrant "forge-grant 1\n"
+text hrevoke "forge-revoke 1\n"
 text kagent "agent "
 text kkey "key "
 text kuntil "until "

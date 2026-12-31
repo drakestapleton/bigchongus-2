@@ -347,6 +347,13 @@ fn c_write_tag_think_fd fd int n ulong to void
 end
 
 fn c_write_tag_ans_fd fd int n ulong to void
+  if and gt n ulong 0 eq get g_sse_visible_ns ulong 0 ulong 0
+    st = get g_sse_start_ns ulong 0
+    now = os_monons
+    if gt now st
+      put g_sse_visible_ns ulong 0 sub now st
+    end
+  end
   sent = ulong 0
   while lt sent n bound 65536
     w = write fd g_tag_out_ans sent sub n sent
@@ -2669,6 +2676,7 @@ fn c_turn_append_reason rn ulong to void
 end
 
 fn c_emit_stream_outputs th_hdr edit ulong 1 chunks_out edit ulong 1 to void
+  http_sse_record_ttft
   quiet = ne get g_cfg_subagent ulong 0 ulong 0
   rn = get g_sse_delta_reason_len ulong 0
   cn = get g_sse_delta_content_len ulong 0
@@ -2687,25 +2695,22 @@ fn c_emit_stream_outputs th_hdr edit ulong 1 chunks_out edit ulong 1 to void
   end
 end
 
-fn c_print_tel_tps n_tok ulong st ulong ttft_ns ulong t_end_ns ulong to void
-  dec_x100 = get g_sse_decode_ms_x100 ulong 0
-  tps_x100 = ulong 0
-  if and gt dec_x100 long 0 gt n_tok ulong 0
-    tps_x100 = div mul n_tok ulong 10000000 bitcast ulong dec_x100
+fn c_tel_seconds ns ulong to void
+  if eq ns ulong 0
+    t_print t_ui_no_measure
   else
-    gen_ns = ulong 1
-    if ge t_end_ns add st ttft_ns
-      gen_ns = sub t_end_ns add st ttft_ns
-    end
-    if eq gen_ns ulong 0
-      gen_ns = ulong 1
-    end
-    if gt n_tok ulong 0
-      tps_x100 = div mul n_tok ulong 100000000000 gen_ns
-    end
+    c_print_x100 div ns ulong 10000000
+    t_print t_ui_s_unit
   end
-  c_print_x100 tps_x100
-  t_print t_ui_toks
+end
+
+fn c_tel_rate rate long to void
+  if gt rate long 0
+    c_print_x100 bitcast ulong rate
+    t_print t_ui_toks
+  else
+    t_print t_ui_no_measure
+  end
 end
 
 fn c_print_telemetry chunks ulong t_end_ns ulong to void
@@ -2715,24 +2720,50 @@ fn c_print_telemetry chunks ulong t_end_ns ulong to void
   c_print_ansi t_ansi_dim
   t_print t_ui_nl_br
   c_write_cfg_model_fd int 1
-  n_tok = chunks
-  ct = get g_sse_comp_tokens ulong 0
-  if gt ct long 0
-    n_tok = bitcast ulong ct
-  end
   t_print t_ui_pipe_tok
-  c_print_ulong n_tok
-  t_print t_ui_tok_ttft
+  ct = get g_sse_comp_tokens ulong 0
+  if ge ct long 0
+    c_print_ulong bitcast ulong ct
+    t_print t_ui_tok_ttft
+  else
+    c_print_ulong chunks
+    t_print t_ui_chunk_ttft
+  end
+  c_tel_seconds get g_sse_ttft_ns ulong 0
+  t_print t_ui_visible
+  c_tel_seconds get g_sse_visible_ns ulong 0
+  t_print t_ui_total
   st = get g_sse_start_ns ulong 0
-  ttft_ns = get g_sse_ttft_ns ulong 0
-  if eq ttft_ns ulong 0
-    if ge t_end_ns st
-      ttft_ns = sub t_end_ns st
+  if gt t_end_ns st
+    c_tel_seconds sub t_end_ns st
+  else
+    t_print t_ui_no_measure
+  end
+  t_print t_ui_read
+  c_tel_rate get g_sse_read_x100 ulong 0
+  prompt = get g_sse_prompt_n ulong 0
+  cached = get g_sse_cache_n ulong 0
+  if ge prompt long 0
+    t_print t_ui_prefill
+    c_print_ulong bitcast ulong prompt
+    t_print t_ui_fresh
+    if ge cached long 0
+      t_print t_ui_plus
+      c_print_ulong bitcast ulong cached
+      t_print t_ui_cached
+    end
+    t_print t_ui_close_count
+  end
+  t_print t_ui_decode
+  rate = get g_sse_rate_x100 ulong 0
+  dec_x100 = get g_sse_decode_ms_x100 ulong 0
+  note Legacy servers can report measured decode duration and completion count.
+  if and lt rate long 0 and gt dec_x100 long 0 gt ct long 0
+    if le ct long 922337203685
+      rate = bitcast long div mul bitcast ulong ct ulong 10000000 bitcast ulong dec_x100
     end
   end
-  c_print_x100 div ttft_ns ulong 10000000
-  t_print t_ui_s_pipe
-  c_print_tel_tps n_tok st ttft_ns t_end_ns
+  c_tel_rate rate
   arb = get g_sse_arboris_hit_x100 ulong 0
   if ge arb long 0
     t_print t_ui_arb

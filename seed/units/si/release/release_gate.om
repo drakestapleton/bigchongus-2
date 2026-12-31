@@ -1226,13 +1226,24 @@ fn rg_kv_series_matches vidx ulong sidx ulong to bool
   if eq patch_n 0
     ret false
   end
+  note A release that only fixes 2.1.4 is 2.1.4.1: one more dot, with a digit on both sides.
+  seg = 0
   for i ulong patch_n bound 64
     ch = get rg_kv add vv add add sl 1 i
-    if or lt ch 48 gt ch 57
-      ret false
+    if eq ch 46
+      if or eq seg 0 eq dots 2
+        ret false
+      end
+      dots = 2
+      seg = 0
+    else
+      if or lt ch 48 gt ch 57
+        ret false
+      end
+      seg = add seg 1
     end
   end
-  ret true
+  ret ne seg 0
 end
 
 fn rg_kv_is_date didx ulong to bool

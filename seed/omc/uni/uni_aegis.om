@@ -1,0 +1,2208 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note seed/omc/uni/uni_aegis.om: Pure Seeded OM-2 compiler-level AEGIS gate & arch verifier.
+note Library unit (no om2 header, no fn main; all top-level symbols prefixed ua_ / UA_, locals u_*).
+note Canonical architecture keys only: linux-aarch64, x86_64, darwin-arm64, gpu-sm121, npu-hailo.
+note Emits deterministic content-addressed SHA-256 receipts (aegis-arch-receipt 1) with zero keys.
+
+const UA_ARCH_UNKNOWN ulong 0
+const UA_ARCH_LINUX_A64 ulong 1
+const UA_ARCH_X86_64 ulong 2
+const UA_ARCH_DARWIN_ARM64 ulong 3
+
+const UA_DT_DIR uchar 4
+const UA_DT_REG uchar 8
+
+note Hex digest pool slots (12 x 64 bytes = 768 bytes in ua_hex_pool)
+const UA_H_OMC ulong 0
+const UA_H_TREE ulong 1
+const UA_H_RCPT ulong 2
+const UA_H_D1 ulong 3
+const UA_H_D2 ulong 4
+const UA_H_D3 ulong 5
+const UA_H_D4 ulong 6
+const UA_H_A64 ulong 7
+const UA_H_X86 ulong 8
+const UA_H_MAC ulong 9
+const UA_H_TMP ulong 10
+const UA_H_TMP2 ulong 11
+
+note Platform IPC buffers shared with uni_aegis_linux.om / uni_aegis_macos.om / uni_aegis_stub.om
+note ua_p_len slots: 0=exe, 1=a1, 2=a2, 3=in, 4=out, 5=err, 6=dir_path
+global ua_p_exe uchar 4096
+global ua_p_a1 uchar 1024
+global ua_p_a2 uchar 1024
+global ua_p_in uchar 4096
+global ua_p_out uchar 4096
+global ua_p_err uchar 4096
+global ua_dir_path uchar 4096
+global ua_p_len ulong 8
+
+note Directory entry collection (per directory, sorted deterministically before recursion)
+global ua_ebuf uchar *
+global ua_eoff ulong *
+global ua_elen ulong *
+global ua_etype uchar *
+global ua_eord ulong *
+global ua_est ulong 4
+
+note Iterative directory traversal stack (relative path strings under repo root)
+global ua_dstack uchar *
+global ua_doff ulong *
+global ua_dlen ulong *
+global ua_dst ulong 4
+
+note Shared scratch buffers (all static/dynamic globals -> zero nested_new, zero edit-global args)
+global ua_fbuf uchar 65536
+global ua_path uchar 4096
+global ua_path2 uchar 4096
+global ua_cur_rel uchar 4096
+global ua_tmpd uchar 256
+global ua_tmpdl ulong 1
+global ua_self_exe uchar 4096
+global ua_self_exel ulong 1
+global ua_hex_pool uchar 768
+global ua_rcpt uchar *
+global ua_rcpt_len ulong 1
+global ua_tree_buf uchar *
+global ua_tree_len ulong 1
+global ua_gate_st ulong 16
+note ua_gate_st:
+note   0 = secret_files_scanned, 1 = secret_fail_cnt
+note   2 = lic_files_scanned,    3 = lic_fail_cnt
+note   4 = has_bad_sec,          5 = bad_sec_len
+note   6 = has_bad_lic,          7 = bad_lic_len
+note   8 = rel_ver_len,          9 = av_pass_cnt
+note  10 = av_neg_rc,           11 = g_sec_ok, 12 = g_lic_ok, 13 = g_av_ok, 14 = g_rel_ok
+global ua_bad_sec uchar 4096
+global ua_bad_lic uchar 4096
+global ua_rel_ver uchar 64
+global ua_cur_buf uchar 8192
+global ua_cur_len ulong 1
+global ua_key_val uchar 256
+global ua_key_vlen ulong 1
+global ua_spdx_pat uchar 32
+global ua_spdx_tag uchar 16
+global ua_spdx_lref uchar 16
+global ua_num_d uchar 24
+global ua_num_o uchar 24
+
+text ua_arches_txt "linux-aarch64\nx86_64\ndarwin-arm64\ngpu-sm121\nnpu-hailo\n"
+text ua_a_la64 "linux-aarch64"
+text ua_a_x86 "x86_64"
+text ua_a_darm "darwin-arm64"
+text ua_a_unk "unknown"
+text ua_hdr_x86 "target x86linux\n"
+text ua_hdr_mac "target a64macos\n"
+
+text ua_s_tier_self "self"
+text ua_s_tier_docs "docs"
+text ua_s_tier_core "core"
+text ua_s_tier_comp "compiler"
+text ua_s_tier_rel "release"
+
+text ua_s_pass "PASS"
+text ua_s_fail "FAIL"
+text ua_s_nl "\n"
+text ua_s_tmp_pfx "/tmp/omc-av-"
+
+note Embedded canonical positive program (hello + 64-round Crucible-core arithmetic/bitwise mix)
+text ua_pos_src "om2\ntext m1 \"hello, world\\n\"\ntext m2 \"crucible_core=\"\ntext hx \"0123456789abcdef\"\nfn main to int\n  k = write 1 m1 0 len m1\n  if ne k long len m1\n    ret 1\n  end\n  h = ulong 14695981039346656037\n  for i ulong 64\n    h = xor h add mul i 1315423911 2654435761\n    h = mul h 1099511628211\n    h = xor h rotr h 17\n  end\n  b = new uchar 17 0\n  for j ulong 16\n    sh = ulong mul sub 15 j 4\n    put b j get hx and shr h sh 15\n  end\n  put b 16 10\n  k2 = write 1 m2 0 len m2\n  k3 = write 1 b 0 17\n  if or ne k2 long len m2 ne k3 17\n    ret 2\n  end\n  ret 0\nend\n"
+text ua_pos_expect "hello, world\ncrucible_core=597d8bf7a4f10b9c\n"
+
+note Embedded canonical negative-control program (err03_unknown_name -> exact rc=3)
+text ua_neg_src "fn main to int\nret q\nend\n"
+text ua_neg_err3 "error 3"
+
+note Embedded minimal cross-target determinism program
+text ua_xt_src "om2\nfn main to int\nret 0\nend\n"
+
+note Canonical MIT LICENSE SHA-256 (matches docs/CANONICAL_LICENSE.sha256)
+text ua_mit_sha "610fb442aefb71c9272d5b4b2cf484107e033c31d0c9fb7607cb2ec59e97f6cb"
+text ua_notice_mark "License identifier: MIT"
+
+text ua_fn_pos_om "/pos.om"
+text ua_fn_pos_bin "/pos.bin"
+text ua_fn_pos_out "/pos.out"
+text ua_fn_pos_err "/pos.err"
+text ua_fn_neg_om "/neg.om"
+text ua_fn_neg_bin "/neg.bin"
+text ua_fn_neg_err "/neg.err"
+text ua_fn_xt_om "/xt.om"
+text ua_fn_xt_b1 "/xt1.bin"
+text ua_fn_xt_b2 "/xt2.bin"
+text ua_fn_xt_err "/xt.err"
+
+text ua_p_lic "LICENSE"
+text ua_p_lic_md "LICENSE.md"
+text ua_p_lic_txt "LICENSE.txt"
+text ua_p_notice "NOTICE"
+text ua_p_cur "si/release/CURRENT.tsv"
+text ua_p_omc_a64_sha "seed/out/omc.sha256"
+text ua_p_omc_mac_sha "seed/out/omc-macos.sha256"
+text ua_p_omc_x86_sha "seed/out/omc-x86_64.sha256"
+text ua_p_omc_a64 "seed/out/omc"
+text ua_p_omc_mac "seed/out/omc-macos"
+text ua_p_omc_x86 "seed/out/omc-x86_64"
+
+text ua_k_relver "release_version"
+text ua_k_reltag "release_tag"
+text ua_k_relnotes "release_notes"
+text ua_k_relsums "release_sums"
+text ua_k_licsha "license_sha256"
+text ua_k_a64sha "omc_a64_sha256"
+text ua_k_macsha "omc_macos_sha256"
+text ua_k_x86sha "omc_x86_sha256"
+
+text ua_d_git ".git"
+text ua_d_build "build"
+text ua_d_target "target"
+text ua_d_nm "node_modules"
+text ua_d_ev "evidence"
+text ua_d_dev "docs/evidence"
+text ua_d_drel "docs/releases"
+text ua_d_dsrcl "docs/srcl"
+text ua_d_sirel "si/release-"
+text ua_d_resir "intelligence/resir/receipts"
+
+text ua_s_env ".env"
+text ua_s_idrsa "id_rsa"
+text ua_s_ided "id_ed25519"
+text ua_s_netrc ".netrc"
+text ua_s_npmrc ".npmrc"
+text ua_s_credj "credentials.json"
+text ua_s_secj "secrets.json"
+text ua_s_sect "secrets.tsv"
+text ua_s_dotkey ".key"
+
+text ua_l_pos " arch_positive_compile_run sha256="
+text ua_l_neg " arch_negative_err03 rc="
+text ua_l_neg2 " sha256="
+text ua_l_xt " arch_cross_codegen a64="
+text ua_l_xt2 " x86="
+text ua_l_xt3 " mac="
+text ua_l_xt4 " sha256="
+text ua_l_sh " arch_self_hash omc_sha256="
+
+text ua_l_gsec " gate_zero_disk_secrets files="
+text ua_l_glic " gate_mit_license files="
+text ua_l_gav " gate_arch_verify checks="
+text ua_l_grel " gate_release_meta version="
+text ua_l_hit " hit="
+text ua_l_sha " sha256="
+text ua_l_na "none"
+
+text ua_r_hdr "aegis-arch-receipt 1\n"
+text ua_r_arch "arch="
+text ua_r_scope "scope=NATIVE\n"
+text ua_r_tier "tier="
+text ua_r_omc "omc_sha256="
+text ua_r_tree "tree_sha256="
+text ua_r_cp "checks_pass="
+text ua_r_cf "checks_fail="
+text ua_r_res "result="
+text ua_r_cd "check_digests="
+text ua_r_rsha "receipt_sha256="
+text ua_r_dig "digest="
+
+text ua_cn_pos "arch_positive_compile_run"
+text ua_cn_neg "arch_negative_err03"
+text ua_cn_xt "arch_cross_codegen"
+text ua_cn_sh "arch_self_hash"
+text ua_cn_sec "gate_zero_disk_secrets"
+text ua_cn_lic "gate_mit_license"
+text ua_cn_av "gate_arch_verify"
+text ua_cn_rel "gate_release_meta"
+
+text ua_e_io "omc: output write error\n"
+text ua_e_repo "omc: --aegis-gate cannot open repository directory\n"
+
+note ---- Dynamic buffer growth helpers ----
+
+fn ua_ens_ebuf u_need ulong to void
+  u_cur = len ua_ebuf
+  if le u_need u_cur
+    ret
+  end
+  u_nc = mul u_cur 2
+  if lt u_nc 16384
+    u_nc = ulong 16384
+  end
+  if lt u_nc u_need
+    u_nc = u_need
+  end
+  u_r = enlarge ua_ebuf u_nc
+  if lt u_r 0
+    trap 11
+  end
+end
+
+fn ua_ens_emeta u_need ulong to void
+  u_cur = len ua_eoff
+  if le u_need u_cur
+    ret
+  end
+  u_nc = mul u_cur 2
+  if lt u_nc 1024
+    u_nc = ulong 1024
+  end
+  if lt u_nc u_need
+    u_nc = u_need
+  end
+  u_r1 = enlarge ua_eoff u_nc
+  u_r2 = enlarge ua_elen u_nc
+  u_r3 = enlarge ua_etype u_nc
+  u_r4 = enlarge ua_eord u_nc
+  if or lt u_r1 0 or lt u_r2 0 or lt u_r3 0 lt u_r4 0
+    trap 11
+  end
+end
+
+fn ua_ens_dstack u_need ulong to void
+  u_cur = len ua_dstack
+  if le u_need u_cur
+    ret
+  end
+  u_nc = mul u_cur 2
+  if lt u_nc 16384
+    u_nc = ulong 16384
+  end
+  if lt u_nc u_need
+    u_nc = u_need
+  end
+  u_r = enlarge ua_dstack u_nc
+  if lt u_r 0
+    trap 11
+  end
+end
+
+fn ua_ens_dmeta u_need ulong to void
+  u_cur = len ua_doff
+  if le u_need u_cur
+    ret
+  end
+  u_nc = mul u_cur 2
+  if lt u_nc 1024
+    u_nc = ulong 1024
+  end
+  if lt u_nc u_need
+    u_nc = u_need
+  end
+  u_r1 = enlarge ua_doff u_nc
+  u_r2 = enlarge ua_dlen u_nc
+  if or lt u_r1 0 lt u_r2 0
+    trap 11
+  end
+end
+
+fn ua_ens_rcpt u_need ulong to void
+  u_cur = len ua_rcpt
+  if le u_need u_cur
+    ret
+  end
+  u_nc = mul u_cur 2
+  if lt u_nc 4096
+    u_nc = ulong 4096
+  end
+  if lt u_nc u_need
+    u_nc = u_need
+  end
+  u_r = enlarge ua_rcpt u_nc
+  if lt u_r 0
+    trap 11
+  end
+end
+
+fn ua_ens_tree u_need ulong to void
+  u_cur = len ua_tree_buf
+  if le u_need u_cur
+    ret
+  end
+  u_nc = mul u_cur 2
+  if lt u_nc 65536
+    u_nc = ulong 65536
+  end
+  if lt u_nc u_need
+    u_nc = u_need
+  end
+  u_r = enlarge ua_tree_buf u_nc
+  if lt u_r 0
+    trap 11
+  end
+end
+
+note ---- Output, hex pool, and receipt helpers ----
+
+fn ua_write_all u_fd int u_s view uchar * to bool
+  u_n = len u_s
+  u_p = ulong 0
+  while lt u_p u_n bound 1000000
+    u_w = write u_fd u_s u_p sub u_n u_p
+    if le u_w 0
+      ret false
+    end
+    u_p = add u_p ulong u_w
+  end
+  ret true
+end
+
+fn ua_write_hex u_fd int u_slot ulong u_cnt ulong to bool
+  u_off = mul u_slot 64
+  u_w = write u_fd ua_hex_pool u_off u_cnt
+  ret eq u_w long u_cnt
+end
+
+fn ua_write_rcpt to bool
+  u_n = get ua_rcpt_len 0
+  u_p = ulong 0
+  while lt u_p u_n bound 1000000
+    u_c = sub u_n u_p
+    if gt u_c 65536
+      u_c = ulong 65536
+    end
+    u_w = write 1 ua_rcpt u_p u_c
+    if le u_w 0
+      ret false
+    end
+    u_p = add u_p ulong u_w
+  end
+  ret true
+end
+
+fn ua_write_u64 u_fd int u_v ulong to void
+  u_n = ulong 0
+  u_x = u_v
+  if eq u_x 0
+    put ua_num_o 0 48
+    u_w0 = write u_fd ua_num_o 0 1
+    ret
+  end
+  while gt u_x 0 bound 24
+    put ua_num_d u_n uchar add 48 rem u_x 10
+    u_x = div u_x 10
+    u_n = add u_n 1
+  end
+  for u_i ulong u_n bound 24
+    put ua_num_o u_i get ua_num_d sub sub u_n 1 u_i
+  end
+  u_w1 = write u_fd ua_num_o 0 u_n
+end
+
+fn ua_hex_zero u_slot ulong to void
+  u_off = mul u_slot 64
+  for u_i ulong 64
+    put ua_hex_pool add u_off u_i 48
+  end
+end
+
+fn ua_dig_to_slot u_slot ulong to void
+  u_off = mul u_slot 64
+  for u_i ulong 32
+    u_b = uint get sh_dig u_i
+    put ua_hex_pool add u_off mul u_i 2 sh_hexd shr u_b 4
+    put ua_hex_pool add u_off add mul u_i 2 1 sh_hexd and u_b 15
+  end
+end
+
+fn ua_hex_copy u_dst ulong u_src ulong to void
+  u_do = mul u_dst 64
+  u_so = mul u_src 64
+  for u_i ulong 64
+    put ua_hex_pool add u_do u_i get ua_hex_pool add u_so u_i
+  end
+end
+
+fn ua_hex_eq_slots u_a ulong u_b ulong to bool
+  u_oa = mul u_a 64
+  u_ob = mul u_b 64
+  for u_i ulong 64
+    if ne get ua_hex_pool add u_oa u_i get ua_hex_pool add u_ob u_i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn ua_hex_eq_txt u_slot ulong u_pat view uchar * to bool
+  if ne len u_pat 64
+    ret false
+  end
+  u_o = mul u_slot 64
+  for u_i ulong 64
+    if ne get ua_hex_pool add u_o u_i get u_pat u_i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn ua_sha_text u_s view uchar * u_slot ulong to void
+  u_n = len u_s
+  shEnsure u_n
+  for u_i ulong u_n bound 1000000
+    put sh_dat u_i get u_s u_i
+  end
+  sh_all u_n
+  ua_dig_to_slot u_slot
+end
+
+fn ua_sha_fbuf u_n ulong u_slot ulong to void
+  shEnsure u_n
+  for u_i ulong u_n bound 65536
+    put sh_dat u_i get ua_fbuf u_i
+  end
+  sh_all u_n
+  ua_dig_to_slot u_slot
+end
+
+fn ua_sha_tree u_slot ulong to void
+  u_n = get ua_tree_len 0
+  shEnsure u_n
+  u_i = ulong 0
+  while lt u_i u_n bound 100000000
+    put sh_dat u_i get ua_tree_buf u_i
+    u_i = add u_i 1
+  end
+  sh_all u_n
+  ua_dig_to_slot u_slot
+end
+
+fn ua_sha_rcpt u_n ulong u_slot ulong to void
+  shEnsure u_n
+  u_i = ulong 0
+  while lt u_i u_n bound 10000000
+    put sh_dat u_i get ua_rcpt u_i
+    u_i = add u_i 1
+  end
+  sh_all u_n
+  ua_dig_to_slot u_slot
+end
+
+fn ua_sha_fd u_fd int u_slot ulong to long
+  u_tot = ulong 0
+  u_go = true
+  while u_go bound 1000000
+    shEnsure add u_tot 65536
+    u_r = read u_fd sh_dat u_tot 65536
+    if lt u_r 0
+      u_c0 = fclose u_fd
+      ua_hex_zero u_slot
+      ret -1
+    end
+    if eq u_r 0
+      u_go = false
+    else
+      u_tot = add u_tot ulong u_r
+    end
+  end
+  u_c1 = fclose u_fd
+  sh_all u_tot
+  ua_dig_to_slot u_slot
+  ret long u_tot
+end
+
+fn ua_sha_path u_pl ulong u_slot ulong to long
+  u_fd = fopen ua_path 0 u_pl 0 0
+  if lt u_fd 0
+    ua_hex_zero u_slot
+    ret -1
+  end
+  ret ua_sha_fd int u_fd u_slot
+end
+
+fn ua_sha_p_out u_pl ulong u_slot ulong to long
+  u_fd = fopen ua_p_out 0 u_pl 0 0
+  if lt u_fd 0
+    ua_hex_zero u_slot
+    ret -1
+  end
+  ret ua_sha_fd int u_fd u_slot
+end
+
+fn ua_sha_self_exe u_slot ulong to long
+  u_pl = get ua_self_exel 0
+  u_fd = fopen ua_self_exe 0 u_pl 0 0
+  if lt u_fd 0
+    ua_hex_zero u_slot
+    ret -1
+  end
+  ret ua_sha_fd int u_fd u_slot
+end
+
+fn ua_rcpt_ch u_b uchar to void
+  u_n = get ua_rcpt_len 0
+  ua_ens_rcpt add u_n 1
+  put ua_rcpt u_n u_b
+  put ua_rcpt_len 0 add u_n 1
+end
+
+fn ua_rcpt_tx u_s view uchar * to void
+  u_m = len u_s
+  u_n = get ua_rcpt_len 0
+  ua_ens_rcpt add u_n u_m
+  for u_i ulong u_m bound 65536
+    put ua_rcpt add u_n u_i get u_s u_i
+  end
+  put ua_rcpt_len 0 add u_n u_m
+end
+
+fn ua_rcpt_hex u_slot ulong to void
+  u_n = get ua_rcpt_len 0
+  u_o = mul u_slot 64
+  ua_ens_rcpt add u_n 64
+  for u_i ulong 64
+    put ua_rcpt add u_n u_i get ua_hex_pool add u_o u_i
+  end
+  put ua_rcpt_len 0 add u_n 64
+end
+
+fn ua_rcpt_u64 u_v ulong to void
+  u_n = ulong 0
+  u_x = u_v
+  if eq u_x 0
+    ua_rcpt_ch 48
+    ret
+  end
+  while gt u_x 0 bound 24
+    put ua_num_d u_n uchar add 48 rem u_x 10
+    u_x = div u_x 10
+    u_n = add u_n 1
+  end
+  u_i = u_n
+  while gt u_i 0 bound 24
+    u_i = sub u_i 1
+    ua_rcpt_ch get ua_num_d u_i
+  end
+end
+
+fn ua_tree_tx u_s view uchar * to void
+  u_m = len u_s
+  u_n = get ua_tree_len 0
+  ua_ens_tree add u_n u_m
+  for u_i ulong u_m bound 65536
+    put ua_tree_buf add u_n u_i get u_s u_i
+  end
+  put ua_tree_len 0 add u_n u_m
+end
+
+fn ua_tree_add_path2 u_m ulong to void
+  u_n = get ua_tree_len 0
+  ua_ens_tree add add u_n u_m 1
+  for u_i ulong u_m bound 4096
+    put ua_tree_buf add u_n u_i get ua_path2 u_i
+  end
+  put ua_tree_buf add u_n u_m 10
+  put ua_tree_len 0 add add u_n u_m 1
+end
+
+note ---- Temp directory & file helpers ----
+
+fn ua_join_tmp_path u_sfx view uchar * to ulong
+  u_tl = get ua_tmpdl 0
+  u_sl = len u_sfx
+  if gt add u_tl u_sl 4095
+    ret 0
+  end
+  for u_i ulong u_tl bound 256
+    put ua_path u_i get ua_tmpd u_i
+  end
+  for u_j ulong u_sl bound 256
+    put ua_path add u_tl u_j get u_sfx u_j
+  end
+  ret add u_tl u_sl
+end
+
+fn ua_join_tmp_in u_sfx view uchar * to ulong
+  u_l = ua_join_tmp_path u_sfx
+  for u_i ulong u_l bound 4096
+    put ua_p_in u_i get ua_path u_i
+  end
+  ret u_l
+end
+
+fn ua_join_tmp_out u_sfx view uchar * to ulong
+  u_l = ua_join_tmp_path u_sfx
+  for u_i ulong u_l bound 4096
+    put ua_p_out u_i get ua_path u_i
+  end
+  ret u_l
+end
+
+fn ua_join_tmp_err u_sfx view uchar * to ulong
+  u_l = ua_join_tmp_path u_sfx
+  for u_i ulong u_l bound 4096
+    put ua_p_err u_i get ua_path u_i
+  end
+  ret u_l
+end
+
+fn ua_write_p_in u_pl ulong u_a view uchar * u_b view uchar * to bool
+  u_fd = fopen ua_p_in 0 u_pl 577 420
+  if lt u_fd 0
+    ret false
+  end
+  u_ok1 = ua_write_all int u_fd u_a
+  u_ok2 = ua_write_all int u_fd u_b
+  u_cc = fclose int u_fd
+  ret and u_ok1 and u_ok2 ge u_cc 0
+end
+
+fn ua_build_tmp_dir to bool
+  u_p = ulong 0
+  for u_i ulong len ua_s_tmp_pfx bound 32
+    put ua_tmpd u_p get ua_s_tmp_pfx u_i
+    u_p = add u_p 1
+  end
+  u_pid0 = getpid
+  u_pid = ulong 1
+  if gt u_pid0 0
+    u_pid = ulong u_pid0
+  end
+  u_dn = ulong 0
+  u_x = u_pid
+  while gt u_x 0 bound 24
+    put ua_num_d u_dn uchar add 48 rem u_x 10
+    u_x = div u_x 10
+    u_dn = add u_dn 1
+  end
+  u_k = u_dn
+  while gt u_k 0 bound 24
+    u_k = sub u_k 1
+    put ua_tmpd u_p get ua_num_d u_k
+    u_p = add u_p 1
+  end
+  put ua_tmpdl 0 u_p
+  u_r = makedir ua_tmpd 0 u_p 448
+  ret or eq u_r 0 eq u_r -17
+end
+
+fn ua_rm_tmp_file u_sfx view uchar * to void
+  u_l = ua_join_tmp_path u_sfx
+  if gt u_l 0
+    u_u = unlink ua_path 0 u_l
+  end
+end
+
+fn ua_clean_tmp_dir to void
+  ua_rm_tmp_file ua_fn_pos_om
+  ua_rm_tmp_file ua_fn_pos_bin
+  ua_rm_tmp_file ua_fn_pos_out
+  ua_rm_tmp_file ua_fn_pos_err
+  ua_rm_tmp_file ua_fn_neg_om
+  ua_rm_tmp_file ua_fn_neg_bin
+  ua_rm_tmp_file ua_fn_neg_err
+  ua_rm_tmp_file ua_fn_xt_om
+  ua_rm_tmp_file ua_fn_xt_b1
+  ua_rm_tmp_file ua_fn_xt_b2
+  ua_rm_tmp_file ua_fn_xt_err
+  u_tl = get ua_tmpdl 0
+  if gt u_tl 0
+    u_r = rmdir ua_tmpd 0 u_tl
+  end
+end
+
+fn ua_set_p_exe_self to void
+  u_n = get ua_self_exel 0
+  for u_i ulong u_n bound 4096
+    put ua_p_exe u_i get ua_self_exe u_i
+  end
+  put ua_p_len 0 u_n
+end
+
+fn ua_read_small_fd u_fd int to long
+  u_tot = ulong 0
+  while lt u_tot 65536 bound 128
+    u_r = read u_fd ua_fbuf u_tot sub 65536 u_tot
+    if lt u_r 0
+      u_c0 = fclose u_fd
+      ret -1
+    end
+    if eq u_r 0
+      break
+    end
+    u_tot = add u_tot ulong u_r
+  end
+  u_c1 = fclose u_fd
+  ret long u_tot
+end
+
+fn ua_read_small_path u_pl ulong to long
+  u_fd = fopen ua_path 0 u_pl 0 0
+  if lt u_fd 0
+    ret -1
+  end
+  ret ua_read_small_fd int u_fd
+end
+
+fn ua_read_small_out u_pl ulong to long
+  u_fd = fopen ua_p_out 0 u_pl 0 0
+  if lt u_fd 0
+    ret -1
+  end
+  ret ua_read_small_fd int u_fd
+end
+
+fn ua_read_small_err u_pl ulong to long
+  u_fd = fopen ua_p_err 0 u_pl 0 0
+  if lt u_fd 0
+    ret -1
+  end
+  ret ua_read_small_fd int u_fd
+end
+
+fn ua_buf_contains u_n ulong u_pat view uchar * to bool
+  u_m = len u_pat
+  if or eq u_m 0 lt u_n u_m
+    ret false
+  end
+  u_lim = add sub u_n u_m 1
+  for u_i ulong u_lim bound 65536
+    u_ok = true
+    for u_j ulong u_m bound 256
+      if ne get ua_fbuf add u_i u_j get u_pat u_j
+        u_ok = false
+        break
+      end
+    end
+    if u_ok
+      ret true
+    end
+  end
+  ret false
+end
+
+fn ua_buf_eq_text u_n ulong u_pat view uchar * to bool
+  if ne u_n len u_pat
+    ret false
+  end
+  for u_i ulong u_n bound 65536
+    if ne get ua_fbuf u_i get u_pat u_i
+      ret false
+    end
+  end
+  ret true
+end
+
+note ---- Arch name & header helpers ----
+
+fn ua_rcpt_arch_name to void
+  u_id = ua_plat_arch_id
+  if eq u_id UA_ARCH_LINUX_A64
+    ua_rcpt_tx ua_a_la64
+    ret
+  end
+  if eq u_id UA_ARCH_X86_64
+    ua_rcpt_tx ua_a_x86
+    ret
+  end
+  if eq u_id UA_ARCH_DARWIN_ARM64
+    ua_rcpt_tx ua_a_darm
+    ret
+  end
+  ua_rcpt_tx ua_a_unk
+end
+
+fn ua_write_self_pos u_pl ulong to bool
+  u_id = ua_plat_arch_id
+  if eq u_id UA_ARCH_X86_64
+    ret ua_write_p_in u_pl ua_hdr_x86 ua_pos_src
+  end
+  if eq u_id UA_ARCH_DARWIN_ARM64
+    ret ua_write_p_in u_pl ua_hdr_mac ua_pos_src
+  end
+  ret ua_write_p_in u_pl ua_pos_src ua_s_nl
+end
+
+note ---- Subcommand 1: --print-arches ----
+
+fn ua_run_print_arches to int
+  if ne ud_redir_out 0
+    ret 2
+  end
+  if not ua_write_all 1 ua_arches_txt
+    u_e = write 2 ua_e_io 0 len ua_e_io
+    ret 2
+  end
+  ret 0
+end
+
+note ---- Arch-verify 4 core checks ----
+
+fn ua_chk_self_hash to bool
+  u_n = ua_plat_self_exe
+  if eq u_n 0
+    ua_hex_zero UA_H_OMC
+    ua_hex_zero UA_H_D4
+    ret false
+  end
+  for u_i ulong u_n bound 4096
+    put ua_self_exe u_i get ua_p_exe u_i
+  end
+  put ua_self_exel 0 u_n
+  u_sz = ua_sha_self_exe UA_H_OMC
+  if or lt u_sz 65536 ge u_sz 16777216
+    ua_hex_zero UA_H_D4
+    ret false
+  end
+  ua_hex_copy UA_H_D4 UA_H_OMC
+  ret true
+end
+
+fn ua_chk_positive to bool
+  ua_hex_zero UA_H_D1
+  if eq get ua_self_exel 0 0
+    ret false
+  end
+  u_oml = ua_join_tmp_in ua_fn_pos_om
+  u_binl = ua_join_tmp_out ua_fn_pos_bin
+  u_errl = ua_join_tmp_err ua_fn_pos_err
+  if not ua_write_self_pos u_oml
+    ret false
+  end
+  ua_set_p_exe_self
+  put ua_p_len 1 0
+  put ua_p_len 2 0
+  put ua_p_len 3 u_oml
+  put ua_p_len 4 u_binl
+  put ua_p_len 5 u_errl
+  if ne ua_plat_run 0
+    ret false
+  end
+  for u_i ulong u_binl bound 4096
+    put ua_p_exe u_i get ua_p_out u_i
+  end
+  put ua_p_len 0 u_binl
+  if lt ua_plat_chmod 493 0
+    ret false
+  end
+  u_outl = ua_join_tmp_out ua_fn_pos_out
+  put ua_p_len 3 0
+  put ua_p_len 4 u_outl
+  if ne ua_plat_run 0
+    ret false
+  end
+  u_rn = ua_read_small_out u_outl
+  if lt u_rn 0
+    ret false
+  end
+  if not ua_buf_eq_text ulong u_rn ua_pos_expect
+    ret false
+  end
+  ua_sha_fbuf ulong u_rn UA_H_D1
+  ret true
+end
+
+fn ua_chk_negative_err03 to int
+  ua_hex_zero UA_H_D2
+  if eq get ua_self_exel 0 0
+    ret -1
+  end
+  u_oml = ua_join_tmp_in ua_fn_neg_om
+  u_binl = ua_join_tmp_out ua_fn_neg_bin
+  u_errl = ua_join_tmp_err ua_fn_neg_err
+  if not ua_write_p_in u_oml ua_neg_src ua_s_nl
+    ret -1
+  end
+  ua_set_p_exe_self
+  put ua_p_len 1 0
+  put ua_p_len 2 0
+  put ua_p_len 3 u_oml
+  put ua_p_len 4 u_binl
+  put ua_p_len 5 u_errl
+  u_rc = ua_plat_run
+  if ne u_rc 3
+    ret u_rc
+  end
+  u_en = ua_read_small_err u_errl
+  if lt u_en 0
+    ret -2
+  end
+  if not ua_buf_contains ulong u_en ua_neg_err3
+    ret -3
+  end
+  ua_sha_fbuf ulong u_en UA_H_D2
+  ret 3
+end
+
+fn ua_verify_bin_hdr u_kind ulong u_n ulong to bool
+  if lt u_n 64
+    ret false
+  end
+  if eq u_kind 3
+    if or ne get sh_dat 0 207 or ne get sh_dat 1 250 or ne get sh_dat 2 237 ne get sh_dat 3 254
+      ret false
+    end
+    ret and eq get sh_dat 4 12 and eq get sh_dat 5 0 and eq get sh_dat 6 0 eq get sh_dat 7 1
+  end
+  if or ne get sh_dat 0 127 or ne get sh_dat 1 69 or ne get sh_dat 2 76 ne get sh_dat 3 70
+    ret false
+  end
+  if or ne get sh_dat 4 2 ne get sh_dat 5 1
+    ret false
+  end
+  if eq u_kind 1
+    ret and eq get sh_dat 18 183 eq get sh_dat 19 0
+  end
+  ret and eq get sh_dat 18 62 eq get sh_dat 19 0
+end
+
+fn ua_chk_one_xtarget u_kind ulong u_slot ulong to bool
+  ua_hex_zero u_slot
+  u_oml = ua_join_tmp_in ua_fn_xt_om
+  u_b1l = ua_join_tmp_out ua_fn_xt_b1
+  u_errl = ua_join_tmp_err ua_fn_xt_err
+  u_w = false
+  if eq u_kind 1
+    u_w = ua_write_p_in u_oml ua_xt_src ua_s_nl
+  else
+    if eq u_kind 2
+      u_w = ua_write_p_in u_oml ua_hdr_x86 ua_xt_src
+    else
+      u_w = ua_write_p_in u_oml ua_hdr_mac ua_xt_src
+    end
+  end
+  if not u_w
+    ret false
+  end
+  ua_set_p_exe_self
+  put ua_p_len 1 0
+  put ua_p_len 2 0
+  put ua_p_len 3 u_oml
+  put ua_p_len 4 u_b1l
+  put ua_p_len 5 u_errl
+  if ne ua_plat_run 0
+    ret false
+  end
+  u_sz1 = ua_sha_p_out u_b1l u_slot
+  if lt u_sz1 64
+    ret false
+  end
+  if not ua_verify_bin_hdr u_kind ulong u_sz1
+    ret false
+  end
+  u_b2l = ua_join_tmp_out ua_fn_xt_b2
+  put ua_p_len 4 u_b2l
+  if ne ua_plat_run 0
+    ret false
+  end
+  u_sz2 = ua_sha_p_out u_b2l UA_H_TMP
+  if ne u_sz1 u_sz2
+    ret false
+  end
+  ret ua_hex_eq_slots u_slot UA_H_TMP
+end
+
+fn ua_chk_cross_codegen to bool
+  ua_hex_zero UA_H_D3
+  if eq get ua_self_exel 0 0
+    ret false
+  end
+  u_ok1 = ua_chk_one_xtarget 1 UA_H_A64
+  u_ok2 = ua_chk_one_xtarget 2 UA_H_X86
+  u_ok3 = ua_chk_one_xtarget 3 UA_H_MAC
+  if or not u_ok1 or not u_ok2 not u_ok3
+    ret false
+  end
+  shEnsure 192
+  for u_i ulong 64
+    put sh_dat u_i get ua_hex_pool add mul UA_H_A64 64 u_i
+    put sh_dat add 64 u_i get ua_hex_pool add mul UA_H_X86 64 u_i
+    put sh_dat add 128 u_i get ua_hex_pool add mul UA_H_MAC 64 u_i
+  end
+  sh_all 192
+  ua_dig_to_slot UA_H_D3
+  ret true
+end
+
+note ---- Receipt emitter ----
+
+fn ua_rcpt_digests u_mode ulong to void
+  if eq u_mode 0
+    ua_rcpt_tx ua_cn_pos
+    ua_rcpt_ch 58
+    ua_rcpt_hex UA_H_D1
+    ua_rcpt_ch 44
+    ua_rcpt_tx ua_cn_neg
+    ua_rcpt_ch 58
+    ua_rcpt_hex UA_H_D2
+    ua_rcpt_ch 44
+    ua_rcpt_tx ua_cn_xt
+    ua_rcpt_ch 58
+    ua_rcpt_hex UA_H_D3
+    ua_rcpt_ch 44
+    ua_rcpt_tx ua_cn_sh
+    ua_rcpt_ch 58
+    ua_rcpt_hex UA_H_D4
+    ret
+  end
+  ua_rcpt_tx ua_cn_sec
+  ua_rcpt_ch 58
+  ua_rcpt_hex UA_H_D1
+  ua_rcpt_ch 44
+  ua_rcpt_tx ua_cn_lic
+  ua_rcpt_ch 58
+  ua_rcpt_hex UA_H_D2
+  ua_rcpt_ch 44
+  ua_rcpt_tx ua_cn_av
+  ua_rcpt_ch 58
+  ua_rcpt_hex UA_H_D3
+  ua_rcpt_ch 44
+  ua_rcpt_tx ua_cn_rel
+  ua_rcpt_ch 58
+  ua_rcpt_hex UA_H_D4
+end
+
+fn ua_emit_receipt u_tier_s view uchar * u_pass ulong u_fail ulong u_mode ulong to bool
+  put ua_rcpt_len 0 0
+  ua_rcpt_tx ua_r_hdr
+  ua_rcpt_tx ua_r_arch
+  ua_rcpt_arch_name
+  ua_rcpt_ch 10
+  ua_rcpt_tx ua_r_scope
+  ua_rcpt_tx ua_r_tier
+  ua_rcpt_tx u_tier_s
+  ua_rcpt_ch 10
+  ua_rcpt_tx ua_r_omc
+  ua_rcpt_hex UA_H_OMC
+  ua_rcpt_ch 10
+  ua_rcpt_tx ua_r_tree
+  ua_rcpt_hex UA_H_TREE
+  ua_rcpt_ch 10
+  ua_rcpt_tx ua_r_cp
+  ua_rcpt_u64 u_pass
+  ua_rcpt_ch 10
+  ua_rcpt_tx ua_r_cf
+  ua_rcpt_u64 u_fail
+  ua_rcpt_ch 10
+  ua_rcpt_tx ua_r_res
+  if eq u_fail 0
+    ua_rcpt_tx ua_s_pass
+  else
+    ua_rcpt_tx ua_s_fail
+  end
+  ua_rcpt_ch 10
+  ua_rcpt_tx ua_r_cd
+  ua_rcpt_digests u_mode
+  ua_rcpt_ch 10
+  ua_sha_rcpt get ua_rcpt_len 0 UA_H_RCPT
+  ua_rcpt_tx ua_r_rsha
+  ua_rcpt_hex UA_H_RCPT
+  ua_rcpt_ch 10
+  ua_rcpt_tx ua_r_dig
+  ua_rcpt_hex UA_H_RCPT
+  ua_rcpt_ch 10
+  ret ua_write_rcpt
+end
+
+note ---- Subcommand 2: --arch-verify ----
+
+fn ua_print_status u_ok bool to void
+  if u_ok
+    u_w = ua_write_all 1 ua_s_pass
+  else
+    u_w = ua_write_all 1 ua_s_fail
+  end
+end
+
+fn ua_print_arch_summary u_ok1 bool u_ok2 bool u_ok3 bool u_ok4 bool u_nrc int to void
+  ua_print_status u_ok1
+  u_w = ua_write_all 1 ua_l_pos
+  u_w = ua_write_hex 1 UA_H_D1 64
+  u_w = ua_write_all 1 ua_s_nl
+
+  ua_print_status u_ok2
+  u_w = ua_write_all 1 ua_l_neg
+  if ge u_nrc 0
+    ua_write_u64 1 ulong u_nrc
+  else
+    u_w = ua_write_all 1 ua_l_na
+  end
+  u_w = ua_write_all 1 ua_l_neg2
+  u_w = ua_write_hex 1 UA_H_D2 64
+  u_w = ua_write_all 1 ua_s_nl
+
+  ua_print_status u_ok3
+  u_w = ua_write_all 1 ua_l_xt
+  u_w = ua_write_hex 1 UA_H_A64 16
+  u_w = ua_write_all 1 ua_l_xt2
+  u_w = ua_write_hex 1 UA_H_X86 16
+  u_w = ua_write_all 1 ua_l_xt3
+  u_w = ua_write_hex 1 UA_H_MAC 16
+  u_w = ua_write_all 1 ua_l_xt4
+  u_w = ua_write_hex 1 UA_H_D3 64
+  u_w = ua_write_all 1 ua_s_nl
+
+  ua_print_status u_ok4
+  u_w = ua_write_all 1 ua_l_sh
+  u_w = ua_write_hex 1 UA_H_D4 64
+  u_w = ua_write_all 1 ua_s_nl
+end
+
+fn ua_run_arch_verify to int
+  if ne ud_redir_out 0
+    ret 2
+  end
+  u_tmp_ok = ua_build_tmp_dir
+  u_ok4 = ua_chk_self_hash
+  u_ok1 = false
+  u_nrc = int -1
+  u_ok2 = false
+  u_ok3 = false
+  if u_tmp_ok
+    u_ok1 = ua_chk_positive
+    u_nrc = ua_chk_negative_err03
+    u_ok2 = eq u_nrc 3
+    u_ok3 = ua_chk_cross_codegen
+    ua_clean_tmp_dir
+  end
+  put ua_tree_len 0 0
+  ua_tree_tx ua_pos_src
+  ua_tree_tx ua_neg_src
+  ua_tree_tx ua_xt_src
+  ua_sha_tree UA_H_TREE
+  ua_print_arch_summary u_ok1 u_ok2 u_ok3 u_ok4 u_nrc
+
+  u_pass = ulong 0
+  if u_ok1
+    u_pass = add u_pass 1
+  end
+  if u_ok2
+    u_pass = add u_pass 1
+  end
+  if u_ok3
+    u_pass = add u_pass 1
+  end
+  if u_ok4
+    u_pass = add u_pass 1
+  end
+  u_fail = sub 4 u_pass
+  if not ua_emit_receipt ua_s_tier_self u_pass u_fail 0
+    u_e = write 2 ua_e_io 0 len ua_e_io
+    ret 2
+  end
+  if eq u_fail 0
+    ret 0
+  end
+  ret 1
+end
+
+note ---- Directory traversal & AEGIS gate helpers ----
+
+fn ua_dir_add u_nl ulong u_dt uchar to void
+  if eq u_nl 0
+    ret
+  end
+  if and eq u_nl 1 eq get ua_fbuf 0 46
+    ret
+  end
+  if and eq u_nl 2 and eq get ua_fbuf 0 46 eq get ua_fbuf 1 46
+    ret
+  end
+  u_cnt = get ua_est 0
+  u_used = get ua_est 1
+  ua_ens_emeta add u_cnt 1
+  ua_ens_ebuf add u_used u_nl
+  put ua_eoff u_cnt u_used
+  put ua_elen u_cnt u_nl
+  put ua_etype u_cnt u_dt
+  put ua_eord u_cnt u_cnt
+  for u_i ulong u_nl bound 4096
+    put ua_ebuf add u_used u_i get ua_fbuf u_i
+  end
+  put ua_est 0 add u_cnt 1
+  put ua_est 1 add u_used u_nl
+end
+
+fn ua_ent_lt u_a ulong u_b ulong to bool
+  u_oa = get ua_eoff u_a
+  u_la = get ua_elen u_a
+  u_ob = get ua_eoff u_b
+  u_lb = get ua_elen u_b
+  u_lim = u_la
+  if lt u_lb u_lim
+    u_lim = u_lb
+  end
+  for u_i ulong u_lim bound 4096
+    u_ca = get ua_ebuf add u_oa u_i
+    u_cb = get ua_ebuf add u_ob u_i
+    if lt u_ca u_cb
+      ret true
+    end
+    if gt u_ca u_cb
+      ret false
+    end
+  end
+  ret lt u_la u_lb
+end
+
+fn ua_sort_entries to void
+  u_n = get ua_est 0
+  if le u_n 1
+    ret
+  end
+  u_gap = shr u_n 1
+  while gt u_gap 0 bound 64
+    u_i = u_gap
+    while lt u_i u_n bound 1000000
+      u_tmp = get ua_eord u_i
+      u_j = u_i
+      while ge u_j u_gap bound 1000000
+        u_prev = get ua_eord sub u_j u_gap
+        if ua_ent_lt u_tmp u_prev
+          put ua_eord u_j u_prev
+          u_j = sub u_j u_gap
+        else
+          break
+        end
+      end
+      put ua_eord u_j u_tmp
+      u_i = add u_i 1
+    end
+    u_gap = shr u_gap 1
+  end
+end
+
+fn ua_dstack_push_p2 u_pl ulong to void
+  u_cnt = get ua_dst 0
+  u_used = get ua_dst 1
+  ua_ens_dmeta add u_cnt 1
+  ua_ens_dstack add u_used u_pl
+  put ua_doff u_cnt u_used
+  put ua_dlen u_cnt u_pl
+  for u_i ulong u_pl bound 4096
+    put ua_dstack add u_used u_i get ua_path2 u_i
+  end
+  put ua_dst 0 add u_cnt 1
+  put ua_dst 1 add u_used u_pl
+end
+
+fn ua_repo_len to ulong
+  if ne get uc_st 65 0
+    ret get uc_st 66
+  end
+  ret 1
+end
+
+fn ua_repo_byte u_i ulong to uchar
+  if ne get uc_st 65 0
+    ret get uc_repo u_i
+  end
+  ret 46
+end
+
+fn ua_join_repo_p2_to_path u_rl ulong to ulong
+  u_bl = ua_repo_len
+  if gt add add u_bl u_rl 2 4095
+    ret 0
+  end
+  u_p = ulong 0
+  for u_i ulong u_bl bound 1024
+    put ua_path u_p ua_repo_byte u_i
+    u_p = add u_p 1
+  end
+  if eq u_rl 0
+    ret u_p
+  end
+  if gt u_p 0
+    if ne get ua_path sub u_p 1 47
+      put ua_path u_p 47
+      u_p = add u_p 1
+    end
+  end
+  for u_j ulong u_rl bound 4096
+    put ua_path u_p get ua_path2 u_j
+    u_p = add u_p 1
+  end
+  ret u_p
+end
+
+fn ua_join_repo_cur_to_dir u_rl ulong to ulong
+  u_bl = ua_repo_len
+  if gt add add u_bl u_rl 2 4095
+    ret 0
+  end
+  u_p = ulong 0
+  for u_i ulong u_bl bound 1024
+    put ua_dir_path u_p ua_repo_byte u_i
+    u_p = add u_p 1
+  end
+  if eq u_rl 0
+    ret u_p
+  end
+  if gt u_p 0
+    if ne get ua_dir_path sub u_p 1 47
+      put ua_dir_path u_p 47
+      u_p = add u_p 1
+    end
+  end
+  for u_j ulong u_rl bound 4096
+    put ua_dir_path u_p get ua_cur_rel u_j
+    u_p = add u_p 1
+  end
+  ret u_p
+end
+
+fn ua_join_repo_txt_to_path u_rel view uchar * to ulong
+  u_bl = ua_repo_len
+  u_rl = len u_rel
+  if gt add add u_bl u_rl 2 4095
+    ret 0
+  end
+  u_p = ulong 0
+  for u_i ulong u_bl bound 1024
+    put ua_path u_p ua_repo_byte u_i
+    u_p = add u_p 1
+  end
+  if eq u_rl 0
+    ret u_p
+  end
+  if gt u_p 0
+    if ne get ua_path sub u_p 1 47
+      put ua_path u_p 47
+      u_p = add u_p 1
+    end
+  end
+  for u_j ulong u_rl bound 1024
+    put ua_path u_p get u_rel u_j
+    u_p = add u_p 1
+  end
+  ret u_p
+end
+
+fn ua_ebuf_eq u_off ulong u_n ulong u_pat view uchar * to bool
+  if ne u_n len u_pat
+    ret false
+  end
+  for u_i ulong u_n bound 4096
+    if ne get ua_ebuf add u_off u_i get u_pat u_i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn ua_ebuf_pfx u_off ulong u_n ulong u_pat view uchar * to bool
+  u_m = len u_pat
+  if lt u_n u_m
+    ret false
+  end
+  for u_i ulong u_m bound 4096
+    if ne get ua_ebuf add u_off u_i get u_pat u_i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn ua_ebuf_sfx u_off ulong u_n ulong u_pat view uchar * to bool
+  u_m = len u_pat
+  if lt u_n u_m
+    ret false
+  end
+  u_s = add u_off sub u_n u_m
+  for u_i ulong u_m bound 4096
+    if ne get ua_ebuf add u_s u_i get u_pat u_i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn ua_p2_eq u_n ulong u_pat view uchar * to bool
+  if ne u_n len u_pat
+    ret false
+  end
+  for u_i ulong u_n bound 4096
+    if ne get ua_path2 u_i get u_pat u_i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn ua_p2_pfx u_n ulong u_pat view uchar * to bool
+  u_m = len u_pat
+  if lt u_n u_m
+    ret false
+  end
+  for u_i ulong u_m bound 4096
+    if ne get ua_path2 u_i get u_pat u_i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn ua_is_secret_name u_off ulong u_n ulong to bool
+  if ua_ebuf_pfx u_off u_n ua_s_env
+    ret true
+  end
+  if or ua_ebuf_eq u_off u_n ua_s_idrsa ua_ebuf_eq u_off u_n ua_s_ided
+    ret true
+  end
+  if or ua_ebuf_eq u_off u_n ua_s_netrc ua_ebuf_eq u_off u_n ua_s_npmrc
+    ret true
+  end
+  if or ua_ebuf_eq u_off u_n ua_s_credj ua_ebuf_eq u_off u_n ua_s_secj
+    ret true
+  end
+  if or ua_ebuf_eq u_off u_n ua_s_sect ua_ebuf_sfx u_off u_n ua_s_dotkey
+    ret true
+  end
+  ret false
+end
+
+fn ua_skip_walk_dir u_rl ulong to bool
+  if or ua_p2_eq u_rl ua_d_git ua_p2_eq u_rl ua_d_build
+    ret true
+  end
+  ret or ua_p2_eq u_rl ua_d_target ua_p2_eq u_rl ua_d_nm
+end
+
+fn ua_lic_excluded u_rl ulong to bool
+  if ua_p2_pfx u_rl ua_d_ev
+    if or eq u_rl len ua_d_ev eq get ua_path2 len ua_d_ev 47
+      ret true
+    end
+  end
+  if or ua_p2_pfx u_rl ua_d_dev ua_p2_pfx u_rl ua_d_drel
+    ret true
+  end
+  if or ua_p2_pfx u_rl ua_d_dsrcl ua_p2_pfx u_rl ua_d_sirel
+    ret true
+  end
+  ret ua_p2_pfx u_rl ua_d_resir
+end
+
+note Build legacy SPDX search bytes dynamically so this source stays 100% MIT-clean.
+fn ua_init_lic_patterns to void
+  put ua_spdx_pat 0 83
+  put ua_spdx_pat 1 80
+  put ua_spdx_pat 2 68
+  put ua_spdx_pat 3 88
+  put ua_spdx_pat 4 45
+  put ua_spdx_pat 5 76
+  put ua_spdx_pat 6 105
+  put ua_spdx_pat 7 99
+  put ua_spdx_pat 8 101
+  put ua_spdx_pat 9 110
+  put ua_spdx_pat 10 115
+  put ua_spdx_pat 11 101
+  put ua_spdx_pat 12 45
+  put ua_spdx_pat 13 73
+  put ua_spdx_pat 14 100
+  put ua_spdx_pat 15 101
+  put ua_spdx_pat 16 110
+  put ua_spdx_pat 17 116
+  put ua_spdx_pat 18 105
+  put ua_spdx_pat 19 102
+  put ua_spdx_pat 20 105
+  put ua_spdx_pat 21 101
+  put ua_spdx_pat 22 114
+  put ua_spdx_pat 23 58
+  put ua_spdx_tag 0 83
+  put ua_spdx_tag 1 82
+  put ua_spdx_tag 2 67
+  put ua_spdx_tag 3 76
+  note "LicenseRef-" (11 bytes) followed by legacy 4-byte tag = 15 bytes in ua_spdx_lref
+  put ua_spdx_lref 0 76
+  put ua_spdx_lref 1 105
+  put ua_spdx_lref 2 99
+  put ua_spdx_lref 3 101
+  put ua_spdx_lref 4 110
+  put ua_spdx_lref 5 115
+  put ua_spdx_lref 6 101
+  put ua_spdx_lref 7 82
+  put ua_spdx_lref 8 101
+  put ua_spdx_lref 9 102
+  put ua_spdx_lref 10 45
+  put ua_spdx_lref 11 83
+  put ua_spdx_lref 12 82
+  put ua_spdx_lref 13 67
+  put ua_spdx_lref 14 76
+end
+
+fn ua_ascii_upper u_c uchar to uchar
+  if and ge u_c 97 le u_c 122
+    ret sub u_c 32
+  end
+  ret u_c
+end
+
+fn ua_is_tag_delim u_pos ulong u_end ulong to bool
+  if ge u_pos u_end
+    ret true
+  end
+  u_c = get ua_fbuf u_pos
+  if or eq u_c 45 or eq u_c 46 or eq u_c 32 or eq u_c 9 or eq u_c 13 eq u_c 10
+    ret true
+  end
+  ret false
+end
+
+fn ua_match_ci_lref u_k ulong u_end ulong to bool
+  if gt add u_k 15 u_end
+    ret false
+  end
+  for u_j ulong 15
+    if ne ua_ascii_upper get ua_fbuf add u_k u_j ua_ascii_upper get ua_spdx_lref u_j
+      ret false
+    end
+  end
+  ret ua_is_tag_delim add u_k 15 u_end
+end
+
+fn ua_has_legacy_tag_after u_start ulong u_end ulong to bool
+  note Match check-license.sh: optional blanks + legacy tag, OR contiguous LicenseRef- + legacy tag.
+  u_p = u_start
+  while lt u_p u_end bound 4096
+    u_c = get ua_fbuf u_p
+    if or eq u_c 32 eq u_c 9
+      u_p = add u_p 1
+    else
+      break
+    end
+  end
+  if le add u_p 4 u_end
+    u_m1 = and eq ua_ascii_upper get ua_fbuf u_p get ua_spdx_tag 0 eq ua_ascii_upper get ua_fbuf add u_p 1 get ua_spdx_tag 1
+    u_m2 = and eq ua_ascii_upper get ua_fbuf add u_p 2 get ua_spdx_tag 2 eq ua_ascii_upper get ua_fbuf add u_p 3 get ua_spdx_tag 3
+    if and and u_m1 u_m2 ua_is_tag_delim add u_p 4 u_end
+      ret true
+    end
+  end
+  u_k = u_start
+  while lt u_k u_end bound 4096
+    u_c2 = get ua_fbuf u_k
+    if or eq u_c2 10 eq u_c2 13
+      ret false
+    end
+    if ua_match_ci_lref u_k u_end
+      ret true
+    end
+    u_k = add u_k 1
+  end
+  ret false
+end
+
+fn ua_line_has_legacy_spdx u_pos ulong u_end ulong to bool
+  if lt sub u_end u_pos 28
+    ret false
+  end
+  u_lim = sub u_end 24
+  u_i = u_pos
+  while le u_i u_lim bound 65536
+    u_m = true
+    for u_j ulong 24
+      if ne get ua_fbuf add u_i u_j get ua_spdx_pat u_j
+        u_m = false
+        break
+      end
+    end
+    if u_m
+      if ua_has_legacy_tag_after add u_i 24 u_end
+        ret true
+      end
+    end
+    u_i = add u_i 1
+  end
+  ret false
+end
+
+fn ua_scan_file_mit u_fl ulong to bool
+  u_fd = fopen ua_path 0 u_fl 0 0
+  if lt u_fd 0
+    ret true
+  end
+  u_r = read int u_fd ua_fbuf 0 65536
+  u_cc = fclose int u_fd
+  if le u_r 0
+    ret true
+  end
+  u_n = ulong u_r
+  u_chk = u_n
+  if gt u_chk 512
+    u_chk = ulong 512
+  end
+  for u_b ulong u_chk bound 512
+    if eq get ua_fbuf u_b 0
+      ret true
+    end
+  end
+  u_p = ulong 0
+  while lt u_p u_n bound 65536
+    u_e = u_p
+    while lt u_e u_n bound 65536
+      if eq get ua_fbuf u_e 10
+        break
+      end
+      u_e = add u_e 1
+    end
+    if ua_line_has_legacy_spdx u_p u_e
+      ret false
+    end
+    u_p = add u_e 1
+  end
+  ret true
+end
+
+fn ua_record_bad_sec u_rl ulong to void
+  put ua_gate_st 1 add get ua_gate_st 1 1
+  if eq get ua_gate_st 4 0
+    put ua_gate_st 4 1
+    put ua_gate_st 5 u_rl
+    for u_i ulong u_rl bound 4096
+      put ua_bad_sec u_i get ua_path2 u_i
+    end
+  end
+end
+
+fn ua_record_bad_lic u_rl ulong to void
+  put ua_gate_st 3 add get ua_gate_st 3 1
+  if eq get ua_gate_st 6 0
+    put ua_gate_st 6 1
+    put ua_gate_st 7 u_rl
+    for u_i ulong u_rl bound 4096
+      put ua_bad_lic u_i get ua_path2 u_i
+    end
+  end
+end
+
+fn ua_record_bad_lic_txt u_s view uchar * to void
+  u_n = len u_s
+  for u_i ulong u_n bound 64
+    put ua_path2 u_i get u_s u_i
+  end
+  ua_record_bad_lic u_n
+end
+
+fn ua_check_root_mit_files to void
+  u_lp = ua_join_repo_txt_to_path ua_p_lic
+  u_lsz = ua_sha_path u_lp UA_H_TMP
+  if or lt u_lsz 0 not ua_hex_eq_txt UA_H_TMP ua_mit_sha
+    ua_record_bad_lic_txt ua_p_lic
+  end
+  u_lmd = ua_join_repo_txt_to_path ua_p_lic_md
+  u_fmd = fopen ua_path 0 u_lmd 0 0
+  if ge u_fmd 0
+    u_c0 = fclose int u_fmd
+    ua_record_bad_lic_txt ua_p_lic_md
+  end
+  u_ltx = ua_join_repo_txt_to_path ua_p_lic_txt
+  u_ftx = fopen ua_path 0 u_ltx 0 0
+  if ge u_ftx 0
+    u_c1 = fclose int u_ftx
+    ua_record_bad_lic_txt ua_p_lic_txt
+  end
+  u_np = ua_join_repo_txt_to_path ua_p_notice
+  u_nn = ua_read_small_path u_np
+  if or lt u_nn 0 not ua_buf_contains ulong u_nn ua_notice_mark
+    ua_record_bad_lic_txt ua_p_notice
+  end
+end
+
+fn ua_build_rel_p2 u_dl ulong u_eo ulong u_el ulong to ulong
+  u_rl = ulong 0
+  if gt u_dl 0
+    for u_c ulong u_dl bound 4096
+      put ua_path2 u_c get ua_cur_rel u_c
+    end
+    put ua_path2 u_dl 47
+    u_rl = add u_dl 1
+  end
+  if gt add u_rl u_el 4095
+    ret 0
+  end
+  for u_c2 ulong u_el bound 4096
+    put ua_path2 add u_rl u_c2 get ua_ebuf add u_eo u_c2
+  end
+  ret add u_rl u_el
+end
+
+fn ua_walk_process_files u_dl ulong to void
+  u_ec = get ua_est 0
+  for u_ei ulong u_ec bound 1000000
+    u_idx = get ua_eord u_ei
+    u_et = get ua_etype u_idx
+    if eq u_et UA_DT_DIR
+      continue
+    end
+    u_eo = get ua_eoff u_idx
+    u_el = get ua_elen u_idx
+    u_rl = ua_build_rel_p2 u_dl u_eo u_el
+    if eq u_rl 0
+      continue
+    end
+    put ua_gate_st 0 add get ua_gate_st 0 1
+    ua_tree_add_path2 u_rl
+    if ua_is_secret_name u_eo u_el
+      ua_record_bad_sec u_rl
+    end
+    if eq u_et UA_DT_REG
+      if not ua_lic_excluded u_rl
+        put ua_gate_st 2 add get ua_gate_st 2 1
+        u_fl = ua_join_repo_p2_to_path u_rl
+        if gt u_fl 0
+          if not ua_scan_file_mit u_fl
+            ua_record_bad_lic u_rl
+          end
+        end
+      end
+    end
+  end
+end
+
+fn ua_walk_push_dirs u_dl ulong to void
+  u_ri = get ua_est 0
+  while gt u_ri 0 bound 1000000
+    u_ri = sub u_ri 1
+    u_idx = get ua_eord u_ri
+    if ne get ua_etype u_idx UA_DT_DIR
+      continue
+    end
+    u_rl = ua_build_rel_p2 u_dl get ua_eoff u_idx get ua_elen u_idx
+    if eq u_rl 0
+      continue
+    end
+    if not ua_skip_walk_dir u_rl
+      ua_dstack_push_p2 u_rl
+    end
+  end
+end
+
+fn ua_walk_repo to bool
+  for u_k ulong 16
+    put ua_gate_st u_k 0
+  end
+  ua_init_lic_patterns
+  ua_check_root_mit_files
+  put ua_dst 0 0
+  put ua_dst 1 0
+  put ua_tree_len 0 0
+  ua_dstack_push_p2 0
+
+  u_steps = ulong 0
+  while gt get ua_dst 0 0 bound 500000
+    u_steps = add u_steps 1
+    u_top = sub get ua_dst 0 1
+    put ua_dst 0 u_top
+    u_do = get ua_doff u_top
+    u_dl = get ua_dlen u_top
+    for u_i ulong u_dl bound 4096
+      put ua_cur_rel u_i get ua_dstack add u_do u_i
+    end
+    put ua_p_len 6 ua_join_repo_cur_to_dir u_dl
+    put ua_est 0 0
+    put ua_est 1 0
+    if lt ua_plat_readdir 0
+      if eq u_steps 1
+        ret false
+      end
+      continue
+    end
+    ua_sort_entries
+    ua_walk_process_files u_dl
+    ua_walk_push_dirs u_dl
+  end
+  ret true
+end
+
+note ---- Release metadata check (si/release/CURRENT.tsv) ----
+
+fn ua_cur_find_key u_key view uchar * to bool
+  u_n = get ua_cur_len 0
+  u_kl = len u_key
+  u_p = ulong 0
+  while lt u_p u_n bound 8192
+    u_ls = u_p
+    while lt u_p u_n bound 8192
+      if eq get ua_cur_buf u_p 10
+        break
+      end
+      u_p = add u_p 1
+    end
+    u_le = u_p
+    if lt u_p u_n
+      u_p = add u_p 1
+    end
+    if gt u_le u_ls
+      if eq get ua_cur_buf sub u_le 1 13
+        u_le = sub u_le 1
+      end
+    end
+    if gt sub u_le u_ls add u_kl 1
+      if eq get ua_cur_buf add u_ls u_kl 9
+        u_m = true
+        for u_j ulong u_kl bound 64
+          if ne get ua_cur_buf add u_ls u_j get u_key u_j
+            u_m = false
+            break
+          end
+        end
+        if u_m
+          u_vs = add add u_ls u_kl 1
+          u_vl = sub u_le u_vs
+          if gt u_vl 255
+            u_vl = ulong 255
+          end
+          for u_k ulong u_vl bound 256
+            put ua_key_val u_k get ua_cur_buf add u_vs u_k
+          end
+          put ua_key_vlen 0 u_vl
+          ret true
+        end
+      end
+    end
+  end
+  put ua_key_vlen 0 0
+  ret false
+end
+
+fn ua_key_is_hex64 to bool
+  if ne get ua_key_vlen 0 64
+    ret false
+  end
+  for u_i ulong 64
+    u_c = get ua_key_val u_i
+    if not or and ge u_c 48 le u_c 57 and ge u_c 97 le u_c 102
+      ret false
+    end
+  end
+  ret true
+end
+
+fn ua_key_path_exists to bool
+  u_rl = get ua_key_vlen 0
+  if eq u_rl 0
+    ret false
+  end
+  for u_i ulong u_rl bound 256
+    put ua_path2 u_i get ua_key_val u_i
+  end
+  u_p = ua_join_repo_p2_to_path u_rl
+  if eq u_p 0
+    ret false
+  end
+  u_fd = fopen ua_path 0 u_p 0 0
+  if lt u_fd 0
+    ret false
+  end
+  u_cc = fclose int u_fd
+  ret true
+end
+
+fn ua_check_sidecar u_sha_rel view uchar * u_bin_rel view uchar * to bool
+  u_sp = ua_join_repo_txt_to_path u_sha_rel
+  u_sn = ua_read_small_path u_sp
+  if lt u_sn 64
+    ret false
+  end
+  for u_i ulong 64
+    if ne get ua_fbuf u_i get ua_key_val u_i
+      ret false
+    end
+  end
+  u_bp = ua_join_repo_txt_to_path u_bin_rel
+  u_bsz = ua_sha_path u_bp UA_H_TMP
+  if lt u_bsz 65536
+    ret false
+  end
+  u_o = mul UA_H_TMP 64
+  for u_j ulong 64
+    if ne get ua_hex_pool add u_o u_j get ua_key_val u_j
+      ret false
+    end
+  end
+  ret true
+end
+
+fn ua_check_rel_binaries u_tier ulong to bool
+  if not ua_cur_find_key ua_k_a64sha
+    ret false
+  end
+  if not ua_key_is_hex64
+    ret false
+  end
+  if eq u_tier UC_TIER_RELEASE
+    if not ua_check_sidecar ua_p_omc_a64_sha ua_p_omc_a64
+      ret false
+    end
+  end
+  if not ua_cur_find_key ua_k_macsha
+    ret false
+  end
+  if not ua_key_is_hex64
+    ret false
+  end
+  if eq u_tier UC_TIER_RELEASE
+    if not ua_check_sidecar ua_p_omc_mac_sha ua_p_omc_mac
+      ret false
+    end
+  end
+  if not ua_cur_find_key ua_k_x86sha
+    ret false
+  end
+  if not ua_key_is_hex64
+    ret false
+  end
+  if eq u_tier UC_TIER_RELEASE
+    if not ua_check_sidecar ua_p_omc_x86_sha ua_p_omc_x86
+      ret false
+    end
+  end
+  ret true
+end
+
+fn ua_check_release_meta u_tier ulong to bool
+  ua_hex_zero UA_H_D4
+  put ua_gate_st 8 0
+  u_cp = ua_join_repo_txt_to_path ua_p_cur
+  u_fd = fopen ua_path 0 u_cp 0 0
+  if lt u_fd 0
+    if eq u_tier UC_TIER_RELEASE
+      ret false
+    end
+    ua_sha_text ua_l_na UA_H_D4
+    ret true
+  end
+  u_tot = ulong 0
+  while lt u_tot 8192 bound 64
+    u_r = read int u_fd ua_cur_buf u_tot sub 8192 u_tot
+    if lt u_r 0
+      u_c0 = fclose int u_fd
+      ret false
+    end
+    if eq u_r 0
+      break
+    end
+    u_tot = add u_tot ulong u_r
+  end
+  u_c1 = fclose int u_fd
+  put ua_cur_len 0 u_tot
+  if eq u_tot 0
+    ret false
+  end
+  shEnsure u_tot
+  for u_c ulong u_tot bound 8192
+    put sh_dat u_c get ua_cur_buf u_c
+  end
+  sh_all u_tot
+  ua_dig_to_slot UA_H_D4
+
+  if not ua_cur_find_key ua_k_relver
+    ret false
+  end
+  u_vl = get ua_key_vlen 0
+  if or eq u_vl 0 gt u_vl 63
+    ret false
+  end
+  put ua_gate_st 8 u_vl
+  for u_i ulong u_vl bound 64
+    put ua_rel_ver u_i get ua_key_val u_i
+  end
+
+  if not ua_cur_find_key ua_k_reltag
+    ret false
+  end
+  if or ne get ua_key_vlen 0 add u_vl 1 ne get ua_key_val 0 118
+    ret false
+  end
+  for u_j ulong u_vl bound 64
+    if ne get ua_key_val add u_j 1 get ua_rel_ver u_j
+      ret false
+    end
+  end
+
+  if not ua_cur_find_key ua_k_relnotes
+    ret false
+  end
+  if not ua_key_path_exists
+    ret false
+  end
+  if not ua_cur_find_key ua_k_relsums
+    ret false
+  end
+  if not ua_key_path_exists
+    ret false
+  end
+  if not ua_cur_find_key ua_k_licsha
+    ret false
+  end
+  if not ua_key_is_hex64
+    ret false
+  end
+  for u_k ulong 64
+    if ne get ua_key_val u_k get ua_mit_sha u_k
+      ret false
+    end
+  end
+  ret ua_check_rel_binaries u_tier
+end
+
+note ---- Subcommand 3: --aegis-gate ----
+
+fn ua_gate_run_arch_sub to bool
+  u_tmp_ok = ua_build_tmp_dir
+  u_ok_sh = ua_chk_self_hash
+  u_ok_pos = false
+  u_ok_neg = false
+  u_ok_xt = false
+  if u_tmp_ok
+    u_ok_pos = ua_chk_positive
+    u_ok_neg = eq ua_chk_negative_err03 3
+    u_ok_xt = ua_chk_cross_codegen
+    ua_clean_tmp_dir
+  end
+  u_cnt = ulong 0
+  if u_ok_pos
+    u_cnt = add u_cnt 1
+  end
+  if u_ok_neg
+    u_cnt = add u_cnt 1
+  end
+  if u_ok_xt
+    u_cnt = add u_cnt 1
+  end
+  if u_ok_sh
+    u_cnt = add u_cnt 1
+  end
+  put ua_gate_st 9 u_cnt
+  shEnsure 256
+  for u_i ulong 64
+    put sh_dat u_i get ua_hex_pool add mul UA_H_D1 64 u_i
+    put sh_dat add 64 u_i get ua_hex_pool add mul UA_H_D2 64 u_i
+    put sh_dat add 128 u_i get ua_hex_pool add mul UA_H_D3 64 u_i
+    put sh_dat add 192 u_i get ua_hex_pool add mul UA_H_D4 64 u_i
+  end
+  sh_all 256
+  ua_dig_to_slot UA_H_TMP2
+  ret eq u_cnt 4
+end
+
+fn ua_gate_print_summary to void
+  u_sec_ok = ne get ua_gate_st 11 0
+  u_lic_ok = ne get ua_gate_st 12 0
+  u_av_ok = ne get ua_gate_st 13 0
+  u_rel_ok = ne get ua_gate_st 14 0
+
+  ua_print_status u_sec_ok
+  u_w = ua_write_all 1 ua_l_gsec
+  ua_write_u64 1 get ua_gate_st 0
+  if not u_sec_ok
+    u_w = ua_write_all 1 ua_l_hit
+    u_w1 = write 1 ua_bad_sec 0 get ua_gate_st 5
+  end
+  u_w = ua_write_all 1 ua_l_sha
+  u_w = ua_write_hex 1 UA_H_D1 64
+  u_w = ua_write_all 1 ua_s_nl
+
+  ua_print_status u_lic_ok
+  u_w = ua_write_all 1 ua_l_glic
+  ua_write_u64 1 get ua_gate_st 2
+  if not u_lic_ok
+    u_w = ua_write_all 1 ua_l_hit
+    u_w2 = write 1 ua_bad_lic 0 get ua_gate_st 7
+  end
+  u_w = ua_write_all 1 ua_l_sha
+  u_w = ua_write_hex 1 UA_H_D2 64
+  u_w = ua_write_all 1 ua_s_nl
+
+  ua_print_status u_av_ok
+  u_w = ua_write_all 1 ua_l_gav
+  ua_write_u64 1 get ua_gate_st 9
+  u_w = ua_write_all 1 ua_l_sha
+  u_w = ua_write_hex 1 UA_H_D3 64
+  u_w = ua_write_all 1 ua_s_nl
+
+  ua_print_status u_rel_ok
+  u_w = ua_write_all 1 ua_l_grel
+  if gt get ua_gate_st 8 0
+    u_w3 = write 1 ua_rel_ver 0 get ua_gate_st 8
+  else
+    u_w = ua_write_all 1 ua_l_na
+  end
+  u_w = ua_write_all 1 ua_l_sha
+  u_w = ua_write_hex 1 UA_H_D4 64
+  u_w = ua_write_all 1 ua_s_nl
+end
+
+fn ua_gate_emit_tier u_tier ulong u_gp ulong u_gf ulong to bool
+  if eq u_tier UC_TIER_DOCS
+    ret ua_emit_receipt ua_s_tier_docs u_gp u_gf 1
+  end
+  if eq u_tier UC_TIER_COMPILER
+    ret ua_emit_receipt ua_s_tier_comp u_gp u_gf 1
+  end
+  if eq u_tier UC_TIER_RELEASE
+    ret ua_emit_receipt ua_s_tier_rel u_gp u_gf 1
+  end
+  ret ua_emit_receipt ua_s_tier_core u_gp u_gf 1
+end
+
+fn ua_run_aegis_gate to int
+  if ne ud_redir_out 0
+    ret 2
+  end
+  u_tier = get uc_st 64
+  if eq u_tier UC_TIER_NONE
+    u_tier = UC_TIER_CORE
+  end
+  if not ua_walk_repo
+    u_e = write 2 ua_e_repo 0 len ua_e_repo
+    ret 2
+  end
+  ua_sha_tree UA_H_TREE
+  u_sec_ok = eq get ua_gate_st 1 0
+  u_lic_ok = eq get ua_gate_st 3 0
+  u_av_ok = ua_gate_run_arch_sub
+  u_rel_ok = ua_check_release_meta u_tier
+
+  if u_sec_ok
+    put ua_gate_st 11 1
+    ua_hex_copy UA_H_D1 UA_H_TREE
+  else
+    put ua_gate_st 11 0
+    u_sl = get ua_gate_st 5
+    shEnsure u_sl
+    for u_i ulong u_sl bound 4096
+      put sh_dat u_i get ua_bad_sec u_i
+    end
+    sh_all u_sl
+    ua_dig_to_slot UA_H_D1
+  end
+  if u_lic_ok
+    put ua_gate_st 12 1
+    ua_sha_text ua_mit_sha UA_H_D2
+  else
+    put ua_gate_st 12 0
+    u_ll = get ua_gate_st 7
+    shEnsure u_ll
+    for u_j ulong u_ll bound 4096
+      put sh_dat u_j get ua_bad_lic u_j
+    end
+    sh_all u_ll
+    ua_dig_to_slot UA_H_D2
+  end
+  if u_av_ok
+    put ua_gate_st 13 1
+  else
+    put ua_gate_st 13 0
+  end
+  ua_hex_copy UA_H_D3 UA_H_TMP2
+  if u_rel_ok
+    put ua_gate_st 14 1
+  else
+    put ua_gate_st 14 0
+  end
+
+  ua_gate_print_summary
+  u_gp = add add get ua_gate_st 11 get ua_gate_st 12 add get ua_gate_st 13 get ua_gate_st 14
+  u_gf = sub 4 u_gp
+  if not ua_gate_emit_tier u_tier u_gp u_gf
+    u_e2 = write 2 ua_e_io 0 len ua_e_io
+    ret 2
+  end
+  if eq u_gf 0
+    ret 0
+  end
+  ret 1
+end

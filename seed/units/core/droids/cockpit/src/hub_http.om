@@ -6,10 +6,10 @@ note Static UI Server, Negative Controls (403 traversal, 400 malformed JSON, 403
 text ht_st "HTTP/1.1 200 OK|HTTP/1.1 204 No Content|HTTP/1.1 400 Bad Request|HTTP/1.1 403 Forbidden|HTTP/1.1 404 Not Found|HTTP/1.1 405 Method Not Allowed|HTTP/1.1 500 Internal Server Error|HTTP/1.1 409 Conflict"
 text ht_mimes "application/octet-stream|text/html; charset=utf-8|text/javascript; charset=utf-8|text/css; charset=utf-8|application/json; charset=utf-8|image/svg+xml|image/png|text/plain; charset=utf-8"
 text ht_exts ".html|.mjs|.js|.css|.json|.svg|.png|.txt"
-text ht_tail "Access-Control-Allow-Origin: *|Access-Control-Allow-Methods: GET, HEAD, POST, OPTIONS|Access-Control-Allow-Headers: Content-Type|Cache-Control: no-store|X-Omega-Backend: pure-om-2|X-Omega-Guard: OMCG01|Connection: close"
+text ht_tail "X-Content-Type-Options: nosniff|X-Frame-Options: DENY|Referrer-Policy: no-referrer|Cache-Control: no-store|X-Omega-Backend: pure-om-2|X-Omega-Guard: OMCG01|Connection: close"
 text ht_ct "Content-Type: "
 text ht_cl "Content-Length: "
-text ht_sse_hdr "HTTP/1.1 200 OK\nContent-Type: text/event-stream\nCache-Control: no-cache\nAccess-Control-Allow-Origin: *\nX-Omega-Backend: pure-om-2\nConnection: keep-alive\n\n"
+text ht_sse_hdr "HTTP/1.1 200 OK\nContent-Type: text/event-stream\nCache-Control: no-cache\nX-Omega-Backend: pure-om-2\nConnection: keep-alive\n\n"
 text ht_sse_ev "event: state\ndata: "
 text ht_sse_end "\n\n"
 text ht_sse_ping "event: ping\ndata: {\"ok\":true}\n\n"
@@ -28,7 +28,7 @@ text ht_routes "/api/v1/health|/api/v1/state|/api/v1/tasks|/api/v1/tasks/create|
 text ht_routes_2 "/api/v1/models|/api/v1/config|/api/v1/agent/run|/api/v1/tasks/trace|/api/v1/tasks/cancel|/api/v1/fleet/graph|/api/v1/fleet/action|/api/v1/helix/inventory|/api/v1/helix/train|/api/v1/loom/health|/api/v1/loom/surface|/api/v1/loom/run|/api/v1/cortex/health|/api/v1/cortex/search"
 text ht_idx_file "/index.html"
 
-text ht_errs "{\"ok\":false,\"code\":400,\"error\":\"malformed_json\"}\n|{\"ok\":false,\"code\":403,\"error\":\"path_traversal_blocked\"}\n|{\"ok\":false,\"code\":404,\"error\":\"not_found\"}\n|{\"ok\":false,\"code\":405,\"error\":\"method_not_allowed\"}\n|{\"ok\":false,\"code\":500,\"error\":\"execution_failed\"}\n"
+text ht_errs "{\"ok\":false,\"code\":400,\"error\":\"malformed_json\"}\n|{\"ok\":false,\"code\":403,\"error\":\"path_traversal_blocked\"}\n|{\"ok\":false,\"code\":404,\"error\":\"not_found\"}\n|{\"ok\":false,\"code\":405,\"error\":\"method_not_allowed\"}\n|{\"ok\":false,\"code\":500,\"error\":\"execution_failed\"}\n|{\"ok\":false,\"code\":403,\"error\":\"other_site_blocked\"}\n"
 text ht_omcg_err1 "{\"ok\":false,\"code\":403,\"error\":\"omcg01_write_blocked\",\"guard\":\"OMCG01\",\"reason_code\":"
 text ht_omcg_err2 "}\n"
 text ht_write_ok "{\"ok\":true,\"guard\":\"OMCG01\",\"undo\":\"OMBTJ01\",\"bytes_written\":"
@@ -1409,10 +1409,153 @@ fn handle_api_get_2 fd int head_only bool to bool
   ret false
 end
 
+note Studio answers its own page and programs on this machine. A browser always says which site a request comes from,
+note so a request from any other site, or for any other host name, is refused before it is read.
+text ht_k_host "host:"
+text ht_k_orig "origin:"
+text ht_k_site "sec-fetch-site:"
+text ht_v_ip "127.0.0.1"
+text ht_v_lh "localhost"
+text ht_v_http "http://"
+text ht_v_same "same-origin"
+text ht_v_none "none"
+
+fn hg_at off ulong pat view uchar * to bool
+  pn = len pat
+  if gt (add off pn) (get g_st ulong 3)
+    ret false
+  end
+  for i ulong pn bound 32
+    if ne (co_lower (get g_req (add off i))) (get pat i)
+      ret false
+    end
+  end
+  ret true
+end
+
+fn hg_next_line p ulong to ulong
+  q = p
+  lim = get g_st ulong 3
+  while lt q lim bound 8192
+    c = get g_req q
+    q = add q ulong 1
+    if eq c uchar 10
+      break
+    end
+  end
+  ret q
+end
+
+note Offset of the header's value, 0 when it is absent, 1 when it is there twice.
+fn hg_find key view uchar * to ulong
+  p = hg_next_line ulong 0
+  lim = get g_st ulong 3
+  hit = ulong 0
+  while lt p lim bound 8192
+    if hg_at p key
+      if ne hit ulong 0
+        ret ulong 1
+      end
+      hit = add p (len key)
+    end
+    p = hg_next_line p
+  end
+  if eq hit ulong 0
+    ret ulong 0
+  end
+  while eq (get g_req hit) uchar 32 bound 8192
+    hit = add hit ulong 1
+  end
+  ret hit
+end
+
+fn hg_is_end c uchar to bool
+  ret or eq c uchar 13 (or eq c uchar 10 eq c uchar 32)
+end
+
+note 127.0.0.1 or localhost, with a port or without one.
+fn hg_local_name off ulong to bool
+  p = off
+  if hg_at off ht_v_ip
+    p = add off (len ht_v_ip)
+  else
+    if not (hg_at off ht_v_lh)
+      ret false
+    end
+    p = add off (len ht_v_lh)
+  end
+  if hg_is_end (get g_req p)
+    ret true
+  end
+  if ne (get g_req p) uchar 58
+    ret false
+  end
+  for i ulong 6
+    c = get g_req (add p (add i ulong 1))
+    if hg_is_end c
+      ret gt i ulong 0
+    end
+    if or lt c uchar 48 gt c uchar 57
+      ret false
+    end
+  end
+  ret false
+end
+
+fn hg_same_value a ulong b ulong to bool
+  for i ulong 32
+    x = co_lower (get g_req (add a i))
+    y = co_lower (get g_req (add b i))
+    if hg_is_end x
+      ret hg_is_end y
+    end
+    if ne x y
+      ret false
+    end
+  end
+  ret false
+end
+
+fn hg_from_here to bool
+  h = hg_find ht_k_host
+  if eq h ulong 1
+    ret false
+  end
+  if ne h ulong 0
+    if not (hg_local_name h)
+      ret false
+    end
+  end
+  o = hg_find ht_k_orig
+  if ne o ulong 0
+    if or eq o ulong 1 eq h ulong 0
+      ret false
+    end
+    if not (hg_at o ht_v_http)
+      ret false
+    end
+    ret hg_same_value (add o (len ht_v_http)) h
+  end
+  s = hg_find ht_k_site
+  if eq s ulong 0
+    ret true
+  end
+  if or (hg_at s ht_v_same) (hg_at s ht_v_none)
+    ret true
+  end
+  note A link from another site may open the page itself, never anything else.
+  st = get g_st ulong 6
+  ret and (eq (get g_req st) uchar 47) (eq (get g_req (add st ulong 1)) uchar 32)
+end
+
 fn handle_client fd int to void
   put so_cur_cfd ulong 0 (ulong fd)
   if not (read_http_req fd)
     send_err fd ulong 2 ulong 0 false
+    ret
+  end
+  if not hg_from_here
+    send_err fd ulong 3 ulong 5 false
     ret
   end
   m = get g_st ulong 5
@@ -1655,6 +1798,7 @@ fn main to int
     ret int 1
   end
   ts_ensure_seeded
+  db_fltok_load
   port = os_env_port
   if os_is_test_mode
     ret run_selftest port

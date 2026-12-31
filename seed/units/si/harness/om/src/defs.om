@@ -209,6 +209,11 @@ global g_sse_eof ulong 1
 global g_sse_body_read ulong 1
 global g_sse_start_ns ulong 1
 global g_sse_ttft_ns ulong 1
+global g_sse_visible_ns ulong 1
+global g_sse_read_x100 long 1
+global g_sse_rate_x100 long 1
+global g_sse_prompt_n long 1
+global g_sse_cache_n long 1
 global g_sse_first_tok ulong 1
 global g_sse_nonstream_emitted ulong 1
 
@@ -321,6 +326,11 @@ text t_json_k_finish "finish_reason"
 text t_json_k_usage "usage"
 text t_json_k_ctok "completion_tokens"
 text t_json_k_timings "timings"
+text t_json_k_read_rate "prompt_per_second"
+text t_json_k_decode_rate "predicted_per_second"
+text t_json_k_predicted_n "predicted_n"
+text t_json_k_prompt_n "prompt_n"
+text t_json_k_cache_n "cache_n"
 text t_json_k_decms "decode_ms"
 text t_json_k_arboris "arboris"
 text t_json_k_hitpct "hit_pct"

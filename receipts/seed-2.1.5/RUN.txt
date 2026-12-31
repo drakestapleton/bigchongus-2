@@ -1,0 +1,14 @@
+Bundled seed updated to Omega 2.1.5 (omega-mv tag v2.1.5, dc91b05c3a618de140bec28574f5599f08a2f93e)
+Run date: 2026-12-31 UTC. Host: DGX Spark, Linux aarch64.
+Command: sh seed/omega-from-seed.sh ; sh seed/omega-from-seed.sh --arch x86_64 --cross-macos
+Fingerprints (all equal CURRENT.tsv):
+  linux aarch64  c1f4fa69d01fe842e166056d50d8f4935c71de604852ede6fdd806204bbb87c2  PHYSICAL
+  linux x86-64   46223954c31df121fe5918c1c52b6fdf307e1d86ede317a3a265137ca89710a0  EMULATED (qemu)
+  macOS arm64    734f040200386a6aa9e8ba15cd15212dfe48fcfa22d0ed3d650e8fc9fc97d4f7  cross-emitted, not run
+Checks with the rebuilt aarch64 compiler, one round each, shared machine (no speed claim):
+  PASS  bench.sh ladder (10k, 100k, 1m) and --independent --seed 987654 --lines 25000
+  PASS  omc-perf (all bit-exact), maze-race, slow-sort 4/4, prime-race, starpc check.sh
+  PASS  crucible v1 gate golden 3/3 mutants 7/7; chongus.sh energy
+  PARTIAL  crucible v2 quick: 13/14, M07 MISSING_PRIMITIVE(atomics), as before
+NOT_RUN: hutter, research suites, Blood comparison, physical x86-64, macOS execution.
+Unchanged: the Hugging Face kit used by --source hf and the notebook stays at 2.1.0.

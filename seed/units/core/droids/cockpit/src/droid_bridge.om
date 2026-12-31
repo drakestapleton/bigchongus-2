@@ -195,12 +195,74 @@ fn db_res_is_200 n ulong to bool
   ret eq (get g_net_res ulong 11) uchar 48
 end
 
+note The droid control program's login: 64 hex characters from the owner's own file, read once when the hub starts.
+note It is sent only to the fleet port, and only on this machine (127.0.0.1, the tunnel's own end).
+global db_fltok uchar 64
+global db_fltok_len ulong 1
+text db_fltok_suf "/.config/omega-fleet/token"
+text db_fltok_hdr "Authorization: Bearer "
+
+fn db_fltok_is_hex c uchar to bool
+  if and ge c uchar 48 le c uchar 57
+    ret true
+  end
+  ret and ge c uchar 97 le c uchar 102
+end
+
+fn db_fltok_load to void
+  put db_fltok_len ulong 0 ulong 0
+  hl = get g_home_len ulong 0
+  if or eq hl ulong 0 gt hl ulong 400
+    ret
+  end
+  for i ulong hl bound 400
+    put g_path i (get g_home_dir i)
+  end
+  sn = len db_fltok_suf
+  for i ulong sn bound 64
+    put g_path (add hl i) (get db_fltok_suf i)
+  end
+  n = add hl sn
+  fd = os_open_ro n
+  if lt fd long 0
+    ret
+  end
+  r = os_read_io (int fd) ulong 66
+  os_close (int fd)
+  if or lt r long 64 gt r long 65
+    ret
+  end
+  for i ulong 64
+    c = get g_io i
+    if not (db_fltok_is_hex c)
+      ret
+    end
+    put db_fltok i c
+  end
+  put db_fltok_len ulong 0 ulong 64
+end
+
+fn db_nreq_login ip4 ulong port ulong to void
+  if or ne ip4 (get g_cfg ulong 3) ne port (get g_cfg ulong 4)
+    ret
+  end
+  if or ne ip4 ulong 2130706433 ne (get db_fltok_len ulong 0) ulong 64
+    ret
+  end
+  db_nreq_str db_fltok_hdr
+  for i ulong 64
+    db_nreq_ch (get db_fltok i)
+  end
+  db_nreq_crlf
+end
+
 fn db_probe_get ip4 ulong port ulong req_line view uchar * to ulong
   db_nreq_reset
   db_nreq_str req_line
   db_nreq_crlf
   db_nreq_str db_hdr_host
   db_nreq_crlf
+  db_nreq_login ip4 port
   db_nreq_str db_hdr_cc
   db_nreq_crlf
   db_nreq_crlf

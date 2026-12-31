@@ -56,7 +56,7 @@ const UC_MODE_LEAN ulong 19
 const UC_MODE_CUSTOM ulong 20
 const UC_MODE_FSHARP ulong 21
 const UC_MODE_CSHARP ulong 22
-note 23 reserved for UC_MODE_DEW on omega-210-release-1227
+const UC_MODE_DEW ulong 23
 const UC_MODE_BLOOD ulong 24
 
 const UC_MOD_NONE ulong 0
@@ -67,6 +67,12 @@ const UC_MOD_VERIFY ulong 4
 
 const UC_DISASM_NONE ulong 0
 const UC_DISASM_SM121 ulong 1
+
+const UC_TIER_NONE ulong 0
+const UC_TIER_DOCS ulong 1
+const UC_TIER_CORE ulong 2
+const UC_TIER_COMPILER ulong 3
+const UC_TIER_RELEASE ulong 4
 
 note uc_st layout:
 note   0 = target_id (UC_TGT_*)
@@ -129,7 +135,18 @@ note  56 = tgt_multi_seen (1 if comma or multiple --target passed)
 note  57 = bundle_cnt (0..16 --bundle-file entries)
 note  58 = tgt_dup_seen (1 if duplicate target appeared in --target)
 note  59 = streaming Rust to Linux AArch64
-note  60..71 reserved for omega-210-release-1227 (Dew/arches 60..68) + Aienux-in-omc (69..71)
+note  60 = flag_print_arches (0/1 for --print-arches)
+note  61 = flag_arch_verify (0/1 for --arch-verify)
+note  62 = flag_aegis_gate (0/1 for --aegis-gate)
+note  63 = has_tier (0/1 for --tier <docs|core|compiler|release>)
+note  64 = tier_id (UC_TIER_*)
+note  65 = has_repo (0/1 for --repo <dir>)
+note  66 = repo_len (length of path in uc_repo)
+note  67 = Dew input count, indices in uc_dew_args
+note  68 = reserved
+note  69 = has_build_os (0/1 for --build-os <profile|list>)
+note  70 = build_os_len (length of profile name in uc_os)
+note  71 = has_disk_img (0/1 for --disk-img)
 note  72 = has_blood_pkg (0/1 for --blood-pkg <path>)
 note  73 = blood_pkg_len (length of path in uc_bpkg)
 global uc_st ulong 80
@@ -145,7 +162,11 @@ global uc_hxp uchar 1024
 global uc_memo uchar 1024
 global uc_fn uchar 128
 global uc_app uchar 64
+global uc_os uchar 64
 global uc_lspec uchar 1024
+global uc_repo uchar 1024
+global uc_in_file uchar 1024
+global uc_dew_args ulong *
 global uc_arg uchar 1024
 global uc_pkg uchar 64
 global uc_bin uchar 64
@@ -157,6 +178,10 @@ global uc_bf_alen ulong 16
 
 text uc_f_target "--target"
 text uc_f_mode "--mode"
+text udw_flag "--dew-backend"
+text udw_x86 "x86linux"
+text udw_arm "a64linux"
+text udw_usage "omc: use --mode dew --dew-backend /absolute/path/to/dewdrop --target x86linux|a64linux [file.dew ...] > module.o\n"
 text uc_f_out "--out"
 text uc_f_cache "--cache"
 text uc_f_chip "--chip"
@@ -183,6 +208,8 @@ text uc_f_cubin "--cubin"
 text uc_f_insp_cubin "--inspect-cubin"
 text uc_f_gpu_doc "--gpu-doctor"
 text uc_f_build_app "--build-app"
+text uc_f_build_os "--build-os"
+text uc_f_disk_img "--disk-img"
 text uc_f_print_chips "--print-chips"
 text uc_f_lang_spec "--lang-spec"
 text uc_f_print_langs "--print-langs"
@@ -192,7 +219,17 @@ text uc_f_tarball "--tarball"
 text uc_f_pkg_name "--pkg-name"
 text uc_f_bin_name "--bin-name"
 text uc_f_bundle_file "--bundle-file"
+text uc_f_print_arches "--print-arches"
+text uc_f_arch_verify "--arch-verify"
+text uc_f_aegis_gate "--aegis-gate"
+text uc_f_tier "--tier"
+text uc_f_repo "--repo"
 text uc_f_blood_pkg "--blood-pkg"
+
+text uc_tr_docs "docs"
+text uc_tr_core "core"
+text uc_tr_comp "compiler"
+text uc_tr_rel "release"
 
 text uc_t_a64linux "a64linux"
 text uc_t_a64macos "a64macos"
@@ -245,6 +282,7 @@ text uc_m_fsharp "fsharp"
 text uc_m_fs "fs"
 text uc_m_csharp "csharp"
 text uc_m_cs "cs"
+text uc_m_dew "dew"
 text uc_m_blood "blood"
 
 text uc_c_bundle "bundle"
@@ -256,9 +294,9 @@ text uc_e_arg "omc: unknown flag or argument\n"
 text uc_e_tgt "omc: invalid or missing --target value (expected a64linux|a64macos|a64efi|x86linux|x86efi|wasm|stablehlo|nki|rv64|cil|sm121|sm103|sm90|intel-xe|spirv|wgsl|gfx942|gfx1201|tile-a64)\n"
 text uc_e_tgt_pfx "omc: unsupported --target '"
 text uc_e_tgt_sfx "' (expected a64linux|a64macos|a64efi|x86linux|x86efi|wasm|stablehlo|nki|rv64|cil|sm121|sm103|sm90|intel-xe|spirv|wgsl|gfx942|gfx1201|tile-a64)\n"
-text uc_e_mode "omc: invalid or missing --mode value (expected auto|om1|om2|omi|om-mod|oir|oxir|tile|om3|om4|lang-strand|mlir|c|python|rust|go|zig|js|cuda|lean|fsharp|fs|csharp|cs|blood|custom)\n"
+text uc_e_mode "omc: invalid or missing --mode value (expected auto|om1|om2|omi|om-mod|oir|oxir|tile|om3|om4|lang-strand|mlir|c|python|rust|go|zig|js|cuda|lean|fsharp|fs|csharp|cs|dew|blood|custom)\n"
 text uc_e_mode_pfx "omc: unsupported --mode '"
-text uc_e_mode_sfx "' (expected auto|om1|om2|omi|om-mod|oir|oxir|tile|om3|om4|lang-strand|mlir|c|python|rust|go|zig|js|cuda|lean|fsharp|fs|csharp|cs|blood|custom)\n"
+text uc_e_mode_sfx "' (expected auto|om1|om2|omi|om-mod|oir|oxir|tile|om3|om4|lang-strand|mlir|c|python|rust|go|zig|js|cuda|lean|fsharp|fs|csharp|cs|dew|blood|custom)\n"
 text uc_e_out "omc: missing or invalid --out path\n"
 text uc_e_cache "omc: missing or invalid --cache path\n"
 text uc_e_chip "omc: missing or invalid --chip value\n"
@@ -273,6 +311,9 @@ text uc_e_disasm "omc: invalid or missing --disasm architecture (expected sm121)
 text uc_e_pairs "omc: --pairs requires --disasm sm121\n"
 text uc_e_cubin_mix "omc: --cubin cannot be combined with --disasm\n"
 text uc_e_app "omc: missing or invalid --build-app name\n"
+text uc_e_os "omc: missing or invalid --build-os profile\n"
+text uc_e_disk_req "omc: --disk-img requires --build-os\n"
+text uc_e_os_tgt "omc: --build-os requires a host target (a64linux|a64macos|x86linux|a64efi|x86efi)\n"
 text uc_e_tool_mix "omc: cannot combine --disasm, --inspect-cubin, --gpu-doctor, --build-app, --print-chips, --print-langs, or --cubin\n"
 text uc_e_app_tgt "omc: --build-app requires a host target (a64linux|a64macos|x86linux|a64efi|x86efi)\n"
 text uc_e_chips_mix "omc: --chips cannot be combined with --print-chips\n"
@@ -289,6 +330,10 @@ text uc_e_tb_multi "omc: multiple --target values require --tarball\n"
 text uc_e_tb_dup "omc: duplicate target in --target list\n"
 text uc_e_tb_req "omc: --pkg-name, --bin-name, and --bundle-file require --tarball\n"
 text uc_e_tb_mix "omc: --tarball cannot be combined with standalone tool flags or om-mod subcommands\n"
+text uc_e_tier "omc: invalid or missing --tier value (expected docs|core|compiler|release)\n"
+text uc_e_repo "omc: missing or invalid --repo directory\n"
+text uc_e_aegis_req "omc: --tier and --repo require --aegis-gate\n"
+text uc_e_in_mix "omc: positional .dew input conflicts with --mode, --lang-spec, or --print-langs\n"
 text uc_e_bpkg "omc: missing or invalid --blood-pkg path\n"
 text uc_e_bpkg_mode "omc: --blood-pkg requires --mode blood\n"
 
@@ -440,7 +485,7 @@ fn uc_is_oir_target u_tid ulong to bool
 end
 
 fn uc_is_uncol_mode u_m ulong to bool
-  if or and ge u_m UC_MODE_C le u_m UC_MODE_CSHARP eq u_m UC_MODE_BLOOD
+  if and ge u_m UC_MODE_C le u_m UC_MODE_BLOOD
     ret true
   end
   ret false
@@ -516,6 +561,9 @@ fn uc_parse_mode u_l ulong to ulong
   if or uc_eq u_l uc_m_csharp uc_eq u_l uc_m_cs
     ret UC_MODE_CSHARP
   end
+  if uc_eq u_l uc_m_dew
+    ret UC_MODE_DEW
+  end
   if uc_eq u_l uc_m_blood
     ret UC_MODE_BLOOD
   end
@@ -536,6 +584,28 @@ fn uc_parse_modcmd u_l ulong to ulong
     ret UC_MOD_VERIFY
   end
   ret UC_MOD_NONE
+end
+
+fn uc_is_dew_file u_l ulong to bool
+  if or lt u_l 5 gt u_l 1024
+    ret false
+  end
+  if eq get uc_arg 0 45
+    ret false
+  end
+  if ne get uc_arg sub u_l 4 46
+    ret false
+  end
+  if ne get uc_arg sub u_l 3 100
+    ret false
+  end
+  if ne get uc_arg sub u_l 2 101
+    ret false
+  end
+  if ne get uc_arg sub u_l 1 119
+    ret false
+  end
+  ret true
 end
 
 fn uc_store_out u_l ulong to void
@@ -1039,6 +1109,26 @@ fn uc_take_app u_idx ulong u_ac ulong to ulong
   ret UC_OK
 end
 
+fn uc_take_os u_idx ulong u_ac ulong to ulong
+  if ge u_idx u_ac
+    ret uc_fail uc_e_os
+  end
+  u_vl0 = argread u_idx uc_arg 0 1024
+  if le u_vl0 0
+    ret uc_fail uc_e_os
+  end
+  u_vl = ulong u_vl0
+  if gt u_vl 64
+    ret uc_fail uc_e_os
+  end
+  for u_i ulong u_vl bound 64
+    put uc_os u_i get uc_arg u_i
+  end
+  put uc_st 69 1
+  put uc_st 70 u_vl
+  ret UC_OK
+end
+
 fn uc_take_lspec u_idx ulong u_ac ulong to ulong
   if ge u_idx u_ac
     ret uc_fail uc_e_lspec
@@ -1056,6 +1146,58 @@ fn uc_take_lspec u_idx ulong u_ac ulong to ulong
   end
   put uc_st 45 1
   put uc_st 46 u_vl
+  ret UC_OK
+end
+
+fn uc_take_tier u_idx ulong u_ac ulong to ulong
+  if ge u_idx u_ac
+    ret uc_fail uc_e_tier
+  end
+  u_vl0 = argread u_idx uc_arg 0 1024
+  if le u_vl0 0
+    ret uc_fail uc_e_tier
+  end
+  u_vl = ulong u_vl0
+  if uc_eq u_vl uc_tr_docs
+    put uc_st 63 1
+    put uc_st 64 UC_TIER_DOCS
+    ret UC_OK
+  end
+  if uc_eq u_vl uc_tr_core
+    put uc_st 63 1
+    put uc_st 64 UC_TIER_CORE
+    ret UC_OK
+  end
+  if uc_eq u_vl uc_tr_comp
+    put uc_st 63 1
+    put uc_st 64 UC_TIER_COMPILER
+    ret UC_OK
+  end
+  if uc_eq u_vl uc_tr_rel
+    put uc_st 63 1
+    put uc_st 64 UC_TIER_RELEASE
+    ret UC_OK
+  end
+  ret uc_fail uc_e_tier
+end
+
+fn uc_take_repo u_idx ulong u_ac ulong to ulong
+  if ge u_idx u_ac
+    ret uc_fail uc_e_repo
+  end
+  u_vl0 = argread u_idx uc_arg 0 1024
+  if le u_vl0 0
+    ret uc_fail uc_e_repo
+  end
+  u_vl = ulong u_vl0
+  if gt u_vl 1024
+    ret uc_fail uc_e_repo
+  end
+  for u_i ulong u_vl bound 1024
+    put uc_repo u_i get uc_arg u_i
+  end
+  put uc_st 65 1
+  put uc_st 66 u_vl
   ret UC_OK
 end
 
@@ -1197,6 +1339,16 @@ fn uc_try_ir_flag u_l ulong u_i ulong u_ac ulong to ulong
     end
     ret 2
   end
+  if uc_eq u_l uc_f_build_os
+    if ne uc_take_os add u_i 1 u_ac UC_OK
+      ret 99
+    end
+    ret 2
+  end
+  if uc_eq u_l uc_f_disk_img
+    put uc_st 71 1
+    ret 1
+  end
   if uc_eq u_l uc_f_print_chips
     put uc_st 41 1
     ret 1
@@ -1237,6 +1389,30 @@ fn uc_try_ir_flag u_l ulong u_i ulong u_ac ulong to ulong
   end
   if uc_eq u_l uc_f_bundle_file
     if ne uc_take_bundle_file add u_i 1 u_ac UC_OK
+      ret 99
+    end
+    ret 2
+  end
+  if uc_eq u_l uc_f_print_arches
+    put uc_st 60 1
+    ret 1
+  end
+  if uc_eq u_l uc_f_arch_verify
+    put uc_st 61 1
+    ret 1
+  end
+  if uc_eq u_l uc_f_aegis_gate
+    put uc_st 62 1
+    ret 1
+  end
+  if uc_eq u_l uc_f_tier
+    if ne uc_take_tier add u_i 1 u_ac UC_OK
+      ret 99
+    end
+    ret 2
+  end
+  if uc_eq u_l uc_f_repo
+    if ne uc_take_repo add u_i 1 u_ac UC_OK
       ret 99
     end
     ret 2
@@ -1305,9 +1481,25 @@ fn uc_validate_flags to ulong
   end
   u_t1 = add add get uc_st 33 get uc_st 37 get uc_st 38
   u_t2 = add add get uc_st 39 get uc_st 41 get uc_st 47
-  u_tcnt = add u_t1 u_t2
+  u_t3 = add add get uc_st 60 get uc_st 61 get uc_st 62
+  u_tcnt = add add add u_t1 u_t2 u_t3 get uc_st 69
   if gt u_tcnt 1
     ret uc_fail uc_e_tool_mix
+  end
+  if ne get uc_st 71 0
+    if eq get uc_st 69 0
+      ret uc_fail uc_e_disk_req
+    end
+  end
+  if ne get uc_st 69 0
+    if gt get uc_st 0 UC_TGT_X86EFI
+      ret uc_fail uc_e_os_tgt
+    end
+  end
+  if or ne get uc_st 63 0 ne get uc_st 65 0
+    if eq get uc_st 62 0
+      ret uc_fail uc_e_aegis_req
+    end
   end
   if ne get uc_st 36 0
     if ne get uc_st 33 0
@@ -1330,6 +1522,22 @@ fn uc_validate_flags to ulong
   if ne get uc_st 47 0
     if ne get uc_st 45 0
       ret uc_fail uc_e_lspec_mix
+    end
+  end
+  if ne get uc_st 67 0
+    if ne get uc_st 47 0
+      ret uc_fail uc_e_in_mix
+    end
+    if ne get uc_st 45 0
+      ret uc_fail uc_e_in_mix
+    end
+    u_dm = get uc_st 1
+    if eq u_dm UC_MODE_AUTO
+      put uc_st 1 UC_MODE_DEW
+    else
+      if ne u_dm UC_MODE_DEW
+        ret uc_fail uc_e_in_mix
+      end
     end
   end
   if ne get uc_st 45 0
@@ -1401,7 +1609,7 @@ fn uc_parse to ulong
   put uc_st 8 u_ac
   u_i = ulong 1
   u_saw_mod = ulong 0
-  while lt u_i u_ac bound 256
+  while lt u_i u_ac bound 9223372036854775807
     u_l0 = argread u_i uc_arg 0 1024
     if le u_l0 0
       ret uc_fail uc_e_arg
@@ -1449,6 +1657,9 @@ fn uc_parse to ulong
     end
     if eq u_saw_mod 0
       if uc_eq u_l uc_m_ommod
+        if ne get uc_st 67 0
+          ret uc_fail uc_e_in_mix
+        end
         u_saw_mod = ulong 1
         put uc_st 1 UC_MODE_OMMOD
         u_i = add u_i 1
@@ -1457,12 +1668,28 @@ fn uc_parse to ulong
     end
     u_mc = uc_parse_modcmd u_l
     if ne u_mc UC_MOD_NONE
+      if ne get uc_st 67 0
+        ret uc_fail uc_e_in_mix
+      end
       if ne get uc_st 50 0
         ret uc_fail uc_e_tb_mix
       end
       put uc_st 1 UC_MODE_OMMOD
       put uc_st 2 u_mc
       ret uc_parse_subflags add u_i 1 u_ac
+    end
+    if uc_is_dew_file u_l
+      u_count = get uc_st 67
+      if eq u_count 0
+        u_alloc = enlarge uc_dew_args u_ac
+        if lt u_alloc 0
+          ret uc_fail uc_e_arg
+        end
+      end
+      put uc_dew_args u_count u_i
+      put uc_st 67 add u_count 1
+      u_i = add u_i 1
+      continue
     end
     if and eq get uc_st 1 UC_MODE_BLOOD ne get uc_arg 0 45
       u_bpc = get uc_st 7

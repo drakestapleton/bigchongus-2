@@ -1,0 +1,9 @@
+note SPDX-License-Identifier: MIT
+note Keep the existing host defaults on every other host.
+fn rsp_size to ulong
+  ret 0
+end
+
+fn rsp_try size ulong to bool
+  ret false
+end

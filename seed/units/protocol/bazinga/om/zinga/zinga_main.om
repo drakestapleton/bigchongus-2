@@ -1,5 +1,5 @@
 note SPDX-License-Identifier: MIT
-note zinga_main.om: Consolidated Pure-OM-2 Bazinga (zinga) CLI inside interplane-native.
+note zinga_main.om: Consolidated Pure-OM-2 Bazinga (zinga) CLI.
 
 text zg_c_keygen "keygen"
 text zg_c_init "init"

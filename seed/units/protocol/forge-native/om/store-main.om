@@ -90,7 +90,7 @@ text T_slrepo "/repo.git"
 text T_dotpub ".pub"
 text T_exe "/proc/self/exe"
 text T_chainname "chain"
-text T_proof "interplane-proof 1\n"
+text T_proof "forge-proof 1\n"
 text T_checkref "check-ref-format"
 text T_fetch "fetch"
 text T_notags "--no-tags"
@@ -998,7 +998,7 @@ end
 end
 ret s_getspub spb
 end
-note s_digests_omrc: strict Ed25519 pubkey-pinned + optional OMIN01 verification for interplane-land 2
+note s_digests_omrc: strict Ed25519 pubkey-pinned + optional OMIN01 verification for signed landing record v2
 fn s_digests_omrc pb edit uchar * hx edit uchar * to void
 spb = new uchar 4200 0
 vp = new uchar 4096 0

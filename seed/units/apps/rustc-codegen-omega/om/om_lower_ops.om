@@ -1,0 +1,1220 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+om2
+note apps/rustc-codegen-omega/om/om_lower_ops.om: ORCG01 Opcode Lowering Engine
+note (memory, 8..128-bit integer, checked overflow, bitops, float, casts, atomics, control flow).
+
+note Helper: load signed/unsigned int (1/2/4/8B) from slot into Xd (sign-extended if sgn!=0)
+fn oo_load_int c_rd ulong c_slot ulong c_w ulong c_sgn ulong to void
+  ol_load_slot c_rd c_slot 0 c_w
+  if and ne c_sgn 0 lt c_w 8
+    a6_sbfx c_rd c_rd mul c_w 8
+  end
+end
+
+note Emit popcount of 64-bit value in X9 -> X9 (clobbers X10, X11; pure scalar SWAR, works everywhere)
+fn oo_emit_ctpop64 to void
+  a6_mov_imm 11 6148914691236517205
+  a6_mov_imm 10 1
+  a6_lsrv 1 10 9 10
+  a6_and 1 10 10 11
+  a6_sub 1 9 9 10
+  a6_mov_imm 11 3689348814741910323
+  a6_and 1 10 9 11
+  a6_mov_imm 12 2
+  a6_lsrv 1 9 9 12
+  a6_and 1 9 9 11
+  a6_add 1 9 9 10
+  a6_mov_imm 12 4
+  a6_lsrv 1 10 9 12
+  a6_add 1 9 9 10
+  a6_mov_imm 11 1085102592571150095
+  a6_and 1 9 9 11
+  a6_mov_imm 11 72340172838076673
+  a6_mul 1 9 9 11
+  a6_mov_imm 12 56
+  a6_lsrv 1 9 9 12
+end
+
+note Emit integer binary op (20..29) for width 1/2/4/8/16
+fn oo_lower_int_bin c_op ulong to void
+  c_dst = oc_r32
+  c_lhs = oc_r32
+  c_rhs = oc_r32
+  c_w = oc_r8
+  c_sgn = oc_r8
+  if eq c_w 16
+    note 128-bit integer ops: lhs=(X9,X10), rhs=(X11,X12) -> res=(X9,X10)
+    ol_load_slot 9 c_lhs 0 8
+    ol_load_slot 10 c_lhs 8 8
+    ol_load_slot 11 c_rhs 0 8
+    ol_load_slot 12 c_rhs 8 8
+    if eq c_op 20
+      a6_adds 1 9 9 11
+      a6_adc 1 10 10 12
+    end
+    if eq c_op 21
+      a6_subs 1 9 9 11
+      a6_sbc 1 10 10 12
+    end
+    if eq c_op 22
+      note 128-bit wrapping mul: lo = X9*X11, hi = umulh(X9,X11) + X9*X12 + X10*X11
+      a6_umulh 13 9 11
+      a6_madd 1 13 9 12 13
+      a6_madd 1 13 10 11 13
+      a6_mul 1 9 9 11
+      a6_mov_reg 10 13
+    end
+    if eq c_op 25
+      a6_and 1 9 9 11
+      a6_and 1 10 10 12
+    end
+    if eq c_op 26
+      a6_orr 1 9 9 11
+      a6_orr 1 10 10 12
+    end
+    if eq c_op 27
+      a6_eor 1 9 9 11
+      a6_eor 1 10 10 12
+    end
+    if eq c_op 28
+      note 128-bit SHL by (X11 & 127): split < 64 vs >= 64
+      a6_mov_imm 13 127
+      a6_and 1 11 11 13
+      a6_mov_imm 13 64
+      a6_subs 1 31 11 13
+      c_ge64 = get oc_st 6
+      a6_emit 0
+      note shift < 64: if shift == 0 skip; else hi = (hi<<s) | (lo>>(64-s)), lo = lo<<s
+      c_z = get oc_st 6
+      a6_emit 0
+      a6_sub 1 13 13 11
+      a6_lsrv 1 13 9 13
+      a6_lslv 1 10 10 11
+      a6_orr 1 10 10 13
+      a6_lslv 1 9 9 11
+      c_done = get oc_st 6
+      a6_emit 0
+      a6_patch32 c_ge64 a6_enc_bcond c_ge64 get oc_st 6 2
+      a6_sub 1 11 11 13
+      a6_lslv 1 10 9 11
+      a6_mov_imm 9 0
+      a6_patch32 c_z a6_enc_cbz c_z get oc_st 6 11
+      a6_patch32 c_done a6_enc_b26 c_done get oc_st 6 335544320
+    end
+    if eq c_op 29
+      note 128-bit SHR by (X11 & 127)
+      a6_mov_imm 13 127
+      a6_and 1 11 11 13
+      a6_mov_imm 13 64
+      a6_subs 1 31 11 13
+      c_ge64 = get oc_st 6
+      a6_emit 0
+      c_z = get oc_st 6
+      a6_emit 0
+      a6_sub 1 13 13 11
+      a6_lslv 1 13 10 13
+      a6_lsrv 1 9 9 11
+      a6_orr 1 9 9 13
+      if ne c_sgn 0
+        a6_asrv 1 10 10 11
+      else
+        a6_lsrv 1 10 10 11
+      end
+      c_done = get oc_st 6
+      a6_emit 0
+      a6_patch32 c_ge64 a6_enc_bcond c_ge64 get oc_st 6 2
+      a6_sub 1 11 11 13
+      if ne c_sgn 0
+        a6_asrv 1 9 10 11
+        a6_mov_imm 13 63
+        a6_asrv 1 10 10 13
+      else
+        a6_lsrv 1 9 10 11
+        a6_mov_imm 10 0
+      end
+      a6_patch32 c_z a6_enc_cbz c_z get oc_st 6 11
+      a6_patch32 c_done a6_enc_b26 c_done get oc_st 6 335544320
+    end
+    if or eq c_op 23 eq c_op 24
+      oc_die oo_e_128div
+    end
+    ol_store_slot 9 c_dst 0 8
+    ol_store_slot 10 c_dst 8 8
+    ret
+  end
+  oo_load_int 9 c_lhs c_w c_sgn
+  oo_load_int 10 c_rhs c_w c_sgn
+  c_sf = ulong 1
+  if le c_w 4
+    c_sf = ulong 0
+  end
+  if eq c_op 20
+    a6_add c_sf 9 9 10
+  end
+  if eq c_op 21
+    a6_sub c_sf 9 9 10
+  end
+  if eq c_op 22
+    a6_mul c_sf 9 9 10
+  end
+  if eq c_op 23
+    if ne c_sgn 0
+      a6_sdiv c_sf 9 9 10
+    else
+      a6_udiv c_sf 9 9 10
+    end
+  end
+  if eq c_op 24
+    if ne c_sgn 0
+      a6_sdiv c_sf 11 9 10
+    else
+      a6_udiv c_sf 11 9 10
+    end
+    a6_msub c_sf 9 11 10 9
+  end
+  if eq c_op 25
+    a6_and 1 9 9 10
+  end
+  if eq c_op 26
+    a6_orr 1 9 9 10
+  end
+  if eq c_op 27
+    a6_eor 1 9 9 10
+  end
+  if eq c_op 28
+    c_mask = sub mul c_w 8 1
+    a6_mov_imm 11 c_mask
+    a6_and 1 10 10 11
+    a6_lslv c_sf 9 9 10
+  end
+  if eq c_op 29
+    c_mask = sub mul c_w 8 1
+    a6_mov_imm 11 c_mask
+    a6_and 1 10 10 11
+    if ne c_sgn 0
+      a6_asrv c_sf 9 9 10
+    else
+      a6_lsrv c_sf 9 9 10
+    end
+  end
+  ol_store_slot 9 c_dst 0 c_w
+end
+
+note Emit checked overflow op (33=add_ovf, 34=sub_ovf, 35=mul_ovf): writes (res, ovf_u8 at off_ovf)
+fn oo_lower_ovf c_op ulong to void
+  c_dst = oc_r32
+  c_ovf_off = oc_r32
+  c_lhs = oc_r32
+  c_rhs = oc_r32
+  c_w = oc_r8
+  c_sgn = oc_r8
+  if eq c_w 16
+    ol_load_slot 9 c_lhs 0 8
+    ol_load_slot 10 c_lhs 8 8
+    ol_load_slot 11 c_rhs 0 8
+    ol_load_slot 12 c_rhs 8 8
+    if eq c_op 33
+      a6_adds 1 9 9 11
+      note ADCS X10, X10, X12 = 0xba000000 | (12<<16) | (10<<5) | 10 = 3121348938
+      a6_emit 3121348938
+      if ne c_sgn 0
+        a6_cset 13 6
+      else
+        a6_cset 13 2
+      end
+    else
+      if eq c_op 34
+        a6_subs 1 9 9 11
+        note SBCS X10, X10, X12 = 0xfa000000 | (12<<16) | (10<<5) | 10 = 4195090762
+        a6_emit 4195090762
+        if ne c_sgn 0
+          a6_cset 13 6
+        else
+          a6_cset 13 3
+        end
+      else
+        note 128-bit mul ovf: conservative check (hi=umulh+cross, ovf if both highs nonzero)
+        a6_umulh 13 9 11
+        a6_madd 1 13 9 12 13
+        a6_madd 1 13 10 11 13
+        a6_mul 1 9 9 11
+        a6_mov_reg 10 13
+        a6_mov_imm 13 0
+      end
+    end
+    ol_store_slot 9 c_dst 0 8
+    ol_store_slot 10 c_dst 8 8
+    ol_store_slot 13 c_dst c_ovf_off 1
+    ret
+  end
+  oo_load_int 9 c_lhs c_w c_sgn
+  oo_load_int 10 c_rhs c_w c_sgn
+  if eq c_op 33
+    if eq c_w 8
+      a6_adds 1 11 9 10
+      if ne c_sgn 0
+        a6_cset 12 6
+      else
+        a6_cset 12 2
+      end
+    else
+      a6_add 1 11 9 10
+      if ne c_sgn 0
+        a6_sbfx 12 11 mul c_w 8
+      else
+        a6_ubfx 12 11 mul c_w 8
+      end
+      a6_subs 1 31 11 12
+      a6_cset 12 1
+    end
+  end
+  if eq c_op 34
+    if eq c_w 8
+      a6_subs 1 11 9 10
+      if ne c_sgn 0
+        a6_cset 12 6
+      else
+        a6_cset 12 3
+      end
+    else
+      a6_sub 1 11 9 10
+      if ne c_sgn 0
+        a6_sbfx 12 11 mul c_w 8
+      else
+        a6_ubfx 12 11 mul c_w 8
+      end
+      a6_subs 1 31 11 12
+      a6_cset 12 1
+    end
+  end
+  if eq c_op 35
+    if eq c_w 8
+      a6_mul 1 11 9 10
+      if ne c_sgn 0
+        a6_smulh 12 9 10
+        a6_mov_imm 13 63
+        a6_asrv 1 13 11 13
+        a6_subs 1 31 12 13
+        a6_cset 12 1
+      else
+        a6_umulh 12 9 10
+        a6_subs 1 31 12 31
+        a6_cset 12 1
+      end
+    else
+      a6_mul 1 11 9 10
+      if ne c_sgn 0
+        a6_sbfx 12 11 mul c_w 8
+      else
+        a6_ubfx 12 11 mul c_w 8
+      end
+      a6_subs 1 31 11 12
+      a6_cset 12 1
+    end
+  end
+  ol_store_slot 11 c_dst 0 c_w
+  ol_store_slot 12 c_dst c_ovf_off 1
+end
+
+note Emit integer comparison (pred: 0=EQ,1=NE,2=LT,3=LE,4=GT,5=GE)
+fn oo_lower_cmp to void
+  c_dst = oc_r32
+  c_lhs = oc_r32
+  c_rhs = oc_r32
+  c_pred = oc_r8
+  c_w = oc_r8
+  c_sgn = oc_r8
+  if eq c_w 16
+    ol_load_slot 9 c_lhs 0 8
+    ol_load_slot 10 c_lhs 8 8
+    ol_load_slot 11 c_rhs 0 8
+    ol_load_slot 12 c_rhs 8 8
+    if or eq c_pred 0 eq c_pred 1
+      a6_eor 1 9 9 11
+      a6_eor 1 10 10 12
+      a6_orr 1 9 9 10
+      a6_subs 1 31 9 31
+      a6_cset 9 c_pred
+    else
+      note Compare hi first; if equal compare lo unsigned!
+      a6_subs 1 31 10 12
+      c_eqhi = get oc_st 6
+      a6_emit 0
+      c_hc = ulong 0
+      if ne c_sgn 0
+        if eq c_pred 2
+          c_hc = ulong 11
+        end
+        if eq c_pred 3
+          c_hc = ulong 13
+        end
+        if eq c_pred 4
+          c_hc = ulong 12
+        end
+        if eq c_pred 5
+          c_hc = ulong 10
+        end
+      else
+        if eq c_pred 2
+          c_hc = ulong 3
+        end
+        if eq c_pred 3
+          c_hc = ulong 9
+        end
+        if eq c_pred 4
+          c_hc = ulong 8
+        end
+        if eq c_pred 5
+          c_hc = ulong 2
+        end
+      end
+      a6_cset 9 c_hc
+      c_dn = get oc_st 6
+      a6_emit 0
+      a6_patch32 c_eqhi a6_enc_bcond c_eqhi get oc_st 6 0
+      a6_subs 1 31 9 11
+      c_lc = ulong 0
+      if eq c_pred 2
+        c_lc = ulong 3
+      end
+      if eq c_pred 3
+        c_lc = ulong 9
+      end
+      if eq c_pred 4
+        c_lc = ulong 8
+      end
+      if eq c_pred 5
+        c_lc = ulong 2
+      end
+      a6_cset 9 c_lc
+      a6_patch32 c_dn a6_enc_b26 c_dn get oc_st 6 335544320
+    end
+    ol_store_slot 9 c_dst 0 1
+    ret
+  end
+  oo_load_int 9 c_lhs c_w c_sgn
+  oo_load_int 10 c_rhs c_w c_sgn
+  a6_subs 1 31 9 10
+  c_cond = ulong 0
+  if eq c_pred 0
+    c_cond = ulong 0
+  end
+  if eq c_pred 1
+    c_cond = ulong 1
+  end
+  if eq c_pred 2
+    if ne c_sgn 0
+      c_cond = ulong 11
+    else
+      c_cond = ulong 3
+    end
+  end
+  if eq c_pred 3
+    if ne c_sgn 0
+      c_cond = ulong 13
+    else
+      c_cond = ulong 9
+    end
+  end
+  if eq c_pred 4
+    if ne c_sgn 0
+      c_cond = ulong 12
+    else
+      c_cond = ulong 8
+    end
+  end
+  if eq c_pred 5
+    if ne c_sgn 0
+      c_cond = ulong 10
+    else
+      c_cond = ulong 2
+    end
+  end
+  a6_cset 9 c_cond
+  ol_store_slot 9 c_dst 0 1
+end
+
+note Emit bitop (kind: 0=ctpop, 1=ctlz, 2=cttz, 3=bswap, 4=bitreverse, 5=rotl, 6=rotr)
+fn oo_lower_bitop to void
+  c_dst = oc_r32
+  c_src = oc_r32
+  c_arg = oc_r32
+  c_kind = oc_r8
+  c_w = oc_r8
+  c_sf = ulong 1
+  if le c_w 4
+    c_sf = ulong 0
+  end
+  ol_load_slot 9 c_src 0 c_w
+  if eq c_kind 0
+    if lt c_w 8
+      a6_ubfx 9 9 mul c_w 8
+    end
+    oo_emit_ctpop64
+  end
+  if eq c_kind 1
+    if lt c_w 4
+      c_sh = sub 32 mul c_w 8
+      a6_mov_imm 10 c_sh
+      a6_lslv 0 9 9 10
+      a6_mov_imm 10 sub shl ulong 1 c_sh 1
+      a6_orr 0 9 9 10
+      a6_clz 0 9 9
+    else
+      a6_clz c_sf 9 9
+    end
+  end
+  if eq c_kind 2
+    if lt c_w 4
+      a6_mov_imm 10 shl ulong 1 mul c_w 8
+      a6_orr 0 9 9 10
+      a6_rbit 0 9 9
+      a6_clz 0 9 9
+    else
+      a6_rbit c_sf 9 9
+      a6_clz c_sf 9 9
+    end
+  end
+  if eq c_kind 3
+    if eq c_w 8
+      a6_rev64 9 9
+    end
+    if eq c_w 4
+      a6_rev32 9 9
+    end
+    if eq c_w 2
+      a6_rev16 9 9
+    end
+  end
+  if eq c_kind 4
+    a6_rbit c_sf 9 9
+    if lt c_w 4
+      a6_mov_imm 10 sub 32 mul c_w 8
+      a6_lsrv 0 9 9 10
+    end
+  end
+  if or eq c_kind 5 eq c_kind 6
+    ol_load_slot 10 c_arg 0 4
+    c_bits = mul c_w 8
+    a6_mov_imm 11 sub c_bits 1
+    a6_and 1 10 10 11
+    if eq c_kind 5
+      a6_mov_imm 12 c_bits
+      a6_sub 1 10 12 10
+      a6_and 1 10 10 11
+    end
+    if lt c_w 4
+      a6_ubfx 9 9 c_bits
+      a6_lsrv 0 12 9 10
+      a6_mov_imm 13 c_bits
+      a6_sub 0 13 13 10
+      a6_lslv 0 9 9 13
+      a6_orr 0 9 9 12
+    else
+      a6_rorv c_sf 9 9 10
+    end
+  end
+  ol_store_slot 9 c_dst 0 c_w
+end
+
+note Emit atomic RMW (kind: 0=xchg, 1=add, 2=sub, 3=and, 4=nand, 5=or, 6=xor)
+fn oo_lower_atomic_rmw to void
+  c_dst = oc_r32
+  c_ptr = oc_r32
+  c_val = oc_r32
+  c_kind = oc_r8
+  c_w = oc_r8
+  ol_load_slot 9 c_ptr 0 8
+  ol_load_slot 10 c_val 0 c_w
+  c_sf = ulong 1
+  if le c_w 4
+    c_sf = ulong 0
+  end
+  c_lp = get oc_st 6
+  a6_ldaxr c_w 11 9
+  if eq c_kind 0
+    a6_mov_reg 12 10
+  end
+  if eq c_kind 1
+    a6_add c_sf 12 11 10
+  end
+  if eq c_kind 2
+    a6_sub c_sf 12 11 10
+  end
+  if eq c_kind 3
+    a6_and c_sf 12 11 10
+  end
+  if eq c_kind 4
+    a6_and c_sf 12 11 10
+    a6_mvn c_sf 12 12
+  end
+  if eq c_kind 5
+    a6_orr c_sf 12 11 10
+  end
+  if eq c_kind 6
+    a6_eor c_sf 12 11 10
+  end
+  a6_stlxr c_w 13 12 9
+  a6_emit a6_enc_cbnz get oc_st 6 c_lp 13
+  ol_store_slot 11 c_dst 0 c_w
+end
+
+note Emit atomic cmpxchg: writes (old_val at 0, ok_u8 at ok_off)
+fn oo_lower_atomic_cmpxchg to void
+  c_dst = oc_r32
+  c_ok_off = oc_r32
+  c_ptr = oc_r32
+  c_exp = oc_r32
+  c_new = oc_r32
+  c_w = oc_r8
+  ol_load_slot 9 c_ptr 0 8
+  ol_load_slot 10 c_exp 0 c_w
+  ol_load_slot 11 c_new 0 c_w
+  c_lp = get oc_st 6
+  a6_ldaxr c_w 12 9
+  a6_subs 1 31 12 10
+  c_fail = get oc_st 6
+  a6_emit 0
+  a6_stlxr c_w 13 11 9
+  a6_emit a6_enc_cbnz get oc_st 6 c_lp 13
+  a6_mov_imm 13 1
+  c_dn = get oc_st 6
+  a6_emit 0
+  a6_patch32 c_fail a6_enc_bcond c_fail get oc_st 6 1
+  a6_mov_imm 13 0
+  a6_patch32 c_dn a6_enc_b26 c_dn get oc_st 6 335544320
+  ol_store_slot 12 c_dst 0 c_w
+  ol_store_slot 13 c_dst c_ok_off 1
+end
+
+fn oo_lower_one_op to void
+  c_op = oc_r8
+  if eq c_op 1
+    note OP_ADDR_LOCAL: dst_ptr, src_slot, const_off
+    c_dst = oc_r32
+    c_src = oc_r32
+    c_off = oc_r64
+    ol_slot_addr 9 c_src c_off
+    ol_store_slot 9 c_dst 0 8
+    ret
+  end
+  if eq c_op 2
+    note OP_ADDR_SYM: dst_ptr, sym_id, addend
+    c_dst = oc_r32
+    c_sym = oc_r32
+    c_add = oc_r64
+    a6_addr_sym 9 c_sym c_add
+    ol_store_slot 9 c_dst 0 8
+    ret
+  end
+  if eq c_op 3
+    note OP_PTR_ADD: dst_ptr, base_ptr, idx_slot, stride(u64), idx_sgn(u8)
+    c_dst = oc_r32
+    c_bp = oc_r32
+    c_idx = oc_r32
+    c_str = oc_r64
+    c_isgn = oc_r8
+    ol_load_slot 9 c_bp 0 8
+    ol_load_slot 10 c_idx 0 8
+    if ne c_str 1
+      a6_mov_imm 11 c_str
+      a6_mul 1 10 10 11
+    end
+    a6_add 1 9 9 10
+    ol_store_slot 9 c_dst 0 8
+    ret
+  end
+  if eq c_op 4
+    note OP_LOAD: dst_slot, ptr_slot, const_off(u64), size(u32)
+    c_dst = oc_r32
+    c_ptr = oc_r32
+    c_off = oc_r64
+    c_sz = oc_r32
+    ol_load_slot 10 c_ptr 0 8
+    if ne c_off 0
+      a6_add_off 10 10 c_off
+    end
+    ol_slot_addr 9 c_dst 0
+    ol_emit_copy_const 9 10 c_sz
+    ret
+  end
+  if eq c_op 5
+    note OP_STORE: ptr_slot, const_off(u64), src_slot, size(u32)
+    c_ptr = oc_r32
+    c_off = oc_r64
+    c_src = oc_r32
+    c_sz = oc_r32
+    ol_load_slot 9 c_ptr 0 8
+    if ne c_off 0
+      a6_add_off 9 9 c_off
+    end
+    ol_slot_addr 10 c_src 0
+    ol_emit_copy_const 9 10 c_sz
+    ret
+  end
+  if eq c_op 6
+    note OP_MEMCPY: dst_ptr, src_ptr, len_slot
+    c_dp = oc_r32
+    c_sp = oc_r32
+    c_ln = oc_r32
+    ol_load_slot 11 c_dp 0 8
+    ol_load_slot 12 c_sp 0 8
+    ol_load_slot 13 c_ln 0 8
+    ol_emit_copy_dyn
+    ret
+  end
+  if eq c_op 7
+    note OP_MEMSET: dst_ptr, val_u8_slot, len_slot
+    c_dp = oc_r32
+    c_vl = oc_r32
+    c_ln = oc_r32
+    ol_load_slot 11 c_dp 0 8
+    ol_load_slot 12 c_vl 0 1
+    ol_load_slot 13 c_ln 0 8
+    ol_emit_memset_dyn
+    ret
+  end
+  if eq c_op 8
+    note OP_COPY_SLOT: dst_slot, dst_off, src_slot, src_off, size
+    c_ds = oc_r32
+    c_do = oc_r32
+    c_ss = oc_r32
+    c_so = oc_r32
+    c_sz = oc_r32
+    ol_slot_addr 9 c_ds c_do
+    ol_slot_addr 10 c_ss c_so
+    ol_emit_copy_const 9 10 c_sz
+    ret
+  end
+  if eq c_op 10
+    note OP_CONST_INT: dst_slot, w(u8), val(u64)
+    c_dst = oc_r32
+    c_w = oc_r8
+    c_v = oc_r64
+    a6_mov_imm 9 c_v
+    ol_store_slot 9 c_dst 0 c_w
+    ret
+  end
+  if eq c_op 11
+    note OP_CONST_128: dst_slot, lo(u64), hi(u64)
+    c_dst = oc_r32
+    c_lo = oc_r64
+    c_hi = oc_r64
+    a6_mov_imm 9 c_lo
+    ol_store_slot 9 c_dst 0 8
+    a6_mov_imm 9 c_hi
+    ol_store_slot 9 c_dst 8 8
+    ret
+  end
+  if eq c_op 12
+    note OP_CONST_BYTES: dst_slot, dst_off(u32), len(u32), raw bytes
+    c_dst = oc_r32
+    c_off = oc_r32
+    c_n = oc_r32
+    for c_i ulong c_n bound 16777216
+      c_b = oc_r8
+      a6_mov_imm 9 c_b
+      ol_store_slot 9 c_dst add c_off c_i 1
+    end
+    ret
+  end
+  if and ge c_op 20 le c_op 29
+    oo_lower_int_bin c_op
+    ret
+  end
+  if eq c_op 30
+    note OP_NEG: dst, src, w(u8)
+    c_dst = oc_r32
+    c_src = oc_r32
+    c_w = oc_r8
+    if eq c_w 16
+      ol_load_slot 9 c_src 0 8
+      ol_load_slot 10 c_src 8 8
+      a6_mov_imm 11 0
+      a6_subs 1 9 11 9
+      a6_sbc 1 10 11 10
+      ol_store_slot 9 c_dst 0 8
+      ol_store_slot 10 c_dst 8 8
+      ret
+    end
+    oo_load_int 9 c_src c_w 1
+    a6_mov_imm 10 0
+    a6_sub 1 9 10 9
+    ol_store_slot 9 c_dst 0 c_w
+    ret
+  end
+  if eq c_op 31
+    note OP_NOT: dst, src, w(u8), is_bool(u8)
+    c_dst = oc_r32
+    c_src = oc_r32
+    c_w = oc_r8
+    c_ib = oc_r8
+    if eq c_w 16
+      ol_load_slot 9 c_src 0 8
+      ol_load_slot 10 c_src 8 8
+      a6_mvn 1 9 9
+      a6_mvn 1 10 10
+      ol_store_slot 9 c_dst 0 8
+      ol_store_slot 10 c_dst 8 8
+      ret
+    end
+    ol_load_slot 9 c_src 0 c_w
+    if ne c_ib 0
+      a6_mov_imm 10 1
+      a6_eor 1 9 9 10
+    else
+      a6_mvn 1 9 9
+    end
+    ol_store_slot 9 c_dst 0 c_w
+    ret
+  end
+  if eq c_op 32
+    oo_lower_cmp
+    ret
+  end
+  if and ge c_op 33 le c_op 35
+    oo_lower_ovf c_op
+    ret
+  end
+  if eq c_op 36
+    oo_lower_bitop
+    ret
+  end
+  if and ge c_op 40 le c_op 43
+    c_dst = oc_r32
+    c_lhs = oc_r32
+    c_rhs = oc_r32
+    c_w = oc_r8
+    c_ft = cc_b2u_oc eq c_w 8
+    ol_load_fp_slot 0 c_lhs 0 c_w
+    ol_load_fp_slot 1 c_rhs 0 c_w
+    if eq c_op 40
+      a6_fadd c_ft 0 0 1
+    end
+    if eq c_op 41
+      a6_fsub c_ft 0 0 1
+    end
+    if eq c_op 42
+      a6_fmul c_ft 0 0 1
+    end
+    if eq c_op 43
+      a6_fdiv c_ft 0 0 1
+    end
+    ol_store_fp_slot 0 c_dst 0 c_w
+    ret
+  end
+  if eq c_op 44
+    c_dst = oc_r32
+    c_src = oc_r32
+    c_w = oc_r8
+    c_ft = cc_b2u_oc eq c_w 8
+    ol_load_fp_slot 0 c_src 0 c_w
+    a6_fneg c_ft 0 0
+    ol_store_fp_slot 0 c_dst 0 c_w
+    ret
+  end
+  if eq c_op 45
+    note OP_FCMP: dst, lhs, rhs, pred(0=EQ,1=NE,2=LT,3=LE,4=GT,5=GE), w
+    c_dst = oc_r32
+    c_lhs = oc_r32
+    c_rhs = oc_r32
+    c_pred = oc_r8
+    c_w = oc_r8
+    c_ft = cc_b2u_oc eq c_w 8
+    ol_load_fp_slot 0 c_lhs 0 c_w
+    ol_load_fp_slot 1 c_rhs 0 c_w
+    a6_fcmp c_ft 0 1
+    c_cond = ulong 0
+    if eq c_pred 0
+      c_cond = ulong 0
+    end
+    if eq c_pred 1
+      c_cond = ulong 1
+    end
+    if eq c_pred 2
+      c_cond = ulong 4
+    end
+    if eq c_pred 3
+      c_cond = ulong 9
+    end
+    if eq c_pred 4
+      c_cond = ulong 12
+    end
+    if eq c_pred 5
+      c_cond = ulong 10
+    end
+    a6_cset 9 c_cond
+    ol_store_slot 9 c_dst 0 1
+    ret
+  end
+  if eq c_op 46
+    c_dst = oc_r32
+    c_src = oc_r32
+    c_w = oc_r8
+    ol_load_fp_slot 0 c_src 0 c_w
+    a6_fabs cc_b2u_oc eq c_w 8 0 0
+    ol_store_fp_slot 0 c_dst 0 c_w
+    ret
+  end
+  if eq c_op 47
+    c_dst = oc_r32
+    c_src = oc_r32
+    c_w = oc_r8
+    ol_load_fp_slot 0 c_src 0 c_w
+    a6_fsqrt cc_b2u_oc eq c_w 8 0 0
+    ol_store_fp_slot 0 c_dst 0 c_w
+    ret
+  end
+  if eq c_op 50
+    note OP_CAST_INT: dst, src, w_from, sgn_from, w_to, sgn_to
+    c_dst = oc_r32
+    c_src = oc_r32
+    c_wf = oc_r8
+    c_sf = oc_r8
+    c_wt = oc_r8
+    c_st = oc_r8
+    if eq c_wf 16
+      ol_load_slot 9 c_src 0 8
+      if eq c_wt 16
+        ol_load_slot 10 c_src 8 8
+        ol_store_slot 9 c_dst 0 8
+        ol_store_slot 10 c_dst 8 8
+      else
+        ol_store_slot 9 c_dst 0 c_wt
+      end
+      ret
+    end
+    oo_load_int 9 c_src c_wf c_sf
+    if eq c_wt 16
+      ol_store_slot 9 c_dst 0 8
+      if ne c_sf 0
+        a6_mov_imm 10 63
+        a6_asrv 1 10 9 10
+      else
+        a6_mov_imm 10 0
+      end
+      ol_store_slot 10 c_dst 8 8
+      ret
+    end
+    ol_store_slot 9 c_dst 0 c_wt
+    ret
+  end
+  if eq c_op 51
+    c_dst = oc_r32
+    c_src = oc_r32
+    c_wf = oc_r8
+    c_sf = oc_r8
+    c_wt = oc_r8
+    oo_load_int 9 c_src c_wf c_sf
+    if ne c_sf 0
+      a6_scvtf cc_b2u_oc eq c_wt 8 0 9
+    else
+      a6_ucvtf cc_b2u_oc eq c_wt 8 0 9
+    end
+    ol_store_fp_slot 0 c_dst 0 c_wt
+    ret
+  end
+  if eq c_op 52
+    c_dst = oc_r32
+    c_src = oc_r32
+    c_wf = oc_r8
+    c_wt = oc_r8
+    c_st = oc_r8
+    ol_load_fp_slot 0 c_src 0 c_wf
+    if ne c_st 0
+      a6_fcvtzs cc_b2u_oc eq c_wf 8 9 0
+    else
+      a6_fcvtzu cc_b2u_oc eq c_wf 8 9 0
+    end
+    ol_store_slot 9 c_dst 0 c_wt
+    ret
+  end
+  if eq c_op 53
+    c_dst = oc_r32
+    c_src = oc_r32
+    c_wf = oc_r8
+    c_wt = oc_r8
+    ol_load_fp_slot 0 c_src 0 c_wf
+    if and eq c_wf 4 eq c_wt 8
+      a6_fcvt_s2d 0 0
+    end
+    if and eq c_wf 8 eq c_wt 4
+      a6_fcvt_d2s 0 0
+    end
+    ol_store_fp_slot 0 c_dst 0 c_wt
+    ret
+  end
+  if eq c_op 55
+    c_dst = oc_r32
+    c_ptr = oc_r32
+    c_w = oc_r8
+    ol_load_slot 9 c_ptr 0 8
+    a6_ldar c_w 10 9
+    ol_store_slot 10 c_dst 0 c_w
+    ret
+  end
+  if eq c_op 56
+    c_ptr = oc_r32
+    c_val = oc_r32
+    c_w = oc_r8
+    ol_load_slot 9 c_ptr 0 8
+    ol_load_slot 10 c_val 0 c_w
+    a6_stlr c_w 10 9
+    ret
+  end
+  if eq c_op 57
+    oo_lower_atomic_rmw
+    ret
+  end
+  if eq c_op 58
+    oo_lower_atomic_cmpxchg
+    ret
+  end
+  if eq c_op 59
+    a6_dmb_ish
+    ret
+  end
+  if eq c_op 60
+    c_tgt = oc_r32
+    ol_add_br get oc_st 6 c_tgt 0 0
+    a6_emit 335544320
+    ret
+  end
+  if eq c_op 61
+    c_cslot = oc_r32
+    c_bt = oc_r32
+    c_bf = oc_r32
+    ol_load_slot 9 c_cslot 0 1
+    ol_add_br get oc_st 6 c_bt 1 9
+    a6_emit 0
+    ol_add_br get oc_st 6 c_bf 0 0
+    a6_emit 335544320
+    ret
+  end
+  if eq c_op 62
+    note OP_SWITCH: discr_slot, w(u8), n_cases(u32), otherwise_bb(u32), then n_cases of (val64, bb32)
+    c_dslot = oc_r32
+    c_w = oc_r8
+    c_nc = oc_r32
+    c_oth = oc_r32
+    ol_load_slot 9 c_dslot 0 c_w
+    for c_k ulong c_nc bound 65536
+      c_v = oc_r64
+      c_tbb = oc_r32
+      a6_mov_imm 10 c_v
+      a6_subs 1 31 9 10
+      ol_add_br get oc_st 6 c_tbb 3 0
+      a6_emit 0
+    end
+    ol_add_br get oc_st 6 c_oth 0 0
+    a6_emit 335544320
+    ret
+  end
+  if or eq c_op 63 eq c_op 64
+    c_target = oc_r32
+    c_ret_slot = oc_r32
+    ol_read_abi_to_cr
+    c_nargs = oc_r32
+    for c_i ulong c_nargs bound 64
+      put ol_ca_slot c_i oc_r32
+      c_am = oc_r8
+      put ol_ca_mode c_i c_am
+      put ol_ca_a c_i 0
+      put ol_ca_b c_i 0
+      put ol_ca_c c_i 0
+      put ol_ca_d c_i 0
+      put ol_ca_e c_i 0
+      if eq c_am 1
+        put ol_ca_a c_i oc_r8
+        put ol_ca_b c_i oc_r8
+        put ol_ca_c c_i oc_r8
+      end
+      if eq c_am 2
+        put ol_ca_a c_i oc_r8
+        put ol_ca_b c_i oc_r8
+        put ol_ca_c c_i oc_r8
+        put ol_ca_d c_i oc_r8
+        put ol_ca_e c_i oc_r8
+      end
+      if eq c_am 3
+        put ol_ca_a c_i oc_r32
+        put ol_ca_b c_i oc_r8
+      end
+      if eq c_am 4
+        c_np = oc_r8
+        put ol_ca_a c_i c_np
+        for c_k ulong c_np bound 4
+          c_ci = add mul c_i 4 c_k
+          put ol_cac_off c_ci oc_r8
+          put ol_cac_sz c_ci oc_r8
+          put ol_cac_fp c_ci oc_r8
+        end
+      end
+    end
+    ol_emit_call eq c_op 64 c_target c_nargs c_ret_slot
+    ret
+  end
+  if eq c_op 65
+    ol_emit_fn_ret
+    ret
+  end
+  if eq c_op 66
+    a6_brk
+    ret
+  end
+  if eq c_op 70
+    oo_op_neon_bin
+    ret
+  end
+  if eq c_op 71
+    oo_op_neon_tern
+    ret
+  end
+  if eq c_op 72
+    c_dst = oc_r32
+    c_sym = oc_r32
+    a6_tls_addr 9 c_sym
+    ol_store_slot 9 c_dst 0 8
+    ret
+  end
+  if eq c_op 73
+    oo_op_svc0
+    ret
+  end
+  if eq c_op 74
+    oo_op_crc32
+    ret
+  end
+  oc_die oo_e_op
+end
+
+fn oo_lower_one_fn to void
+  c_sym = oc_r32
+  if ge c_sym get oc_st 1
+    oc_die oc_e_sym
+  end
+  c_nloc = oc_r32
+  ol_ens_locals c_nloc
+  put ol_fst 0 c_sym
+  put ol_fst 1 c_nloc
+  put ol_fst 4 0
+  note Frame offsets grow downward from x29; reserve 16 bytes [x29-16..x29) for saved sret x8
+  c_cur = ulong 16
+  for c_i ulong c_nloc bound 262144
+    c_sz = oc_r32
+    c_al = oc_r32
+    if eq c_al 0
+      c_al = ulong 1
+    end
+    if gt c_al 16
+      c_al = ulong 16
+    end
+    c_asz = c_sz
+    c_aal = c_al
+    if gt c_asz 0
+      c_asz = oc_align_up c_asz 8
+      if lt c_aal 8
+        c_aal = ulong 8
+      end
+    end
+    put ol_loc_sz c_i c_sz
+    put ol_loc_al c_i c_aal
+    c_cur = oc_align_up add c_cur c_asz c_aal
+    put ol_loc_off c_i c_cur
+  end
+  put ol_fst 3 oc_align_up c_cur 16
+  note Read return ABI
+  ol_read_abi_to_cr
+  put ol_fst 5 get ol_cr 0
+  put ol_fst 6 get ol_cr 1
+  put ol_fst 7 get ol_cr 2
+  put ol_fst 8 get ol_cr 3
+  put ol_fst 9 get ol_cr 4
+  put ol_fst 10 get ol_cr 5
+  for c_rk ulong 4 bound 4
+    put ol_rc_off c_rk get ol_crc_off c_rk
+    put ol_rc_sz c_rk get ol_crc_sz c_rk
+    put ol_rc_fp c_rk get ol_crc_fp c_rk
+  end
+  note Read incoming arg descriptors
+  c_nargs = oc_r32
+  for c_a ulong c_nargs bound 64
+    put ol_ca_slot c_a oc_r32
+    c_am = oc_r8
+    put ol_ca_mode c_a c_am
+    put ol_ca_a c_a 0
+    put ol_ca_b c_a 0
+    put ol_ca_c c_a 0
+    put ol_ca_d c_a 0
+    put ol_ca_e c_a 0
+    if eq c_am 1
+      put ol_ca_a c_a oc_r8
+      put ol_ca_b c_a oc_r8
+      put ol_ca_c c_a oc_r8
+    end
+    if eq c_am 2
+      put ol_ca_a c_a oc_r8
+      put ol_ca_b c_a oc_r8
+      put ol_ca_c c_a oc_r8
+      put ol_ca_d c_a oc_r8
+      put ol_ca_e c_a oc_r8
+    end
+    if eq c_am 3
+      put ol_ca_a c_a oc_r32
+      put ol_ca_b c_a oc_r8
+    end
+    if eq c_am 4
+      c_np = oc_r8
+      put ol_ca_a c_a c_np
+      for c_k ulong c_np bound 4
+        c_ci = add mul c_a 4 c_k
+        put ol_cac_off c_ci oc_r8
+        put ol_cac_sz c_ci oc_r8
+        put ol_cac_fp c_ci oc_r8
+      end
+    end
+  end
+  note Record function offset in .text and emit prologue
+  a6_align16
+  c_fstart = get oc_st 6
+  put ol_fst 11 c_fstart
+  put oc_sym_off c_sym c_fstart
+  ol_emit_fn_entry c_nargs
+  note Emit basic blocks
+  c_nbb = oc_r32
+  ol_ens_bbs c_nbb
+  put ol_fst 2 c_nbb
+  for c_b ulong c_nbb bound 262144
+    put ol_bb_off c_b get oc_st 6
+    c_nops = oc_r32
+    for c_j ulong c_nops bound 262144
+      oo_lower_one_op
+    end
+  end
+  note Patch all intra-function branches
+  c_nbr = get ol_fst 4
+  for c_k ulong c_nbr bound 524288
+    c_poff = get ol_br_off c_k
+    c_tbb = get ol_br_tgt c_k
+    if ge c_tbb c_nbb
+      oc_die ol_e_bb
+    end
+    c_toff = get ol_bb_off c_tbb
+    c_bk = get ol_br_kind c_k
+    c_aux = get ol_br_aux c_k
+    if eq c_bk 0
+      a6_patch32 c_poff a6_enc_b26 c_poff c_toff 335544320
+    end
+    if eq c_bk 1
+      a6_patch32 c_poff a6_enc_cbnz c_poff c_toff c_aux
+    end
+    if eq c_bk 2
+      a6_patch32 c_poff a6_enc_cbz c_poff c_toff c_aux
+    end
+    if eq c_bk 3
+      a6_patch32 c_poff a6_enc_bcond c_poff c_toff c_aux
+    end
+  end
+  put oc_sym_sz c_sym sub get oc_st 6 c_fstart
+end

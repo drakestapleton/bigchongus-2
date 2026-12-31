@@ -1,0 +1,335 @@
+note SPDX-License-Identifier: MIT
+note Linux AArch64. A shard is a sequence of complete top-level definitions.
+note The order token carries the next output offset and symbol directory size.
+note Only the directory crosses process boundaries. Each compiler owns its
+note private IR and writes directly to a disjoint interval in the staged ELF.
+global rsp_bytes uchar 128
+global rsp_buf uchar 65536
+global rsp_fd int 1
+text rsp_table "omc-symbols"
+text rsp_output "/proc/self/fd/1"
+text rsp_head "\npub fn "
+
+fn rsp_store p ulong v ulong to void
+  for i ulong 8 bound 8
+    put rsp_bytes add p i uchar and shr v mul i 8 255
+  end
+end
+
+fn rsp_load p ulong to ulong
+  x = ulong 0
+  for i ulong 8 bound 8
+    x = or x shl ulong get rsp_bytes add p i mul i 8
+  end
+  ret x
+end
+
+fn rsp_size to ulong
+  if ne fstat 0 rsp_bytes 0 128 0
+    ret 0
+  end
+  note Linux arm64 struct stat st_mode and st_size. Only immutable-length
+  note regular input starting at offset zero is eligible for speculation.
+  if ne and get rsp_bytes 17 240 128
+    ret 0
+  end
+  if ne fseek 0 0 1 0
+    ret 0
+  end
+  n = rsp_load 48
+  if le n UF_MAX_OUT
+    ret 0
+  end
+  ret n
+end
+
+fn rsp_compare id ulong to int
+  n = get rsx_sym add id 2
+  m = ulong get rsp_bytes 0
+  p = get rsx_sym add id 1
+  for i ulong n bound 63
+    if eq i m
+      ret 1
+    end
+    x = get rsx_names add p i
+    y = get rsp_bytes add 1 i
+    if ne x y
+      ret sub int x int y
+    end
+  end
+  ret sub int n int m
+end
+
+fn rsp_lookup id ulong limit ulong to ulong
+  lo = ulong 0
+  hi = div limit 72
+  while lt lo hi bound 64
+    mid = shr add lo hi 1
+    if ne pread get rsp_fd 0 rsp_bytes 0 72 long (mul mid 72) 72
+      ret 0
+    end
+    cmp = rsp_compare id
+    if eq cmp 0
+      ret rsp_load 64
+    end
+    if lt cmp 0
+      hi = mid
+    else
+      lo = add mid 1
+    end
+  end
+  ret 0
+end
+
+fn rsp_publish base ulong prev ulong to bool
+  n = get rsx_exported 0
+  if and ne prev 0 ne n 0
+    if ne pread get rsp_fd 0 rsp_bytes 0 72 long (sub prev 72) 72
+      ret false
+    end
+    for i ulong 72 bound 72
+      put rsx_exports add n i get rsp_bytes i
+    end
+    if ge rsx_order n 0 0
+      ret false
+    end
+  end
+  p = ulong 64
+  while lt p n bound 9223372036854775807
+    v = base
+    for j ulong 8 bound 8
+      v = add v shl ulong get rsx_exports add p j mul j 8
+    end
+    for j ulong 8 bound 8
+      put rsx_exports add p j uchar and shr v mul j 8 255
+    end
+    p = add p 72
+  end
+  p = 0
+  while lt p n bound 9223372036854775807
+    r = write get rsp_fd 0 rsx_exports p sub n p
+    if le r 0
+      ret false
+    end
+    p = add p ulong r
+  end
+  ret true
+end
+
+fn rsp_rebase base ulong prev ulong to bool
+  for j ulong div get rsx_fixcount 0 2 bound 9223372036854775807
+    p = get rsx_fixups mul j 2
+    v = get rsx_fixups add mul j 2 1
+    if ge v RSX_REMOTE
+      v = rsp_lookup sub v RSX_REMOTE prev
+      if eq v 0
+        ret false
+      end
+    else
+      v = add v base
+    end
+    rsx_patch p uint and v 4294967295
+    rsx_patch add p 4 uint shr v 32
+  end
+  put rsx_disk 0 base
+  ret true
+end
+
+fn rsp_segment lo ulong hi ulong prior int nextfd int to int
+  put rsx_range 0 lo
+  put rsx_range 1 hi
+  rsx_init
+  rsx_next
+  while ne get rsx_tok 0 0 bound 9223372036854775807
+    if ne get rsx_failcode 0 0
+      break
+    end
+    rsx_function
+  end
+  base = ulong 120
+  prev = ulong 0
+  if ge prior 0
+    if ne read prior rsp_bytes 0 16 16
+      ret 1
+    end
+    base = rsp_load 0
+    prev = rsp_load 8
+  end
+  if ne get rsx_failcode 0 0
+    ret 1
+  end
+  if ge nextfd 0
+    if ne get rsx_entry 0 0
+      ret 1
+    end
+    if not rsp_publish base prev
+      ret 1
+    end
+    note Only the directory and interval assignment are serialized. The next
+    note worker can link as soon as its predecessors' symbols are published.
+    rsp_store 0 add base get rsx_pc 0
+    rsp_store 8 add prev get rsx_exported 0
+    if ne write nextfd rsp_bytes 0 16 16
+      ret 1
+    end
+  else
+    if eq get rsx_entry 0 0
+      ret 1
+    end
+  end
+  if not rsp_rebase base prev
+    ret 1
+  end
+  note Reopen the staged file without truncation to obtain a private
+  note position for growable buffers. A shared seek races after fork.
+  dest = int fopen rsp_output 0 len rsp_output 1 0
+  if lt dest 0
+    ret 1
+  end
+  if ne fseek dest long base 0 long base
+    ret 1
+  end
+  put rsx_dest 0 dest
+  if ge nextfd 0
+    rsx_flush
+  else
+    put rsx_entry 0 add get rsx_entry 0 base
+    rsx_finish
+  end
+  if ne fclose dest 0
+    ret 1
+  end
+  ret int get rsx_failcode 0
+end
+
+note The guard is a scheduling choice. Unsupported shapes retry serially.
+note A missed boundary merely selects serial compilation.
+fn rsp_split pos ulong to ulong
+  n = pread 0 rsp_buf 0 len rsp_buf long pos
+  if lt n long len rsp_head
+    ret 0
+  end
+  for i ulong sub ulong n len rsp_head bound 65536
+    if ne get rsp_buf i 10
+      continue
+    end
+    j = ulong 1
+    while lt j len rsp_head bound 16
+      if ne get rsp_buf add i j get rsp_head j
+        break
+      end
+      j = add j 1
+    end
+    if eq j len rsp_head
+      ret add pos add i 1
+    end
+  end
+  ret 0
+end
+
+fn rsp_workers size ulong to ulong
+  n = cpuget 0 rsp_bytes 0 len rsp_bytes
+  if le n 0
+    ret 0
+  end
+  k = ulong 0
+  for i ulong ulong n bound 128
+    mask = get rsp_bytes i
+    while ne mask 0 bound 8
+      k = add k 1
+      mask = and mask sub mask uchar 1
+    end
+  end
+  if gt k div size UF_MAX_OUT
+    k = div size UF_MAX_OUT
+  end
+  ret k
+end
+
+note This dispatch runs in a fresh compiler process. All children are
+note compilation workers. Any completion frees a slot for the next interval.
+fn rsp_reap to bool
+  status = neg long 4
+  while eq status neg long 4 bound 9223372036854775807
+    status = waitpid neg int 1 rsp_bytes 0 4 0
+  end
+  ret and gt status 0 eq and rsp_load 0 4294967295 0
+end
+
+fn rsp_fan size ulong jobs ulong slots ulong to bool
+  prior = neg int 1
+  lo = ulong 0
+  started = ulong 0
+  active = ulong 0
+  for i ulong jobs bound 9223372036854775807
+    if eq active slots
+      active = sub active 1
+      if not rsp_reap
+        break
+      end
+    end
+    hi = size
+    rd = neg int 1
+    wr = neg int 1
+    if lt add i 1 jobs
+      hi = rsp_split mul div size jobs add i 1
+      if le hi lo
+        break
+      end
+      if ne pipefds rsp_bytes 0 8 0 0
+        break
+      end
+      rd = int and rsp_load 0 4294967295
+      wr = int shr rsp_load 0 32
+    end
+    pid = fork
+    if eq pid 0
+      if ge rd 0
+        c = fclose rd
+      end
+      exit rsp_segment lo hi prior wr
+    end
+    if ge prior 0
+      c = fclose prior
+    end
+    if ge wr 0
+      c = fclose wr
+    end
+    prior = rd
+    if lt pid 0
+      break
+    end
+    active = add active 1
+    started = add started 1
+    lo = hi
+  end
+  if ge prior 0
+    c = fclose prior
+  end
+  ok = true
+  for j ulong active bound 9223372036854775807
+    if not rsp_reap
+      ok = false
+    end
+  end
+  ret and ok eq started jobs
+end
+
+fn rsp_try size ulong to bool
+  slots = rsp_workers size
+  if lt slots 2
+    ret false
+  end
+  jobs = mul slots 4
+  if gt jobs div size UF_MAX_OUT
+    jobs = div size UF_MAX_OUT
+  end
+  fd = memfd rsp_table 0 len rsp_table 0
+  if lt fd 0
+    ret false
+  end
+  put rsp_fd 0 int fd
+  ok = rsp_fan size jobs slots
+  c = fclose int fd
+  ret ok
+end

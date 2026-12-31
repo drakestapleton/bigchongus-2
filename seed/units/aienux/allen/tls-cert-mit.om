@@ -1,0 +1,31 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note aienux/allen/tls-cert-mit.om: Pure-MIT fail-closed TLS certificate verifier stub
+note for self-contained MIT omc --build-app aienux-allen-fw builds.
+note Refuses all external HTTPS peer certificate chains and signatures (fail closed)
+note while preserving full bare-metal x86-64 UEFI Allen UI, framebuffer, keyboard, and local runtime.
+
+global Certbuf uchar 65536
+global Certlen ulong 1
+global Certnow ulong 1
+global Certkey uchar 65
+global Certmsg uchar 4096
+global Certsig uchar 128
+
+fn certreset to void
+put Certlen 0 0
+put Certnow 0 0
+for i ulong 65
+put Certkey i 0
+end
+end
+
+fn certcheck to bool
+certreset
+ret false
+end
+
+fn certsig n ulong siglen ulong to bool
+certreset
+ret false
+end
