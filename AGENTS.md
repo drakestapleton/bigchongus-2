@@ -301,8 +301,8 @@ LANGS="go rust" ROUNDS=9 SECONDS_EACH=0.8 bash benchmarks/starpc-race/vs-starpc.
 SERVER_CPUS=0,1 LOAD_CPUS=2-3 LANGS="go rust" ROUNDS=9 SECONDS_EACH=0.8 bash benchmarks/starpc-race/vs-starpc.sh
 ```
 
-- **Expected pass criteria:** `check.sh` ends with `STARPC_CHECK PASS`. `vs-starpc.sh` prints `every reply byte matches` for each server and `0 of the failures involve Omega`. Every line of the race shows `errors 0`.
-- **Honest scope notes:** Omega finishes the most calls on every method, but C++ has the quicker middle reply on some. ARM64 is `NOT_RUN`.
+- **Expected pass criteria:** `check.sh` ends with `STARPC_CHECK PASS`. `vs-starpc.sh` prints `every reply byte matches` for each server and `0 of the failures involve Omega`. Every line of the race shows `errors 0`; any call error fails the run. The race needs a private network (`unshare` or `bwrap`), or it is `NOT_RUN` with exit 75.
+- **Honest scope notes:** Omega finishes the most calls on every method, but C++ has the quicker middle reply on some. ARM64 is checked against Go and Rust only, with no published speeds.
 
 ---
 

@@ -24,6 +24,10 @@ From the repository root, on Linux:
 `LANGS="go rust"` builds only those. `RACE=0` stops after the checks. A language whose tools are missing is `NOT_RUN`. The builds
 download each language's packages, as starpc's own do.
 
+The race opens tens of thousands of connections a second, enough to fill the kernel's connection table and cut off other
+programs on the same machine. So it runs in a private network, made with `unshare` or `bwrap` and no admin rights. Without
+one the race is `NOT_RUN` (exit 75), unless the kernel keeps no such table. Any call error makes the race fail.
+
 For your own service, run `omega-proto server < my.proto > my.gen.om`, write one Omega function for each call, and compile
 `wire.om`, `my.gen.om`, your file and `serve.om` together. `shop/shop_server.om` shows every kind of call.
 
@@ -38,7 +42,9 @@ For your own service, run `omega-proto server < my.proto > my.gen.om`, write one
 - **Every protobuf type:** PASS. 1,000 random messages came back identical to Google's library, and damaged ones were accepted or
   refused exactly as it does.
 - **Negative control:** PASS. One changed expected byte is caught.
-- **ARM64:** NOT_RUN. It compiles for ARM64, but nobody has run it there.
+- **ARM64:** PASS on 2026-12-31 (UTC), on a DGX Spark, against Go and Rust only: `check.sh`, every reply byte, 9 of 9 pairings,
+  and a race with 0 errors. The machine was busy with other work, so I give no ARM64 speeds. The other four languages are
+  `NOT_RUN` there.
 
 A pairing between two starpc programs can fail now and then. The script prints it and does not count it against Omega.
 
@@ -121,7 +127,7 @@ comes out exact, and with the lock taken out the same check fails.
   up to 65,536 values.
 - A handler that traps ends the whole server process, and a handler must not block.
 - Each worker holds up to 1,023 open calls. Shared words are plain numbers: anything bigger is up to the handler.
-- A real network, ARM64 and macOS are `NOT_RUN`. The speed of the Omega client was not measured.
+- A real network and macOS are `NOT_RUN`. ARM64 speeds are not published yet. The speed of the Omega client was not measured.
 
 ## Credits and licences
 
