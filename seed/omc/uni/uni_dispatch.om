@@ -47,6 +47,8 @@ text ud_e_dis_big "omc: --disasm sm121 input exceeds 32 MiB\n"
 text ud_e_cubin_tgt "omc: --cubin is only supported for --target sm121\n"
 text ud_e_ci_io "omc: --inspect-cubin stdin read error\n"
 text ud_e_ci_bad "omc: --inspect-cubin requires a valid ELF64 EM_CUDA cubin or fatbin\n"
+text ud_e_in_open "omc: failed to open input file\n"
+text ud_e_in_read "omc: failed to read input file\n"
 
 fn ud_ens_in u_need ulong to void
   u_cur = len ud_in
@@ -147,6 +149,63 @@ fn ud_read_stdin to void
     end
   end
   put ud_st 0 u_tot
+end
+
+fn ud_append_dew u_arg ulong to bool
+  u_pl = ulong argread u_arg uc_in_file 0 1024
+  if or eq u_pl 0 gt u_pl 1024
+    u_w0 = write 2 ud_e_in_open 0 len ud_e_in_open
+    put ud_st 2 1
+    ret false
+  end
+  u_fd0 = fopen uc_in_file 0 u_pl 0 0
+  if lt u_fd0 0
+    u_w1 = write 2 ud_e_in_open 0 len ud_e_in_open
+    put ud_st 2 1
+    ret false
+  end
+  u_fd = int u_fd0
+  u_tot = get ud_st 0
+  u_go = true
+  while u_go bound 1000000
+    ud_ens_in add u_tot 65536
+    u_r = read u_fd ud_in u_tot 65536
+    if lt u_r 0
+      put ud_st 2 1
+      u_go = false
+    else
+      if eq u_r 0
+        u_go = false
+      else
+        u_tot = add u_tot ulong u_r
+      end
+    end
+  end
+  u_cc = fclose u_fd
+  if ne get ud_st 2 0
+    u_w2 = write 2 ud_e_in_read 0 len ud_e_in_read
+    ret false
+  end
+  put ud_st 0 u_tot
+  ret true
+end
+
+fn ud_read_in_file to bool
+  put ud_st 0 0
+  put ud_st 2 0
+  for u_i ulong get uc_st 67
+    if ne u_i 0
+      note A file boundary terminates a trailing line comment even without LF.
+      u_at = get ud_st 0
+      ud_ens_in add u_at 1
+      put ud_in u_at 10
+      put ud_st 0 add u_at 1
+    end
+    if not ud_append_dew get uc_dew_args u_i
+      ret false
+    end
+  end
+  ret true
 end
 
 fn ud_out_eq u_pat view uchar * to bool
@@ -274,38 +333,42 @@ fn ud_rename_tmp_to_out to ulong
   ret 0
 end
 
-fn ud_atomic_write_region u_r ulong u_p ulong u_e ulong to ulong
-  if ud_is_special_dev
-    u_ol = get uc_st 4
-    u_fd0 = fopen uc_out 0 u_ol 1 0
-    if lt u_fd0 0
-      u_w0 = write 2 ud_e_out 0 len ud_e_out
-      ret 0
-    end
-    u_ok0 = omc_a_out_orig ulong u_fd0 u_r u_p u_e
-    u_cc0 = fclose int u_fd0
-    if or eq u_ok0 0 lt u_cc0 0
-      u_w1 = write 2 ud_e_out 0 len ud_e_out
-      ret 0
-    end
-    ret 1
-  end
-  u_fd = ud_open_tmp_file
+fn ud_fail_out_0 to ulong
+  u_w = write 2 ud_e_out 0 len ud_e_out
+  ret 0
+end
+
+fn ud_atomic_write_special u_r ulong u_p ulong u_e ulong to ulong
+  u_ol = get uc_st 4
+  u_fd = fopen uc_out 0 u_ol 1 0
   if lt u_fd 0
-    u_w2 = write 2 ud_e_out 0 len ud_e_out
-    ret 0
+    ret ud_fail_out_0
   end
   u_ok = omc_a_out_orig ulong u_fd u_r u_p u_e
   u_cc = fclose int u_fd
   if or eq u_ok 0 lt u_cc 0
-    u_u1 = unlink ud_tmp_path 0 get ud_out_st 1
-    u_w3 = write 2 ud_e_out 0 len ud_e_out
-    ret 0
+    ret ud_fail_out_0
+  end
+  ret 1
+end
+
+fn ud_atomic_write_region u_r ulong u_p ulong u_e ulong to ulong
+  if ud_is_special_dev
+    ret ud_atomic_write_special u_r u_p u_e
+  end
+  u_fd = ud_open_tmp_file
+  if lt u_fd 0
+    ret ud_fail_out_0
+  end
+  u_ok = omc_a_out_orig ulong u_fd u_r u_p u_e
+  u_cc = fclose int u_fd
+  if or eq u_ok 0 lt u_cc 0
+    u_u = unlink ud_tmp_path 0 get ud_out_st 1
+    ret ud_fail_out_0
   end
   if ne ud_rename_tmp_to_out 0
-    u_u2 = unlink ud_tmp_path 0 get ud_out_st 1
-    u_w4 = write 2 ud_e_out 0 len ud_e_out
-    ret 0
+    u_u = unlink ud_tmp_path 0 get ud_out_st 1
+    ret ud_fail_out_0
   end
   ret 1
 end
@@ -876,6 +939,10 @@ fn ud_run_omi u_body_start ulong to int
     u_wc0 = write 2 ud_e_cubin_tgt 0 len ud_e_cubin_tgt
     ret 2
   end
+  u_xrc0 = osf_select_x86_chip
+  if ne u_xrc0 0
+    ret u_xrc0
+  end
   u_n = get ud_st 0
   u_body_len = sub u_n u_body_start
   u_fpos = ud_first_code_pos u_body_start
@@ -922,6 +989,10 @@ fn ud_run_compile u_force_om2 bool to int
   u_he = get ud_st 4
   if umx_has_kernel u_he
     ret umx_run u_force_om2
+  end
+  u_xrc1 = osf_select_x86_chip
+  if ne u_xrc1 0
+    ret u_xrc1
   end
   u_strip_a64 = eq get ud_st 5 1
   u_inj_tgt = ud_need_cli_target_inject
@@ -1142,40 +1213,35 @@ fn ud_run_mod_key to int
   ret 0
 end
 
-fn ud_run_mod_seal to int
-  u_pc = get uc_st 7
-  if lt u_pc 6
-    u_w = write 2 ud_e_modarg 0 len ud_e_modarg
-    ret 2
-  end
+fn ud_md_err_arg to int
+  u_w = write 2 ud_e_modarg 0 len ud_e_modarg
+  ret 2
+end
+
+fn ud_md_miss u_rc ulong to int
+  u_w = write 1 ud_s_miss 0 len ud_s_miss
+  ret int u_rc
+end
+
+fn ud_md_prep_key u_pstart ulong to int
   u_omcid = new uchar 128 0
   u_tgt = new uchar 64 0
   u_sem = new uchar 512 0
-  u_artp = new uchar 1024 0
-  u_manp = new uchar 1024 0
   u_ol0 = argread get uc_pos 0 u_omcid 0 128
   u_tl0 = argread get uc_pos 1 u_tgt 0 64
   u_sl0 = argread get uc_pos 2 u_sem 0 512
-  u_al0 = argread get uc_pos 3 u_artp 0 1024
-  u_ml0 = argread get uc_pos 4 u_manp 0 1024
-  if or le u_ol0 0 or le u_tl0 0 or le u_sl0 0 or le u_al0 0 le u_ml0 0
-    u_w2 = write 2 ud_e_modarg 0 len ud_e_modarg
-    ret 2
+  if or le u_ol0 0 or le u_tl0 0 le u_sl0 0
+    ret ud_md_err_arg
   end
-  u_rc = ud_md_load_mods 5 false
+  u_rc = ud_md_load_mods u_pstart false
   if ne u_rc MD_OK
     ret int u_rc
   end
   md_compute_key u_omcid ulong u_ol0 u_tgt ulong u_tl0 u_sem ulong u_sl0
-  u_ml = ud_resolve_man u_manp ulong u_ml0
-  if eq u_ml 0
-    ret int MD_ERR_IO
-  end
-  u_an = md_read_file u_artp ulong u_al0 1
-  if lt u_an 0
-    ret int MD_ERR_IO
-  end
-  md_seal_manifest ulong u_an
+  ret 0
+end
+
+fn ud_md_write_man u_manp view uchar 1024 u_ml ulong to int
   u_fd = fopen u_manp 0 u_ml 577 420
   if lt u_fd 0
     ret int MD_ERR_IO
@@ -1193,49 +1259,48 @@ fn ud_run_mod_seal to int
   ret 0
 end
 
-fn ud_run_mod_verify to int
-  u_pc = get uc_st 7
-  if lt u_pc 6
-    u_w = write 2 ud_e_modarg 0 len ud_e_modarg
-    ret 2
+fn ud_run_mod_seal to int
+  if lt get uc_st 7 6
+    ret ud_md_err_arg
   end
-  u_omcid = new uchar 128 0
-  u_tgt = new uchar 64 0
-  u_sem = new uchar 512 0
   u_artp = new uchar 1024 0
   u_manp = new uchar 1024 0
-  u_ol0 = argread get uc_pos 0 u_omcid 0 128
-  u_tl0 = argread get uc_pos 1 u_tgt 0 64
-  u_sl0 = argread get uc_pos 2 u_sem 0 512
   u_al0 = argread get uc_pos 3 u_artp 0 1024
   u_ml0 = argread get uc_pos 4 u_manp 0 1024
-  if or le u_ol0 0 or le u_tl0 0 or le u_sl0 0 or le u_al0 0 le u_ml0 0
-    u_w2 = write 2 ud_e_modarg 0 len ud_e_modarg
-    ret 2
+  if or le u_al0 0 le u_ml0 0
+    ret ud_md_err_arg
   end
-  u_rc = ud_md_load_mods 5 false
-  if ne u_rc MD_OK
-    ret int u_rc
+  u_kr = ud_md_prep_key 5
+  if ne u_kr 0
+    ret u_kr
   end
-  md_compute_key u_omcid ulong u_ol0 u_tgt ulong u_tl0 u_sem ulong u_sl0
   u_ml = ud_resolve_man u_manp ulong u_ml0
   if eq u_ml 0
-    u_wm0 = write 1 ud_s_miss 0 len ud_s_miss
     ret int MD_ERR_IO
   end
   u_an = md_read_file u_artp ulong u_al0 1
   if lt u_an 0
-    u_wm1 = write 1 ud_s_miss 0 len ud_s_miss
     ret int MD_ERR_IO
+  end
+  md_seal_manifest ulong u_an
+  ret ud_md_write_man u_manp u_ml
+end
+
+fn ud_md_verify_man u_manp edit uchar 1024 u_ml0 ulong u_artp view uchar 1024 u_al ulong to int
+  u_ml = ud_resolve_man u_manp u_ml0
+  if eq u_ml 0
+    ret ud_md_miss MD_ERR_IO
+  end
+  u_an = md_read_file u_artp u_al 1
+  if lt u_an 0
+    ret ud_md_miss MD_ERR_IO
   end
   u_mn = md_read_file u_manp u_ml 0
   if lt u_mn 0
-    u_wm2 = write 1 ud_s_miss 0 len ud_s_miss
-    ret int MD_ERR_BAD_MAGIC
+    ret ud_md_miss MD_ERR_BAD_MAGIC
   end
   if gt ulong u_mn 128
-    u_wm2b = write 1 ud_s_miss 0 len ud_s_miss
-    ret int MD_ERR_BAD_MAGIC
+    ret ud_md_miss MD_ERR_BAD_MAGIC
   end
   for u_i ulong ulong u_mn bound 128
     put md_man u_i get md_tmp u_i
@@ -1252,8 +1317,25 @@ fn ud_run_mod_verify to int
     end
     ret 0
   end
-  u_wm3 = write 1 ud_s_miss 0 len ud_s_miss
-  ret int u_vr
+  ret ud_md_miss u_vr
+end
+
+fn ud_run_mod_verify to int
+  if lt get uc_st 7 6
+    ret ud_md_err_arg
+  end
+  u_artp = new uchar 1024 0
+  u_manp = new uchar 1024 0
+  u_al0 = argread get uc_pos 3 u_artp 0 1024
+  u_ml0 = argread get uc_pos 4 u_manp 0 1024
+  if or le u_al0 0 le u_ml0 0
+    ret ud_md_err_arg
+  end
+  u_kr = ud_md_prep_key 5
+  if ne u_kr 0
+    ret u_kr
+  end
+  ret ud_md_verify_man u_manp ulong u_ml0 u_artp ulong u_al0
 end
 
 fn ud_run_ommd_stdin to int
@@ -1475,7 +1557,129 @@ fn ud_run_cubin_gate to int
   ret ug_run_tile_gpu UC_TGT_SM121 u_he
 end
 
+fn ud_run_tile_mode u_he ulong u_m5 ulong to int
+  u_fpt = ud_first_code_pos u_he
+  u_tet = ud_match_tile_at u_fpt
+  if or ug_is_tile_gpu_target u_m5 eq u_m5 UC_TGT_SPIRV
+    if ge u_tet 0
+      ret ug_run_tile_gpu u_m5 ulong u_tet
+    end
+    ret ug_run_tile_gpu u_m5 u_he
+  end
+  if ge u_tet 0
+    ret ui_run_tile ulong u_tet
+  end
+  ret ui_run_tile u_he
+end
+
+fn ud_run_omi_mode u_he ulong u_m4 ulong to int
+  u_fp = ud_first_code_pos u_he
+  u_oe = ud_match_omi_at u_fp
+  if ne get uc_st 48 0
+    if ge u_oe 0
+      ret ut_run_omi_target UC_CAP_RAW_IR ulong u_oe
+    end
+    ret ut_run_omi_target UC_CAP_RAW_IR u_he
+  end
+  if ne get uc_st 19 0
+    if ge u_oe 0
+      ret ut_run_omi_target UC_CAP_SEM_ID ulong u_oe
+    end
+    ret ut_run_omi_target UC_CAP_SEM_ID u_he
+  end
+  if ne u_m4 0
+    if ge u_oe 0
+      ret ut_run_omi_target u_m4 ulong u_oe
+    end
+    ret ut_run_omi_target u_m4 u_he
+  end
+  if ge u_oe 0
+    ret ud_run_omi ulong u_oe
+  end
+  ret ud_run_omi u_he
+end
+
+fn ud_run_auto_src u_he ulong u_m4 ulong to int
+  u_fp2 = ud_first_code_pos u_he
+  u_oe2 = ud_match_omi_at u_fp2
+  if ge u_oe2 0
+    if ne get uc_st 48 0
+      ret ut_run_omi_target UC_CAP_RAW_IR ulong u_oe2
+    end
+    if ne get uc_st 19 0
+      ret ut_run_omi_target UC_CAP_SEM_ID ulong u_oe2
+    end
+    if ne u_m4 0
+      ret ut_run_omi_target u_m4 ulong u_oe2
+    end
+    ret ud_run_omi ulong u_oe2
+  end
+  if ne u_m4 0
+    ret ut_run_src_target u_m4 u_he true
+  end
+  u_te2 = ud_match_tile_at u_fp2
+  if ge u_te2 0
+    ret ui_run_tile ulong u_te2
+  end
+  u_dm = ux_detect_text_mode u_he u_fp2
+  if eq u_dm UC_MODE_OM3
+    ret ux_run_om3 u_he
+  end
+  if eq u_dm UC_MODE_OM4
+    ret ux_run_om4 u_he
+  end
+  if eq u_dm UC_MODE_LANG_STRAND
+    ret ux_run_lang_strand u_he
+  end
+  if eq u_dm UC_MODE_MLIR
+    ret ux_run_mlir u_he
+  end
+  if ne get uc_st 48 0
+    ret ut_run_src_target UC_CAP_RAW_IR u_he true
+  end
+  if ne get uc_st 19 0
+    ret ut_run_src_target UC_CAP_SEM_ID u_he true
+  end
+  ret ud_run_compile false
+end
+
 fn ud_run to int
+  note Speculate only for plain Rust executable builds from regular files.
+  note Failed speculation never commits bytes or consumes a pipe.
+  if and eq argcnt 5 and eq get uc_st 1 UC_MODE_RUST ne get uc_st 3 0
+    if and eq get uc_st 0 UC_TGT_NONE not ud_is_special_dev
+      size = rsp_size
+      if ne size 0
+        if ne ud_redir_out 0
+          ret 2
+        end
+        if rsp_try size
+          if ne rsp_size size
+            ret 74
+          end
+          if ne fseek 0 long size 0 long size
+            ret 74
+          end
+          ret 0
+        end
+        if ne ftrunc 1 0 0
+          ret 74
+        end
+        if ne fseek 1 0 0 0
+          ret 74
+        end
+        put rsx_auto 0 1
+        status = rsx_compile
+        if or ne status 61 eq get rsx_auto 0 2
+          ret status
+        end
+        ud_abort_out
+        if ne fseek 0 0 0 0
+          ret 74
+        end
+      end
+    end
+  end
   if ne get uc_st 59 0
     if or ne get uc_st 1 UC_MODE_RUST eq get uc_st 3 0
       ret int uc_fail rsx_usage
@@ -1525,6 +1729,9 @@ fn ud_run to int
   if ne get uc_st 39 0
     ret uapp_run
   end
+  if ne get uc_st 69 0
+    ret uos_run
+  end
   if ne get uc_st 38 0
     ret ud_run_gpu_doctor
   end
@@ -1533,6 +1740,15 @@ fn ud_run to int
   end
   if ne get uc_st 47 0
     ret uu_run_print_langs
+  end
+  if ne get uc_st 60 0
+    ret ua_run_print_arches
+  end
+  if ne get uc_st 61 0
+    ret ua_run_arch_verify
+  end
+  if ne get uc_st 62 0
+    ret ua_run_aegis_gate
   end
   if eq get uc_st 0 UC_TGT_SM103
     if ne get uc_st 13 0
@@ -1556,7 +1772,13 @@ fn ud_run to int
     end
   end
 
-  ud_read_stdin
+  if ne get uc_st 67 0
+    if not ud_read_in_file
+      ret 2
+    end
+  else
+    ud_read_stdin
+  end
   ret ud_run_body
 end
 
@@ -1652,18 +1874,7 @@ fn ud_run_body to int
   end
 
   if eq u_mode UC_MODE_TILE
-    u_fpt = ud_first_code_pos u_he
-    u_tet = ud_match_tile_at u_fpt
-    if or ug_is_tile_gpu_target u_m5 eq u_m5 UC_TGT_SPIRV
-      if ge u_tet 0
-        ret ug_run_tile_gpu u_m5 ulong u_tet
-      end
-      ret ug_run_tile_gpu u_m5 u_he
-    end
-    if ge u_tet 0
-      ret ui_run_tile ulong u_tet
-    end
-    ret ui_run_tile u_he
+    ret ud_run_tile_mode u_he u_m5
   end
 
   if eq u_m5 UC_TGT_GFX942
@@ -1694,74 +1905,11 @@ fn ud_run_body to int
   end
 
   if eq u_mode UC_MODE_OMI
-    u_fp = ud_first_code_pos u_he
-    u_oe = ud_match_omi_at u_fp
-    if ne get uc_st 48 0
-      if ge u_oe 0
-        ret ut_run_omi_target UC_CAP_RAW_IR ulong u_oe
-      end
-      ret ut_run_omi_target UC_CAP_RAW_IR u_he
-    end
-    if ne get uc_st 19 0
-      if ge u_oe 0
-        ret ut_run_omi_target UC_CAP_SEM_ID ulong u_oe
-      end
-      ret ut_run_omi_target UC_CAP_SEM_ID u_he
-    end
-    if ne u_m4 0
-      if ge u_oe 0
-        ret ut_run_omi_target u_m4 ulong u_oe
-      end
-      ret ut_run_omi_target u_m4 u_he
-    end
-    if ge u_oe 0
-      ret ud_run_omi ulong u_oe
-    end
-    ret ud_run_omi u_he
+    ret ud_run_omi_mode u_he u_m4
   end
 
   if eq u_mode UC_MODE_AUTO
-    u_fp2 = ud_first_code_pos u_he
-    u_oe2 = ud_match_omi_at u_fp2
-    if ge u_oe2 0
-      if ne get uc_st 48 0
-        ret ut_run_omi_target UC_CAP_RAW_IR ulong u_oe2
-      end
-      if ne get uc_st 19 0
-        ret ut_run_omi_target UC_CAP_SEM_ID ulong u_oe2
-      end
-      if ne u_m4 0
-        ret ut_run_omi_target u_m4 ulong u_oe2
-      end
-      ret ud_run_omi ulong u_oe2
-    end
-    if ne u_m4 0
-      ret ut_run_src_target u_m4 u_he true
-    end
-    u_te2 = ud_match_tile_at u_fp2
-    if ge u_te2 0
-      ret ui_run_tile ulong u_te2
-    end
-    u_dm = ux_detect_text_mode u_he u_fp2
-    if eq u_dm UC_MODE_OM3
-      ret ux_run_om3 u_he
-    end
-    if eq u_dm UC_MODE_OM4
-      ret ux_run_om4 u_he
-    end
-    if eq u_dm UC_MODE_LANG_STRAND
-      ret ux_run_lang_strand u_he
-    end
-    if eq u_dm UC_MODE_MLIR
-      ret ux_run_mlir u_he
-    end
-    if ne get uc_st 48 0
-      ret ut_run_src_target UC_CAP_RAW_IR u_he true
-    end
-    if ne get uc_st 19 0
-      ret ut_run_src_target UC_CAP_SEM_ID u_he true
-    end
-    ret ud_run_compile false
+    ret ud_run_auto_src u_he u_m4
   end
 
   if ne get uc_st 48 0

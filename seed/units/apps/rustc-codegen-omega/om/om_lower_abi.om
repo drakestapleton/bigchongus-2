@@ -1,0 +1,982 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+om2
+note apps/rustc-codegen-omega/om/om_lower_abi.om: Frame layout, helper memory ops,
+note and exact AAPCS64 FnAbi entry/return/call marshaling for Pure-OM-2 omega-cg.
+
+fn ol_ens_locals c_n ulong to void
+  if gt c_n len ol_loc_sz
+    c_nc = mul len ol_loc_sz 2
+    if lt c_nc 1024
+      c_nc = ulong 1024
+    end
+    if lt c_nc c_n
+      c_nc = c_n
+    end
+    c_e1 = enlarge ol_loc_sz c_nc
+    c_e2 = enlarge ol_loc_al c_nc
+    c_e3 = enlarge ol_loc_off c_nc
+    if or lt c_e1 0 or lt c_e2 0 lt c_e3 0
+      trap 11
+    end
+  end
+end
+
+fn ol_ens_bbs c_n ulong to void
+  if gt c_n len ol_bb_off
+    c_nc = mul len ol_bb_off 2
+    if lt c_nc 1024
+      c_nc = ulong 1024
+    end
+    if lt c_nc c_n
+      c_nc = c_n
+    end
+    c_er = enlarge ol_bb_off c_nc
+    if lt c_er 0
+      trap 11
+    end
+  end
+end
+
+fn ol_add_br c_off ulong c_tgt ulong c_kind ulong c_aux ulong to void
+  c_n = get ol_fst 4
+  if ge c_n len ol_br_off
+    c_nc = mul len ol_br_off 2
+    if lt c_nc 2048
+      c_nc = ulong 2048
+    end
+    c_e1 = enlarge ol_br_off c_nc
+    c_e2 = enlarge ol_br_tgt c_nc
+    c_e3 = enlarge ol_br_kind c_nc
+    c_e4 = enlarge ol_br_aux c_nc
+    if or or lt c_e1 0 lt c_e2 0 or lt c_e3 0 lt c_e4 0
+      trap 11
+    end
+  end
+  put ol_br_off c_n c_off
+  put ol_br_tgt c_n c_tgt
+  put ol_br_kind c_n c_kind
+  put ol_br_aux c_n c_aux
+  put ol_fst 4 add c_n 1
+end
+
+note Compute address of local slot + const byte offset into Xd (clobbers X15 if large)
+fn ol_slot_addr c_rd ulong c_slot ulong c_off ulong to void
+  if ge c_slot get ol_fst 1
+    oc_die ol_e_slot
+  end
+  c_base = get ol_loc_off c_slot
+  if ge c_base c_off
+    a6_sub_off c_rd 29 sub c_base c_off
+  else
+    a6_add_off c_rd 29 sub c_off c_base
+  end
+end
+
+note Load scalar of size 1/2/4/8 from slot+off into Xd (zero-extended)
+fn ol_load_slot c_rd ulong c_slot ulong c_off ulong c_sz ulong to void
+  ol_slot_addr 14 c_slot c_off
+  a6_ldr c_sz c_rd 14
+end
+
+note Store scalar of size 1/2/4/8 from Xt into slot+off
+fn ol_store_slot c_rt ulong c_slot ulong c_off ulong c_sz ulong to void
+  ol_slot_addr 14 c_slot c_off
+  a6_str c_sz c_rt 14
+end
+
+note Load FP/SIMD scalar (f32 if sz=4, f64 if sz=8, q128 if sz=16) from slot+off into Vd
+fn ol_load_fp_slot c_vd ulong c_slot ulong c_off ulong c_sz ulong to void
+  ol_slot_addr 14 c_slot c_off
+  if eq c_sz 16
+    a6_ldr_fp 2 c_vd 14
+    ret
+  end
+  a6_ldr_fp cc_b2u_oc eq c_sz 8 c_vd 14
+end
+
+note Store FP/SIMD scalar (f32 if sz=4, f64 if sz=8, q128 if sz=16) from Vt into slot+off
+fn ol_store_fp_slot c_vt ulong c_slot ulong c_off ulong c_sz ulong to void
+  ol_slot_addr 14 c_slot c_off
+  if eq c_sz 16
+    a6_str_fp 2 c_vt 14
+    ret
+  end
+  a6_str_fp cc_b2u_oc eq c_sz 8 c_vt 14
+end
+
+fn cc_b2u_oc c_b bool to ulong
+  if c_b
+    ret 1
+  end
+  ret 0
+end
+
+note Emit inline byte-copy of c_sz bytes from [X_src] to [X_dst] (clobbers X11, X12, X13, X14, X15)
+fn ol_emit_copy_const c_rdst ulong c_rsrc ulong c_sz ulong to void
+  if eq c_sz 0
+    ret
+  end
+  if le c_sz 32
+    c_off = ulong 0
+    while ge sub c_sz c_off 8 bound 4
+      a6_add_off 14 c_rsrc c_off
+      a6_ldr 8 12 14
+      a6_add_off 14 c_rdst c_off
+      a6_str 8 12 14
+      c_off = add c_off 8
+    end
+    while ge sub c_sz c_off 4 bound 2
+      a6_add_off 14 c_rsrc c_off
+      a6_ldr 4 12 14
+      a6_add_off 14 c_rdst c_off
+      a6_str 4 12 14
+      c_off = add c_off 4
+    end
+    while lt c_off c_sz bound 4
+      a6_add_off 14 c_rsrc c_off
+      a6_ldr 1 12 14
+      a6_add_off 14 c_rdst c_off
+      a6_str 1 12 14
+      c_off = add c_off 1
+    end
+    ret
+  end
+  note Loop copy: X11=dst, X12=src, X13=cnt (8-byte chunks then tail bytes)
+  a6_mov_reg 11 c_rdst
+  a6_mov_reg 12 c_rsrc
+  c_q = shr c_sz 3
+  c_rem = and c_sz 7
+  if gt c_q 0
+    a6_mov_imm 13 c_q
+    c_lp = get oc_st 6
+    a6_ldr 8 14 12
+    a6_str 8 14 11
+    a6_add_imm 12 12 8
+    a6_add_imm 11 11 8
+    a6_sub_imm 13 13 1
+    a6_emit a6_enc_cbnz get oc_st 6 c_lp 13
+  end
+  if gt c_rem 0
+    a6_mov_imm 13 c_rem
+    c_lp2 = get oc_st 6
+    a6_ldr 1 14 12
+    a6_str 1 14 11
+    a6_add_imm 12 12 1
+    a6_add_imm 11 11 1
+    a6_sub_imm 13 13 1
+    a6_emit a6_enc_cbnz get oc_st 6 c_lp2 13
+  end
+end
+
+note Emit dynamic byte-copy: dst in X11, src in X12, count in X13 (clobbers X11..X14)
+fn ol_emit_copy_dyn to void
+  c_br_zero = get oc_st 6
+  a6_emit 0
+  c_lp = get oc_st 6
+  a6_ldr 1 14 12
+  a6_str 1 14 11
+  a6_add_imm 12 12 1
+  a6_add_imm 11 11 1
+  a6_sub_imm 13 13 1
+  a6_emit a6_enc_cbnz get oc_st 6 c_lp 13
+  a6_patch32 c_br_zero a6_enc_cbz c_br_zero get oc_st 6 13
+end
+
+note Emit dynamic memset: dst in X11, byte val in X12, count in X13 (clobbers X11, X13)
+fn ol_emit_memset_dyn to void
+  c_br_zero = get oc_st 6
+  a6_emit 0
+  c_lp = get oc_st 6
+  a6_str 1 12 11
+  a6_add_imm 11 11 1
+  a6_sub_imm 13 13 1
+  a6_emit a6_enc_cbnz get oc_st 6 c_lp 13
+  a6_patch32 c_br_zero a6_enc_cbz c_br_zero get oc_st 6 13
+end
+
+note Read one AbiDesc from ORCG01 stream into ol_cr[0..5] + ol_crc_* (used for ret & args)
+fn ol_read_abi_to_cr to void
+  c_m = oc_r8
+  put ol_cr 0 c_m
+  put ol_cr 1 0
+  put ol_cr 2 0
+  put ol_cr 3 0
+  put ol_cr 4 0
+  put ol_cr 5 0
+  if eq c_m 0
+    ret
+  end
+  if eq c_m 1
+    put ol_cr 1 oc_r8
+    put ol_cr 2 oc_r8
+    put ol_cr 3 oc_r8
+    ret
+  end
+  if eq c_m 2
+    put ol_cr 1 oc_r8
+    put ol_cr 2 oc_r8
+    put ol_cr 3 oc_r8
+    put ol_cr 4 oc_r8
+    put ol_cr 5 oc_r8
+    ret
+  end
+  if eq c_m 3
+    put ol_cr 1 oc_r32
+    put ol_cr 2 oc_r8
+    ret
+  end
+  if eq c_m 4
+    c_np = oc_r8
+    put ol_cr 1 c_np
+    for c_k ulong c_np bound 4
+      put ol_crc_off c_k oc_r8
+      put ol_crc_sz c_k oc_r8
+      put ol_crc_fp c_k oc_r8
+    end
+    ret
+  end
+  oc_die ol_e_abi
+end
+
+note Emit function prologue: save x29/x30, allocate frame, save sret x8, spill incoming args to locals
+fn ol_emit_fn_entry c_nargs ulong to void
+  note Save FP/LR and set FP
+  a6_emit 2847898621
+  a6_add_imm 29 31 0
+  a6_sub_off 31 31 get ol_fst 3
+  note If return ABI is Indirect (mode 3), save x8 (sret ptr) at [x29, #-8]
+  if eq get ol_fst 5 3
+    a6_sub_imm 14 29 8
+    a6_str 8 8 14
+  end
+  note Spill incoming AAPCS64 arguments into their local slots
+  c_gi = ulong 0
+  c_fi = ulong 0
+  c_stk = ulong 0
+  for c_i ulong c_nargs bound 64
+    c_slot = get ol_ca_slot c_i
+    c_m = get ol_ca_mode c_i
+    if eq c_m 0
+      continue
+    end
+    if eq c_m 1
+      c_sz = get ol_ca_a c_i
+      c_fp = get ol_ca_b c_i
+      if ne c_fp 0
+        if eq c_sz 32
+          if le add c_fi 2 8
+            ol_store_fp_slot c_fi c_slot 0 16
+            ol_store_fp_slot add c_fi 1 c_slot 16 16
+            c_fi = add c_fi 2
+          else
+            c_stk = oc_align_up c_stk 16
+            a6_add_off 10 29 add 16 c_stk
+            ol_slot_addr 9 c_slot 0
+            ol_emit_copy_const 9 10 32
+            c_stk = add c_stk 32
+          end
+        else
+          if lt c_fi 8
+            ol_store_fp_slot c_fi c_slot 0 c_sz
+            c_fi = add c_fi 1
+          else
+            a6_add_off 14 29 add 16 c_stk
+            if eq c_sz 16
+              c_stk = oc_align_up c_stk 16
+              a6_add_off 10 29 add 16 c_stk
+              ol_slot_addr 9 c_slot 0
+              ol_emit_copy_const 9 10 16
+              c_stk = add c_stk 16
+            else
+              a6_ldr c_sz 11 14
+              ol_store_slot 11 c_slot 0 c_sz
+              c_stk = add c_stk 8
+            end
+          end
+        end
+      else
+        if eq c_sz 16
+          if ne and c_gi 1 0
+            c_gi = add c_gi 1
+          end
+          if le add c_gi 2 8
+            ol_store_slot c_gi c_slot 0 8
+            ol_store_slot add c_gi 1 c_slot 8 8
+            c_gi = add c_gi 2
+          else
+            c_stk = oc_align_up c_stk 16
+            a6_add_off 14 29 add 16 c_stk
+            a6_ldr 8 11 14
+            ol_store_slot 11 c_slot 0 8
+            a6_add_off 14 29 add 24 c_stk
+            a6_ldr 8 11 14
+            ol_store_slot 11 c_slot 8 8
+            c_stk = add c_stk 16
+          end
+        else
+          if lt c_gi 8
+            ol_store_slot c_gi c_slot 0 c_sz
+            c_gi = add c_gi 1
+          else
+            a6_add_off 14 29 add 16 c_stk
+            a6_ldr c_sz 11 14
+            ol_store_slot 11 c_slot 0 c_sz
+            c_stk = add c_stk 8
+          end
+        end
+      end
+      continue
+    end
+    if eq c_m 2
+      c_sz1 = get ol_ca_a c_i
+      c_fp1 = get ol_ca_b c_i
+      c_off2 = get ol_ca_c c_i
+      c_sz2 = get ol_ca_d c_i
+      c_fp2 = get ol_ca_e c_i
+      if ne c_fp1 0
+        if lt c_fi 8
+          ol_store_fp_slot c_fi c_slot 0 c_sz1
+          c_fi = add c_fi 1
+        else
+          a6_add_off 14 29 add 16 c_stk
+          a6_ldr c_sz1 11 14
+          ol_store_slot 11 c_slot 0 c_sz1
+          c_stk = add c_stk 8
+        end
+      else
+        if lt c_gi 8
+          ol_store_slot c_gi c_slot 0 c_sz1
+          c_gi = add c_gi 1
+        else
+          a6_add_off 14 29 add 16 c_stk
+          a6_ldr c_sz1 11 14
+          ol_store_slot 11 c_slot 0 c_sz1
+          c_stk = add c_stk 8
+        end
+      end
+      if ne c_fp2 0
+        if lt c_fi 8
+          ol_store_fp_slot c_fi c_slot c_off2 c_sz2
+          c_fi = add c_fi 1
+        else
+          a6_add_off 14 29 add 16 c_stk
+          a6_ldr c_sz2 11 14
+          ol_store_slot 11 c_slot c_off2 c_sz2
+          c_stk = add c_stk 8
+        end
+      else
+        if lt c_gi 8
+          ol_store_slot c_gi c_slot c_off2 c_sz2
+          c_gi = add c_gi 1
+        else
+          a6_add_off 14 29 add 16 c_stk
+          a6_ldr c_sz2 11 14
+          ol_store_slot 11 c_slot c_off2 c_sz2
+          c_stk = add c_stk 8
+        end
+      end
+      continue
+    end
+    if eq c_m 3
+      c_sz = get ol_ca_a c_i
+      c_onstk = get ol_ca_b c_i
+      if ne c_onstk 0
+        a6_add_off 10 29 add 16 c_stk
+        ol_slot_addr 9 c_slot 0
+        ol_emit_copy_const 9 10 c_sz
+        c_stk = add c_stk oc_align_up c_sz 8
+      else
+        if lt c_gi 8
+          a6_mov_reg 10 c_gi
+          c_gi = add c_gi 1
+        else
+          a6_add_off 14 29 add 16 c_stk
+          a6_ldr 8 10 14
+          c_stk = add c_stk 8
+        end
+        ol_slot_addr 9 c_slot 0
+        ol_emit_copy_const 9 10 c_sz
+      end
+      continue
+    end
+    if eq c_m 4
+      c_np = get ol_ca_a c_i
+      for c_k ulong c_np bound 4
+        c_ci = add mul c_i 4 c_k
+        c_poff = get ol_cac_off c_ci
+        c_psz = get ol_cac_sz c_ci
+        c_pfp = get ol_cac_fp c_ci
+        if ne c_pfp 0
+          if lt c_fi 8
+            ol_store_fp_slot c_fi c_slot c_poff c_psz
+            c_fi = add c_fi 1
+          else
+            a6_add_off 14 29 add 16 c_stk
+            a6_ldr c_psz 11 14
+            ol_store_slot 11 c_slot c_poff c_psz
+            c_stk = add c_stk 8
+          end
+        else
+          if lt c_gi 8
+            ol_store_slot c_gi c_slot c_poff c_psz
+            c_gi = add c_gi 1
+          else
+            a6_add_off 14 29 add 16 c_stk
+            a6_ldr c_psz 11 14
+            ol_store_slot 11 c_slot c_poff c_psz
+            c_stk = add c_stk 8
+          end
+        end
+      end
+    end
+  end
+end
+
+note Emit function return from local 0 per ol_fst[5..10]
+fn ol_emit_fn_ret to void
+  c_m = get ol_fst 5
+  if eq c_m 1
+    c_sz = get ol_fst 6
+    c_fp = get ol_fst 7
+    c_ext = get ol_fst 8
+    if ne c_fp 0
+      if eq c_sz 32
+        ol_load_fp_slot 0 0 0 16
+        ol_load_fp_slot 1 0 16 16
+      else
+        ol_load_fp_slot 0 0 0 c_sz
+      end
+    else
+      if eq c_sz 16
+        ol_load_slot 0 0 0 8
+        ol_load_slot 1 0 8 8
+      else
+        ol_load_slot 0 0 0 c_sz
+        if eq c_ext 2
+          a6_sbfx 0 0 mul c_sz 8
+        end
+      end
+    end
+  end
+  if eq c_m 2
+    c_sz1 = get ol_fst 6
+    c_fp1 = get ol_fst 7
+    c_off2 = get ol_fst 8
+    c_sz2 = get ol_fst 9
+    c_fp2 = get ol_fst 10
+    c_gi = ulong 0
+    c_fi = ulong 0
+    if ne c_fp1 0
+      ol_load_fp_slot c_fi 0 0 c_sz1
+      c_fi = add c_fi 1
+    else
+      ol_load_slot c_gi 0 0 c_sz1
+      c_gi = add c_gi 1
+    end
+    if ne c_fp2 0
+      ol_load_fp_slot c_fi 0 c_off2 c_sz2
+    else
+      ol_load_slot c_gi 0 c_off2 c_sz2
+    end
+  end
+  if eq c_m 3
+    c_sz = get ol_fst 6
+    a6_sub_imm 14 29 8
+    a6_ldr 8 9 14
+    ol_slot_addr 10 0 0
+    ol_emit_copy_const 9 10 c_sz
+  end
+  if eq c_m 4
+    c_np = get ol_fst 6
+    c_gi = ulong 0
+    c_fi = ulong 0
+    for c_k ulong c_np bound 4
+      c_poff = get ol_rc_off c_k
+      c_psz = get ol_rc_sz c_k
+      c_pfp = get ol_rc_fp c_k
+      if ne c_pfp 0
+        ol_load_fp_slot c_fi 0 c_poff c_psz
+        c_fi = add c_fi 1
+      else
+        ol_load_slot c_gi 0 c_poff c_psz
+        c_gi = add c_gi 1
+      end
+    end
+  end
+  a6_add_imm 31 29 0
+  a6_emit 2831252477
+  a6_ret
+end
+
+note Emit a direct or indirect call with exact AAPCS64 argument & return marshaling
+fn ol_emit_call c_is_ind bool c_sym_or_slot ulong c_nargs ulong c_ret_slot ulong to void
+  note First compute outgoing stack space needed (stack-spilled args + Indirect copies)
+  c_gi = ulong 0
+  c_fi = ulong 0
+  c_stk = ulong 0
+  for c_i ulong c_nargs bound 64
+    c_m = get ol_ca_mode c_i
+    if eq c_m 1
+      c_sz = get ol_ca_a c_i
+      c_fp = get ol_ca_b c_i
+      if ne c_fp 0
+        if eq c_sz 32
+          if le add c_fi 2 8
+            c_fi = add c_fi 2
+          else
+            c_stk = add oc_align_up c_stk 16 32
+          end
+        else
+          if lt c_fi 8
+            c_fi = add c_fi 1
+          else
+            if eq c_sz 16
+              c_stk = add oc_align_up c_stk 16 16
+            else
+              c_stk = add c_stk 8
+            end
+          end
+        end
+      else
+        if eq c_sz 16
+          if ne and c_gi 1 0
+            c_gi = add c_gi 1
+          end
+          if le add c_gi 2 8
+            c_gi = add c_gi 2
+          else
+            c_stk = add oc_align_up c_stk 16 16
+          end
+        else
+          if lt c_gi 8
+            c_gi = add c_gi 1
+          else
+            c_stk = add c_stk 8
+          end
+        end
+      end
+    end
+    if eq c_m 2
+      if ne get ol_ca_b c_i 0
+        if lt c_fi 8
+          c_fi = add c_fi 1
+        else
+          c_stk = add c_stk 8
+        end
+      else
+        if lt c_gi 8
+          c_gi = add c_gi 1
+        else
+          c_stk = add c_stk 8
+        end
+      end
+      if ne get ol_ca_e c_i 0
+        if lt c_fi 8
+          c_fi = add c_fi 1
+        else
+          c_stk = add c_stk 8
+        end
+      else
+        if lt c_gi 8
+          c_gi = add c_gi 1
+        else
+          c_stk = add c_stk 8
+        end
+      end
+    end
+    if eq c_m 3
+      c_sz = get ol_ca_a c_i
+      c_onstk = get ol_ca_b c_i
+      if ne c_onstk 0
+        c_stk = add c_stk oc_align_up c_sz 8
+      else
+        if lt c_gi 8
+          c_gi = add c_gi 1
+        else
+          c_stk = add c_stk 8
+        end
+      end
+    end
+    if eq c_m 4
+      c_np = get ol_ca_a c_i
+      for c_k ulong c_np bound 4
+        c_ci = add mul c_i 4 c_k
+        if ne get ol_cac_fp c_ci 0
+          if lt c_fi 8
+            c_fi = add c_fi 1
+          else
+            c_stk = add c_stk 8
+          end
+        else
+          if lt c_gi 8
+            c_gi = add c_gi 1
+          else
+            c_stk = add c_stk 8
+          end
+        end
+      end
+    end
+  end
+  note Reserve temp copies above outgoing stack area for PassMode::Indirect(on_stack=0) args
+  c_tmp_base = oc_align_up c_stk 16
+  for c_i ulong c_nargs bound 64
+    c_cm = get ol_ca_mode c_i
+    c_cb = get ol_ca_b c_i
+    if and eq c_cm 3 eq c_cb 0
+      put ol_ca_tmoff c_i c_tmp_base
+      c_tmp_base = add c_tmp_base oc_align_up get ol_ca_a c_i 16
+    end
+  end
+  c_call_stk = oc_align_up c_tmp_base 16
+  if gt c_call_stk 0
+    a6_sub_off 31 31 c_call_stk
+  end
+  note Copy all PassMode::Indirect(on_stack=0) args into [sp + tmoff] FIRST (before filling X0..X7!)
+  for c_i ulong c_nargs bound 64
+    c_cm2 = get ol_ca_mode c_i
+    c_cb2 = get ol_ca_b c_i
+    if and eq c_cm2 3 eq c_cb2 0
+      a6_add_off 9 31 get ol_ca_tmoff c_i
+      ol_slot_addr 10 get ol_ca_slot c_i 0
+      ol_emit_copy_const 9 10 get ol_ca_a c_i
+    end
+  end
+  note Also copy stack-spilled args BEFORE loading X0..X7
+  c_gi = ulong 0
+  c_fi = ulong 0
+  c_stk = ulong 0
+  for c_i ulong c_nargs bound 64
+    c_slot = get ol_ca_slot c_i
+    c_m = get ol_ca_mode c_i
+    if eq c_m 1
+      c_sz = get ol_ca_a c_i
+      c_fp = get ol_ca_b c_i
+      c_ext = get ol_ca_c c_i
+      if ne c_fp 0
+        if eq c_sz 32
+          if le add c_fi 2 8
+            c_fi = add c_fi 2
+          else
+            c_stk = oc_align_up c_stk 16
+            a6_add_off 9 31 c_stk
+            ol_slot_addr 10 c_slot 0
+            ol_emit_copy_const 9 10 32
+            c_stk = add c_stk 32
+          end
+        else
+          if lt c_fi 8
+            c_fi = add c_fi 1
+          else
+            if eq c_sz 16
+              c_stk = oc_align_up c_stk 16
+              a6_add_off 9 31 c_stk
+              ol_slot_addr 10 c_slot 0
+              ol_emit_copy_const 9 10 16
+              c_stk = add c_stk 16
+            else
+              ol_load_slot 11 c_slot 0 c_sz
+              a6_add_off 14 31 c_stk
+              a6_str c_sz 11 14
+              c_stk = add c_stk 8
+            end
+          end
+        end
+      else
+        if eq c_sz 16
+          if ne and c_gi 1 0
+            c_gi = add c_gi 1
+          end
+          if le add c_gi 2 8
+            c_gi = add c_gi 2
+          else
+            c_stk = oc_align_up c_stk 16
+            ol_load_slot 11 c_slot 0 8
+            a6_add_off 14 31 c_stk
+            a6_str 8 11 14
+            ol_load_slot 11 c_slot 8 8
+            a6_add_off 14 31 add c_stk 8
+            a6_str 8 11 14
+            c_stk = add c_stk 16
+          end
+        else
+          if lt c_gi 8
+            c_gi = add c_gi 1
+          else
+            ol_load_slot 11 c_slot 0 c_sz
+            if eq c_ext 2
+              a6_sbfx 11 11 mul c_sz 8
+            end
+            a6_add_off 14 31 c_stk
+            a6_str 8 11 14
+            c_stk = add c_stk 8
+          end
+        end
+      end
+    end
+    if eq c_m 2
+      c_sz1 = get ol_ca_a c_i
+      c_fp1 = get ol_ca_b c_i
+      c_off2 = get ol_ca_c c_i
+      c_sz2 = get ol_ca_d c_i
+      c_fp2 = get ol_ca_e c_i
+      if ne c_fp1 0
+        if lt c_fi 8
+          c_fi = add c_fi 1
+        else
+          ol_load_slot 11 c_slot 0 c_sz1
+          a6_add_off 14 31 c_stk
+          a6_str c_sz1 11 14
+          c_stk = add c_stk 8
+        end
+      else
+        if lt c_gi 8
+          c_gi = add c_gi 1
+        else
+          ol_load_slot 11 c_slot 0 c_sz1
+          a6_add_off 14 31 c_stk
+          a6_str c_sz1 11 14
+          c_stk = add c_stk 8
+        end
+      end
+      if ne c_fp2 0
+        if lt c_fi 8
+          c_fi = add c_fi 1
+        else
+          ol_load_slot 11 c_slot c_off2 c_sz2
+          a6_add_off 14 31 c_stk
+          a6_str c_sz2 11 14
+          c_stk = add c_stk 8
+        end
+      else
+        if lt c_gi 8
+          c_gi = add c_gi 1
+        else
+          ol_load_slot 11 c_slot c_off2 c_sz2
+          a6_add_off 14 31 c_stk
+          a6_str c_sz2 11 14
+          c_stk = add c_stk 8
+        end
+      end
+    end
+    if eq c_m 3
+      c_sz = get ol_ca_a c_i
+      c_onstk = get ol_ca_b c_i
+      if ne c_onstk 0
+        a6_add_off 9 31 c_stk
+        ol_slot_addr 10 c_slot 0
+        ol_emit_copy_const 9 10 c_sz
+        c_stk = add c_stk oc_align_up c_sz 8
+      else
+        if lt c_gi 8
+          c_gi = add c_gi 1
+        else
+          a6_add_off 11 31 get ol_ca_tmoff c_i
+          a6_add_off 14 31 c_stk
+          a6_str 8 11 14
+          c_stk = add c_stk 8
+        end
+      end
+    end
+    if eq c_m 4
+      c_np = get ol_ca_a c_i
+      for c_k ulong c_np bound 4
+        c_ci = add mul c_i 4 c_k
+        c_poff = get ol_cac_off c_ci
+        c_psz = get ol_cac_sz c_ci
+        c_pfp = get ol_cac_fp c_ci
+        if ne c_pfp 0
+          if lt c_fi 8
+            c_fi = add c_fi 1
+          else
+            ol_load_slot 11 c_slot c_poff c_psz
+            a6_add_off 14 31 c_stk
+            a6_str c_psz 11 14
+            c_stk = add c_stk 8
+          end
+        else
+          if lt c_gi 8
+            c_gi = add c_gi 1
+          else
+            ol_load_slot 11 c_slot c_poff c_psz
+            a6_add_off 14 31 c_stk
+            a6_str c_psz 11 14
+            c_stk = add c_stk 8
+          end
+        end
+      end
+    end
+  end
+  note Now load register arguments X0..X7, V0..V7, and X8 (sret)
+  c_gi = ulong 0
+  c_fi = ulong 0
+  for c_i ulong c_nargs bound 64
+    c_slot = get ol_ca_slot c_i
+    c_m = get ol_ca_mode c_i
+    if eq c_m 1
+      c_sz = get ol_ca_a c_i
+      c_fp = get ol_ca_b c_i
+      c_ext = get ol_ca_c c_i
+      if ne c_fp 0
+        if eq c_sz 32
+          if le add c_fi 2 8
+            ol_load_fp_slot c_fi c_slot 0 16
+            ol_load_fp_slot add c_fi 1 c_slot 16 16
+            c_fi = add c_fi 2
+          end
+        else
+          if lt c_fi 8
+            ol_load_fp_slot c_fi c_slot 0 c_sz
+            c_fi = add c_fi 1
+          end
+        end
+      else
+        if eq c_sz 16
+          if ne and c_gi 1 0
+            c_gi = add c_gi 1
+          end
+          if le add c_gi 2 8
+            ol_load_slot c_gi c_slot 0 8
+            ol_load_slot add c_gi 1 c_slot 8 8
+            c_gi = add c_gi 2
+          end
+        else
+          if lt c_gi 8
+            ol_load_slot c_gi c_slot 0 c_sz
+            if eq c_ext 2
+              a6_sbfx c_gi c_gi mul c_sz 8
+            end
+            c_gi = add c_gi 1
+          end
+        end
+      end
+    end
+    if eq c_m 2
+      c_sz1 = get ol_ca_a c_i
+      c_fp1 = get ol_ca_b c_i
+      c_off2 = get ol_ca_c c_i
+      c_sz2 = get ol_ca_d c_i
+      c_fp2 = get ol_ca_e c_i
+      if ne c_fp1 0
+        if lt c_fi 8
+          ol_load_fp_slot c_fi c_slot 0 c_sz1
+          c_fi = add c_fi 1
+        end
+      else
+        if lt c_gi 8
+          ol_load_slot c_gi c_slot 0 c_sz1
+          c_gi = add c_gi 1
+        end
+      end
+      if ne c_fp2 0
+        if lt c_fi 8
+          ol_load_fp_slot c_fi c_slot c_off2 c_sz2
+          c_fi = add c_fi 1
+        end
+      else
+        if lt c_gi 8
+          ol_load_slot c_gi c_slot c_off2 c_sz2
+          c_gi = add c_gi 1
+        end
+      end
+    end
+    c_cab3 = get ol_ca_b c_i
+    if and eq c_m 3 eq c_cab3 0
+      if lt c_gi 8
+        a6_add_off c_gi 31 get ol_ca_tmoff c_i
+        c_gi = add c_gi 1
+      end
+    end
+    if eq c_m 4
+      c_np = get ol_ca_a c_i
+      for c_k ulong c_np bound 4
+        c_ci = add mul c_i 4 c_k
+        c_poff = get ol_cac_off c_ci
+        c_psz = get ol_cac_sz c_ci
+        c_pfp = get ol_cac_fp c_ci
+        if ne c_pfp 0
+          if lt c_fi 8
+            ol_load_fp_slot c_fi c_slot c_poff c_psz
+            c_fi = add c_fi 1
+          end
+        else
+          if lt c_gi 8
+            ol_load_slot c_gi c_slot c_poff c_psz
+            c_gi = add c_gi 1
+          end
+        end
+      end
+    end
+  end
+  if eq get ol_cr 0 3
+    ol_slot_addr 8 c_ret_slot 0
+  end
+  if c_is_ind
+    ol_load_slot 16 c_sym_or_slot 0 8
+    a6_blr 16
+  else
+    a6_bl_sym c_sym_or_slot
+  end
+  if gt c_call_stk 0
+    a6_add_off 31 31 c_call_stk
+  end
+  note Store return value from X0/X1/V0/V1 into c_ret_slot
+  c_rm = get ol_cr 0
+  if eq c_rm 1
+    c_sz = get ol_cr 1
+    c_fp = get ol_cr 2
+    if ne c_fp 0
+      if eq c_sz 32
+        ol_store_fp_slot 0 c_ret_slot 0 16
+        ol_store_fp_slot 1 c_ret_slot 16 16
+      else
+        ol_store_fp_slot 0 c_ret_slot 0 c_sz
+      end
+    else
+      if eq c_sz 16
+        ol_store_slot 0 c_ret_slot 0 8
+        ol_store_slot 1 c_ret_slot 8 8
+      else
+        ol_store_slot 0 c_ret_slot 0 c_sz
+      end
+    end
+  end
+  if eq c_rm 2
+    c_sz1 = get ol_cr 1
+    c_fp1 = get ol_cr 2
+    c_off2 = get ol_cr 3
+    c_sz2 = get ol_cr 4
+    c_fp2 = get ol_cr 5
+    c_gi = ulong 0
+    c_fi = ulong 0
+    if ne c_fp1 0
+      ol_store_fp_slot c_fi c_ret_slot 0 c_sz1
+      c_fi = add c_fi 1
+    else
+      ol_store_slot c_gi c_ret_slot 0 c_sz1
+      c_gi = add c_gi 1
+    end
+    if ne c_fp2 0
+      ol_store_fp_slot c_fi c_ret_slot c_off2 c_sz2
+    else
+      ol_store_slot c_gi c_ret_slot c_off2 c_sz2
+    end
+  end
+  if eq c_rm 4
+    c_np = get ol_cr 1
+    c_gi = ulong 0
+    c_fi = ulong 0
+    for c_k ulong c_np bound 4
+      c_poff = get ol_crc_off c_k
+      c_psz = get ol_crc_sz c_k
+      c_pfp = get ol_crc_fp c_k
+      if ne c_pfp 0
+        ol_store_fp_slot c_fi c_ret_slot c_poff c_psz
+        c_fi = add c_fi 1
+      else
+        ol_store_slot c_gi c_ret_slot c_poff c_psz
+        c_gi = add c_gi 1
+      end
+    end
+  end
+end

@@ -1,0 +1,507 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note apps/rustc-codegen-omega/om/om_neon.om: Real AArch64 AdvSIMD / NEON vector
+note instruction emission and ORCG01 opcodes 70 (OP_NEON_BIN) & 71 (OP_NEON_TERN).
+
+fn a6_neon_q c_sh ulong to ulong
+  if or or eq c_sh 1 eq c_sh 2 or eq c_sh 4 eq c_sh 6
+    ret 1
+  end
+  ret 0
+end
+
+fn a6_neon_isz c_sh ulong to ulong
+  if or eq c_sh 3 eq c_sh 4
+    ret 0
+  end
+  if or eq c_sh 5 eq c_sh 6
+    ret 1
+  end
+  if or eq c_sh 0 eq c_sh 1
+    ret 2
+  end
+  ret 3
+end
+
+fn a6_neon_fsz c_sh ulong to ulong
+  if eq c_sh 2
+    ret 1
+  end
+  ret 0
+end
+
+fn a6_neon_bytes c_sh ulong to ulong
+  if ne a6_neon_q c_sh 0
+    ret 16
+  end
+  ret 8
+end
+
+fn a6_neon_bin c_sub ulong c_sh ulong to void
+  c_qb = shl a6_neon_q c_sh 30
+  c_fb = shl a6_neon_fsz c_sh 22
+  c_ib = shl a6_neon_isz c_sh 22
+  c_qf = or c_qb c_fb
+  c_qi = or c_qb c_ib
+  if eq c_sub 0
+    a6_emit or c_qf 237097984
+    ret
+  end
+  if eq c_sub 1
+    a6_emit or c_qf 245486592
+    ret
+  end
+  if eq c_sub 2
+    a6_emit or c_qf 773970944
+    ret
+  end
+  if eq c_sub 3
+    a6_emit or c_qf 773979136
+    ret
+  end
+  if eq c_sub 4
+    a6_emit or c_qf 237093888
+    ret
+  end
+  if eq c_sub 5
+    a6_emit or c_qf 245482496
+    ret
+  end
+  if eq c_sub 6
+    a6_emit or c_qf 237106176
+    ret
+  end
+  if eq c_sub 7
+    a6_emit or c_qf 245494784
+    ret
+  end
+  if eq c_sub 8
+    a6_emit or c_qf 237102080
+    ret
+  end
+  if eq c_sub 9
+    a6_emit or c_qf 782361600
+    ret
+  end
+  if eq c_sub 10
+    a6_emit or c_qf 773972992
+    ret
+  end
+  if eq c_sub 11
+    a6_emit or c_qf 245430272
+    ret
+  end
+  if eq c_sub 12
+    a6_emit or c_qf 782301184
+    ret
+  end
+  if eq c_sub 13
+    a6_emit or c_qf 782366720
+    ret
+  end
+  if eq c_sub 14
+    a6_emit or c_qf 237082624
+    ret
+  end
+  if eq c_sub 15
+    a6_emit or c_qf 245467136
+    ret
+  end
+  if eq c_sub 16
+    a6_emit or c_qf 773949440
+    ret
+  end
+  if eq c_sub 17
+    a6_emit or c_qf 245471232
+    ret
+  end
+  if eq c_sub 18
+    a6_emit or c_qf 237078528
+    ret
+  end
+  if eq c_sub 19
+    a6_emit or c_qf 773968896
+    ret
+  end
+  if eq c_sub 20
+    a6_emit or c_qi 237077504
+    ret
+  end
+  if eq c_sub 21
+    a6_emit or c_qi 773948416
+    ret
+  end
+  if eq c_sub 22
+    a6_emit or c_qi 237083648
+    ret
+  end
+  if eq c_sub 23
+    a6_emit or c_qb 237050880
+    ret
+  end
+  if eq c_sub 24
+    a6_emit or c_qb 245439488
+    ret
+  end
+  if eq c_sub 25
+    a6_emit or c_qb 773921792
+    ret
+  end
+  if eq c_sub 26
+    a6_emit or c_qb 241245184
+    ret
+  end
+  if eq c_sub 27
+    a6_emit or c_qb 773871616
+    ret
+  end
+  if eq c_sub 28
+    a6_emit or c_qi 773950464
+    ret
+  end
+  if eq c_sub 29
+    a6_emit or c_qi 237057024
+    ret
+  end
+  if eq c_sub 30
+    a6_emit or c_qi 237059072
+    ret
+  end
+  if eq c_sub 31
+    a6_emit or c_qi 773927936
+    ret
+  end
+  if eq c_sub 32
+    a6_emit or c_qi 773929984
+    ret
+  end
+  if eq c_sub 33
+    a6_emit or c_qi 773956608
+    ret
+  end
+  if eq c_sub 34
+    a6_emit or c_qi 773958656
+    ret
+  end
+  if eq c_sub 35
+    a6_emit or c_qi 237085696
+    ret
+  end
+  if eq c_sub 36
+    a6_emit or c_qi 237087744
+    ret
+  end
+  if eq c_sub 37
+    a6_emit or c_qi 237091840
+    ret
+  end
+  if eq c_sub 39
+    a6_emit or c_qi 773917696
+    ret
+  end
+  if eq c_sub 40
+    a6_emit or c_qi 773925888
+    ret
+  end
+  if eq c_sub 41
+    a6_emit or c_qi 237046784
+    ret
+  end
+  if eq c_sub 42
+    a6_emit or c_qi 237054976
+    ret
+  end
+  if eq c_sub 43
+    a6_emit or c_qi 774940672
+    ret
+  end
+  if eq c_sub 44
+    a6_emit or c_qi 775006208
+    ret
+  end
+  if eq c_sub 45
+    a6_emit or c_qi 238139392
+    ret
+  end
+  if eq c_sub 46
+    a6_emit or c_qb 234946560
+    ret
+  end
+  if eq c_sub 47
+    a6_emit or c_qi 237025280
+    ret
+  end
+  if eq c_sub 48
+    a6_emit or c_qi 773896192
+    ret
+  end
+  if eq c_sub 49
+    a6_emit or c_qi 237069312
+    ret
+  end
+  if eq c_sub 50
+    a6_emit or c_qi 237071360
+    ret
+  end
+  if eq c_sub 51
+    a6_emit or c_qi 773940224
+    ret
+  end
+  if eq c_sub 52
+    a6_emit or c_qi 773942272
+    ret
+  end
+  if eq c_sub 53
+    a6_emit or c_qi 234952704
+    ret
+  end
+  if eq c_sub 54
+    a6_emit or c_qi 234969088
+    ret
+  end
+  if eq c_sub 55
+    a6_emit or c_qi 234960896
+    ret
+  end
+  if eq c_sub 56
+    a6_emit or c_qi 234977280
+    ret
+  end
+  if eq c_sub 57
+    a6_emit or c_qi 234956800
+    ret
+  end
+  if eq c_sub 58
+    a6_emit or c_qi 234973184
+    ret
+  end
+  if eq c_sub 59
+    a6_emit or c_qi 236980224
+    ret
+  end
+  if eq c_sub 60
+    a6_emit or c_qb 237000704
+    ret
+  end
+  if eq c_sub 61
+    a6_emit or c_qf 245479424
+    ret
+  end
+  if eq c_sub 62
+    a6_emit or c_qf 782350336
+    ret
+  end
+  if eq c_sub 63
+    a6_emit or c_qf 237099008
+    ret
+  end
+  if eq c_sub 64
+    a6_emit or c_qf 773969920
+    ret
+  end
+  if eq c_sub 65
+    a6_emit or c_qi 237089792
+    ret
+  end
+  if eq c_sub 66
+    a6_emit or c_qi 773960704
+    ret
+  end
+  if eq c_sub 67
+    a6_emit 1579690016
+    ret
+  end
+  if eq c_sub 68
+    a6_emit 3468722208
+    ret
+  end
+  if eq c_sub 69
+    a6_emit or c_qi 773919744
+    ret
+  end
+  if eq c_sub 70
+    a6_emit or c_qi 773915648
+    ret
+  end
+  if eq c_sub 71
+    a6_emit or c_qi 237048832
+    ret
+  end
+  if eq c_sub 72
+    a6_emit or c_qi 237044736
+    ret
+  end
+  if eq c_sub 73
+    a6_emit or c_qi 773859328
+    ret
+  end
+  if eq c_sub 74
+    a6_emit or c_qi 236988416
+    ret
+  end
+  oc_die oo_e_op
+end
+
+fn a6_neon_tern c_sub ulong c_sh ulong to void
+  c_qb = shl a6_neon_q c_sh 30
+  c_fb = shl a6_neon_fsz c_sh 22
+  c_qf = or c_qb c_fb
+  if eq c_sub 0
+    a6_emit or c_qf 237161504
+    ret
+  end
+  if eq c_sub 1
+    a6_emit or c_qb 778181664
+    ret
+  end
+  if eq c_sub 2
+    a6_emit or c_qf 245550112
+    ret
+  end
+  if eq c_sub 3
+    a6_emit 1577205792
+    ret
+  end
+  if eq c_sub 4
+    a6_emit 1577209888
+    ret
+  end
+  if eq c_sub 5
+    a6_emit 1577213984
+    ret
+  end
+  if eq c_sub 6
+    a6_emit 3462561824
+    ret
+  end
+  if eq c_sub 7
+    a6_emit 3462562848
+    ret
+  end
+  if eq c_sub 8
+    a6_emit 3462563872
+    ret
+  end
+  oc_die oo_e_op
+end
+
+fn oo_op_neon_bin to void
+  c_dst = oc_r32
+  c_lhs = oc_r32
+  c_rhs = oc_r32
+  c_sub = oc_r8
+  c_sh = oc_r8
+  c_vsz = a6_neon_bytes c_sh
+  if eq c_sub 46
+    ol_load_fp_slot 0 c_lhs 0 16
+    ol_load_fp_slot 1 c_rhs 0 c_vsz
+  else
+    ol_load_fp_slot 0 c_lhs 0 c_vsz
+    c_is_un = or or and ge c_sub 11 le c_sub 18 eq c_sub 27 or and ge c_sub 43 le c_sub 45 or or eq c_sub 47 eq c_sub 48 or eq c_sub 59 or eq c_sub 60 or and ge c_sub 61 le c_sub 64 or eq c_sub 73 eq c_sub 74
+    if not c_is_un
+      ol_load_fp_slot 1 c_rhs 0 c_vsz
+    end
+  end
+  a6_neon_bin c_sub c_sh
+  if and ge c_sub 43 le c_sub 45
+    c_esz = shl ulong 1 a6_neon_isz c_sh
+    a6_fmov_f2g 0 9 0
+    ol_store_slot 9 c_dst 0 c_esz
+  else
+    ol_store_fp_slot 0 c_dst 0 c_vsz
+  end
+end
+
+fn oo_op_neon_tern to void
+  c_dst = oc_r32
+  c_a = oc_r32
+  c_b = oc_r32
+  c_c = oc_r32
+  c_sub = oc_r8
+  c_sh = oc_r8
+  c_vsz = a6_neon_bytes c_sh
+  ol_load_fp_slot 0 c_a 0 c_vsz
+  ol_load_fp_slot 1 c_b 0 c_vsz
+  ol_load_fp_slot 2 c_c 0 c_vsz
+  a6_neon_tern c_sub c_sh
+  ol_store_fp_slot 0 c_dst 0 c_vsz
+end
+
+fn oo_op_svc0 to void
+  c_nr = oc_r32
+  c_mask = oc_r8
+  c_s0 = oc_r32
+  c_s1 = oc_r32
+  c_s2 = oc_r32
+  c_s3 = oc_r32
+  c_s4 = oc_r32
+  c_s5 = oc_r32
+  c_hout = oc_r8
+  c_out = oc_r32
+  c_noret = oc_r8
+  ol_load_slot 8 c_nr 0 8
+  if ne and c_mask 1 0
+    ol_load_slot 0 c_s0 0 8
+  end
+  if ne and c_mask 2 0
+    ol_load_slot 1 c_s1 0 8
+  end
+  if ne and c_mask 4 0
+    ol_load_slot 2 c_s2 0 8
+  end
+  if ne and c_mask 8 0
+    ol_load_slot 3 c_s3 0 8
+  end
+  if ne and c_mask 16 0
+    ol_load_slot 4 c_s4 0 8
+  end
+  if ne and c_mask 32 0
+    ol_load_slot 5 c_s5 0 8
+  end
+  a6_emit 3556769793
+  if ne c_noret 0
+    a6_brk
+  else
+    if ne c_hout 0
+      ol_store_slot 0 c_out 0 8
+    end
+  end
+end
+
+fn oo_op_crc32 to void
+  c_dst = oc_r32
+  c_crc = oc_r32
+  c_val = oc_r32
+  c_sub = oc_r8
+  ol_load_slot 0 c_crc 0 4
+  if or eq c_sub 3 eq c_sub 7
+    ol_load_slot 1 c_val 0 8
+  else
+    ol_load_slot 1 c_val 0 4
+  end
+  if eq c_sub 0
+    a6_emit 448872448
+  end
+  if eq c_sub 1
+    a6_emit 448873472
+  end
+  if eq c_sub 2
+    a6_emit 448874496
+  end
+  if eq c_sub 3
+    a6_emit 2596359168
+  end
+  if eq c_sub 4
+    a6_emit 448876544
+  end
+  if eq c_sub 5
+    a6_emit 448877568
+  end
+  if eq c_sub 6
+    a6_emit 448878592
+  end
+  if eq c_sub 7
+    a6_emit 2596363264
+  end
+  ol_store_slot 0 c_dst 0 4
+end

@@ -2620,6 +2620,22 @@
   jmp.rel  ; -> PS_L
   %PS_L
 :PS_WHILE
+  49 8b 4e 38  ; mov rcx, [r14+56]
+  48 83 f9 78  ; alu7 rcx, 120
+  jae.rel  ; -> ERR_CAP
+  %ERR_CAP
+  push.rcx
+  48 83 c1 01  ; alu0 rcx, 1
+  49 89 4e 38  ; mov [r14+56], rcx
+  b8 31 00 00 00  ; mov rax, 0x31
+  call.rel  ; -> EMIT_B
+  %EMIT_B
+  b8 c0 00 00 00  ; mov rax, 0xc0
+  call.rel  ; -> EMIT_B
+  %EMIT_B
+  48 8b 04 24  ; mov rax, [rsp+0]
+  call.rel  ; -> EM_STORE_SLOT
+  %EM_STORE_SLOT
   4d 8b 66 18  ; mov r12, [r14+24]
   push.r12
   bf 01 00 00 00  ; mov rdi, 0x1
@@ -2662,13 +2678,8 @@
   bf 05 00 00 00  ; mov rdi, 0x5
   call.rel  ; -> COMPILE_EXPR
   %COMPILE_EXPR
-  49 8b 4e 38  ; mov rcx, [r14+56]
-  48 83 f9 78  ; alu7 rcx, 120
-  jae.rel  ; -> ERR_CAP
-  %ERR_CAP
-  push.rcx
-  48 83 c1 01  ; alu0 rcx, 1
-  49 89 4e 38  ; mov [r14+56], rcx
+  48 8b 44 24 10  ; mov rax, [rsp+16]
+  push.rax
   b8 50 00 00 00  ; mov rax, 0x50
   call.rel  ; -> EMIT_B
   %EMIT_B
@@ -2715,6 +2726,7 @@
 :PSW_PUSH
   pop.r13
   pop.r12
+  pop.rcx
   49 8b 5e 48  ; mov rbx, [r14+72]
   48 6b fb 30  ; imul rdi, rbx, 48
   48 81 c7 00 80 61 00  ; alu0 rdi, 6389760

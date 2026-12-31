@@ -1,0 +1,24 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note seed/omc/uni/uni_aegis_stub.om: Firmware target stub adapter for uni_aegis.om.
+note Composed conditionally by omc_compose.om under aegis-efi (after UA_SELF_ARCH const).
+
+fn ua_plat_arch_id to ulong
+  ret UA_SELF_ARCH
+end
+
+fn ua_plat_self_exe to ulong
+  ret 0
+end
+
+fn ua_plat_chmod u_mode int to long
+  ret -38
+end
+
+fn ua_plat_run to int
+  ret 127
+end
+
+fn ua_plat_readdir to int
+  ret -1
+end

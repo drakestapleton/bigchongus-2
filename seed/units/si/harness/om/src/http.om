@@ -520,6 +520,14 @@ fn http_reset_stream_state to void
   put g_sse_nonstream_emitted ulong 0 ulong 0
   put g_sse_first_tok ulong 0 ulong 0
   put g_sse_ttft_ns ulong 0 ulong 0
+  put g_sse_visible_ns ulong 0 ulong 0
+  put g_sse_read_x100 ulong 0 long -1
+  put g_sse_rate_x100 ulong 0 long -1
+  put g_sse_prompt_n ulong 0 long -1
+  put g_sse_cache_n ulong 0 long -1
+  put g_sse_comp_tokens ulong 0 long -1
+  put g_sse_decode_ms_x100 ulong 0 long -1
+  put g_sse_arboris_hit_x100 ulong 0 long -1
   put g_sse_line_len ulong 0 ulong 0
   put g_http_resp_len ulong 0 ulong 0
 end
@@ -1056,7 +1064,13 @@ fn http_sse_read_one_line fd long to long
   ret long pos
 end
 
+note Invoke only after JSON parsing. Headers, role-only and usage events do not count.
 fn http_sse_record_ttft to void
+  text_len = add get g_sse_delta_reason_len ulong 0 get g_sse_delta_content_len ulong 0
+  tool_len = add get g_sse_delta_tc_name_len ulong 0 get g_sse_delta_tc_args_len ulong 0
+  if eq add text_len tool_len ulong 0
+    ret
+  end
   if eq get g_sse_first_tok ulong 0 ulong 0
     put g_sse_first_tok ulong 0 ulong 1
     now = os_monons
@@ -1087,7 +1101,6 @@ fn http_sse_next_event fd long to long
       put g_sse_line i get g_http_resp i
     end
     put g_sse_line_len ulong 0 cn
-    http_sse_record_ttft
     ret long 2
   end
   if ne get g_sse_done ulong 0 ulong 0
@@ -1106,7 +1119,6 @@ fn http_sse_next_event fd long to long
         ret long 0
       end
       if gt plen ulong 0
-        http_sse_record_ttft
         ret long 1
       end
     end

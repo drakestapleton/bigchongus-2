@@ -55,7 +55,7 @@ text si_sp " "
 text si_list_core "omega-mcp\nagent-maintenance-mcp\nagent-qa-mcp\nastra-cortex-mcp\nharness-guard\nharness-law\nharness-pulse\nharness-lint\nharness-cli\nomega-inspector\nevidentia-v2\nrelease-gate\n"
 text si_list_droids "droid-node\ndroid-relay\ndroid-funnel\ndroid-bazinga-bridge\ntelepathy-udp\ntelepathy-l2\ndroid-hub\ndroid-compiler-fresh\ndroid-harness-fresh\ndroid-mcp-fresh\ndroid-aegis-mirrors\ndroid-services-sites\ndroid-workspace-fresh\n"
 text si_list_infra "aien-supervise\naien-supervise-root\naegis-core\nipl\nomega-router\nzinga\n"
-text si_list_privacy "ip-shield\nwe-the-users\nopen-humanity-firewall\nopen-humanity-const-gate\nopen-humanity-trace\nopen-humanity-relay\nopen-humanity-cli\nomega-commons\nomega-fhe\nomega-fhe-check\nomega-zk\naien-provenance\nhalo-zk-blind\nhalo-pq-crypto\nhalo-exit-server\nhalo-exit-client\n"
+text si_list_privacy "ip-shield\nwe-the-users\nomega-commons\nomega-fhe\nomega-fhe-check\nomega-zk\naien-provenance\nhalo-zk-blind\nhalo-pq-crypto\nhalo-exit-server\nhalo-exit-client\n"
 
 text si_hdr_list "omega-stack-init profiles (core | droids | infra | privacy | all):\n\n[core]\n"
 text si_hdr_droids "\n[droids]\n"

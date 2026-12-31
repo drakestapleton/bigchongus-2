@@ -23,6 +23,11 @@ global g_rst_len ulong 1024
 global g_rst_scalar ulong 1024
 global g_out uchar *
 global g_out_len ulong 1
+global g_zbuf uchar *
+global g_zlen ulong 1
+global g_zchk uchar *
+global g_zht ulong 16384
+global g_zht2 ulong 16384
 
 global g_rbuf uchar 65536
 global g_arg uchar 4096
@@ -51,6 +56,9 @@ text t_fl_root "--root"
 text t_fl_mit "--check-mit"
 text t_mit "note SPDX-License-Identifier: MIT"
 text t_mac_header "target a64macos"
+text t_mac_short "target macos"
+text t_x86e_header "target x86efi"
+text t_a64e_header "target a64efi"
 text t_unit_ext ".om"
 
 text t_tgt_a64linux "a64linux"
@@ -65,14 +73,26 @@ text t_hdr_host "om2 stack256 oom\n"
 text t_mode_core "omc-core"
 text t_mode_host "omc-host"
 text t_mode_og "omgc-core"
-text t_fn_val "fn ir_valb "
+text t_mode_linuxonly "raw-linux"
+text t_mode_nonlinux "raw-nonlinux"
+text t_mode_a64only "raw-a64linux"
+text t_mode_elsehost "raw-other"
+text t_fn_val "fn ir_val_step "
 text t_fn_val_new "fn omc_ir_valb_orig "
+text t_fn_val_stub "fn ir_valb "
+text t_fn_val_stub_new "fn omc_ir_valb_unused "
+text t_call_val_step "ir_val_step d e"
+text t_call_val_step_new "ir_valb d e\n"
 text t_fn_stmtcall "fn ir_stmtcall "
 text t_fn_stmtcall_new "fn omc_ir_stmtcall_orig "
 text t_fn_stmt "fn ir_stmt to ulong"
 text t_fn_stmt_new "fn omc_ir_stmt_orig to ulong\n"
 text t_og_param "ty = ulong get irf_pt add mul j 6 i"
 text t_og_expect "ogv_expect j i\n"
+text t_og_param0 "ty = ulong get irf_pt mul j 6"
+text t_og_expect0 "ogv_expect j 0\n"
+text t_og_paramn "nty = ulong get irf_pt add mul j 6 ni"
+text t_og_expectn "ogv_expect j ni\n"
 text t_og_note_op "put ir_obl n get ir_cur 0"
 text t_og_track "ogv_note_op n\n"
 text t_og_emit_op "op = ulong get ir_ok i"
@@ -100,7 +120,9 @@ text t_og_device "if or eq c 247 eq c 248\nret 32\nend\n"
 note Keep the seed and public OSC1IR unchanged. Only source compilation can
 note enable software FMA or create private RV64 math operations.
 text t_og_fma "if eq c 227"
-text t_og_xfma "if and ne get xtarget 0 0 osf_is_ready\nosf_x86 dst\nret\nend\n"
+text t_og_xfma "if and ne get xtarget 0 0 osf_is_ready\nosf_x86 dst\nret\nend\nif osf_is_hw_fma3\nput fpo 0 0\nend\n"
+text t_og_fmastep "if eq k 19"
+text t_og_xfmastep "if and ge k 19 le k 21\nif osf_step k a0 a1 a2\nret\nend\nend\n"
 text t_og_ir_math "if or and ge c 91 le c 94 eq c 227"
 text t_og_wfma "if and eq c 227 osf_is_wasm\nosf_ir dst\nret\nend\n"
 text t_og_ir_w32 "if eq op 32"
@@ -136,11 +158,43 @@ text t_rst_for3 " z_i 0\nend\n"
 text t_rst_main "fn omc_reset_state to void\nz_lim = get a_hw 0\nif gt get a_top 0 z_lim\nz_lim = get a_top 0\nend\nif gt z_lim len a_ar\nz_lim = len a_ar\nend\nz_i = ulong 0\nwhile lt z_i z_lim bound 1000000000\nput a_ar z_i 0\nz_i = add z_i 1\nend\n"
 text t_rst_call "omc_rst_"
 text t_mode_raw "raw"
+text t_mode_catalog "cli-catalog"
+text t_mode_example "example"
+text t_sample_body "ua_data_"
+text t_sample_name "ua_name_"
+text t_sample_list "fn ua_files to void\n"
+text t_sample_call "ua_file "
+global g_samples ulong *
+text t_cat_t "text uc_t_"
+text t_cat_m "text uc_m_"
+text t_cat_targets "fn ua_targets to void\n"
+text t_cat_modes "fn ua_modes to void\n"
+text t_cat_first "ua_choice true "
+text t_cat_more "ua_choice false "
+text t_cat_end "end\n"
+text t_site_head "text ua_codes \""
+text t_site_put "put d2site 0 "
+text t_site_fail "fail "
+text t_site_nfail "nfail "
+text t_site_unk "unkfail "
+text t_site_out "outfail "
+text t_site_dynamic "fail eolc"
+text e_site "omc_compose: invalid diagnostic site or failure code\n"
+const CATALOG_ADDRESSABLE ulong 9223372036854775807
 text t_mode_tile "tile-unit"
 text t_mode_decls "decls"
 text t_mode_body "body"
 text t_mode_chip "chip-sm121"
 text t_mode_source "source:"
+text t_mode_zsource "zsource:"
+text t_mode_zasset "zasset:"
+text t_mode_ag_lx "aegis-linux"
+text t_mode_ag_mc "aegis-macos"
+text t_mode_ag_ef "aegis-efi"
+text t_ua_arch_1 "const UA_SELF_ARCH ulong 1\n"
+text t_ua_arch_2 "const UA_SELF_ARCH ulong 2\n"
+text t_ua_arch_3 "const UA_SELF_ARCH ulong 3\n"
+text t_ua_arch_0 "const UA_SELF_ARCH ulong 0\n"
 text t_text_decl "text "
 text t_chip_tag "sm121"
 text t_chip_decl "text og_chip "
@@ -221,7 +275,9 @@ text e_usage "omc_compose: usage: omc_compose [--manifest <path>] [--target <id>
 text e_bad_arg "omc_compose: unknown or malformed argument\n"
 text e_bad_tgt "omc_compose: invalid --target (expected a64linux|a64macos|x86linux|a64efi|x86efi)\n"
 text e_open_man "omc_compose: cannot read manifest\n"
-text e_bad_man "omc_compose: invalid manifest line (expected: omc-core|omc-host|omgc-core|raw|tile-unit|decls|body|chip-sm121|source:NAME <path>)\n"
+text e_bad_man "omc_compose: invalid manifest line (expected: omc-core|omc-host|omgc-core|raw|raw-linux|raw-nonlinux|tile-unit|decls|body|chip-sm121|cli-catalog|example|source:NAME|zsource:NAME|zasset:NAME|aegis-linux|aegis-macos|aegis-efi <path>)\n"
+text e_omz_chk "omc_compose: OMZ1 roundtrip self-check failed\n"
+text e_bad_cat "omc_compose: missing or invalid CLI declarations\n"
 text e_empty_man "omc_compose: manifest contains zero units\n"
 text e_path_len "omc_compose: path exceeds 4096 bytes\n"
 text e_open_unit "omc_compose: cannot read unit file: "
@@ -1111,6 +1167,16 @@ fn emit_omgc_line ls ulong lend ulong to void
     out_push 10
     ret
   end
+  if src_starts ls lend t_fn_val_stub
+    out_push_txt t_fn_val_stub_new
+    emit_omc_tokens add ls len t_fn_val_stub lend
+    out_push 10
+    ret
+  end
+  if src_eq ls n t_call_val_step
+    out_push_txt t_call_val_step_new
+    ret
+  end
   if src_starts ls lend t_fn_stmtcall
     put g_og_hooks 9 add get g_og_hooks 9 1
     out_push_txt t_fn_stmtcall_new
@@ -1135,6 +1201,17 @@ fn emit_omgc_line ls ulong lend ulong to void
     put g_og_hooks 10 add get g_og_hooks 10 1
     emit_omc_line ls lend
     out_push_txt t_og_expect
+    ret
+  end
+  if src_eq ls n t_og_param0
+    put g_og_hooks 10 add get g_og_hooks 10 1
+    emit_omc_line ls lend
+    out_push_txt t_og_expect0
+    ret
+  end
+  if src_eq ls n t_og_paramn
+    emit_omc_line ls lend
+    out_push_txt t_og_expectn
     ret
   end
   if src_eq ls n t_og_line_disp
@@ -1198,6 +1275,10 @@ fn emit_omgc_line ls ulong lend ulong to void
     emit_omc_line ls lend
     out_push_txt t_og_xfma
     ret
+  end
+  if src_eq ls n t_og_fmastep
+    put g_og_hooks 4 add get g_og_hooks 4 1
+    out_push_txt t_og_xfmastep
   end
   if src_eq ls n t_og_ir_math
     put g_og_hooks 5 add get g_og_hooks 5 1
@@ -1291,7 +1372,135 @@ fn emit_chip_line ls ulong lend ulong to ulong
   ret 1
 end
 
+fn source_end start ulong stop ulong to ulong
+  for j ulong sub stop start bound CATALOG_ADDRESSABLE
+    if eq get g_src add start j 10
+      ret add start j
+    end
+  end
+  ret stop
+end
+
+fn site_number a ulong b ulong to void
+  if ge a b
+    err_msg e_site
+    exit 3
+  end
+  for j ulong sub b a bound CATALOG_ADDRESSABLE
+    c = get g_src add a j
+    if or lt c 48 gt c 57
+      err_msg e_site
+      exit 3
+    end
+    out_push c
+  end
+end
+
+note The diagnostic-v2 invariant puts the site assignment immediately
+note before its fail call. Resolve only literal codes. A caller-supplied
+note error (eolc) must come from the actual omc-diag record.
+fn emit_site_codes to void
+  out_push_txt t_site_head
+  n = get g_src_len 0
+  p = ulong 0
+  for row ulong n bound CATALOG_ADDRESSABLE
+    if ge p n
+      break
+    end
+    a = p
+    b = source_end p n
+    p = add b 1
+    if not src_starts a b t_site_put
+      continue
+    end
+    if ge p n
+      err_msg e_site
+      exit 3
+    end
+    site_number add a len t_site_put b
+    out_push 124
+    q = source_end p n
+    k = q
+    if src_starts p q t_site_fail
+      k = add p len t_site_fail
+    end
+    if src_starts p q t_site_nfail
+      k = add p len t_site_nfail
+    end
+    if src_starts p q t_site_unk
+      k = add p len t_site_unk
+    end
+    if src_starts p q t_site_out
+      k = add p len t_site_out
+    end
+    is_dyn = false
+    if lt k q
+      if is_id_start get g_src k
+        is_dyn = true
+      end
+    end
+    if is_dyn
+      out_push 63
+    else
+      site_number k q
+    end
+    out_push 92
+    out_push 110
+  end
+  out_push 34
+  out_push 10
+end
+
+note Generate references to the CLI constants themselves. A declaration
+note carries the spelling once, including aliases. Never parse usage prose.
+fn emit_choices prefix view uchar * header view uchar * to void
+  out_push_txt header
+  first = true
+  p = ulong 0
+  n = get g_src_len 0
+  for row ulong n bound CATALOG_ADDRESSABLE
+    if ge p n
+      break
+    end
+    s = p
+    p = source_end p n
+    if src_starts s p prefix
+      q = add s len prefix
+      for j ulong sub p q bound CATALOG_ADDRESSABLE
+        if not is_id_cont get g_src q
+          break
+        end
+        q = add q 1
+      end
+      if or eq q add s len prefix ge q p
+        err_msg e_bad_cat
+        exit 3
+      end
+      if first
+        out_push_txt t_cat_first
+      else
+        out_push_txt t_cat_more
+      end
+      a = add s len t_text_sp
+      out_push_src a sub q a
+      out_push 10
+      first = false
+    end
+    p = add p 1
+  end
+  if first
+    err_msg e_bad_cat
+    exit 3
+  end
+  out_push_txt t_cat_end
+end
+
 fn process_unit mode ulong to void
+  if eq mode 8
+    emit_choices t_cat_t t_cat_targets
+    emit_choices t_cat_m t_cat_modes
+    ret
+  end
   chip_rows = ulong 0
   if eq mode 3
     for k ulong len g_og_hooks
@@ -1354,10 +1563,11 @@ fn process_unit mode ulong to void
     exit 3
   end
   if eq mode 3
+    emit_site_codes
     for k ulong len g_og_hooks
       expected = ulong 1
-      if or eq k 10 eq k 11
-        note Two argument parsers and two instruction writers.
+      if or eq k 4 or eq k 10 eq k 11
+        note The fma word and its steps, two argument parsers and two instruction writers.
         expected = 2
       end
       if ne get g_og_hooks k expected
@@ -1422,6 +1632,311 @@ fn build_unit_path poff ulong plen ulong to int
   ret 0
 end
 
+fn zbuf_ens need ulong to void
+  cur = len g_zbuf
+  if ge cur need
+    ret
+  end
+  nc = cur
+  if eq nc 0
+    nc = ulong 65536
+  end
+  while lt nc need bound 64
+    nc = mul nc 2
+  end
+  r = enlarge g_zbuf nc
+  if lt r 0
+    err_msg e_omz_chk
+    exit 3
+  end
+end
+
+fn zbuf_push b uchar to void
+  p = get g_zlen 0
+  zbuf_ens add p 1
+  put g_zbuf p b
+  put g_zlen 0 add p 1
+end
+
+fn omz_hash p ulong to ulong
+  b0 = ulong get g_src p
+  b1 = ulong get g_src add p 1
+  b2 = ulong get g_src add p 2
+  h = add mul add mul b0 257 b1 257 b2
+  ret and xor h shr h 14 16383
+end
+
+fn omz_match_len a ulong b ulong n ulong to ulong
+  lim = sub n b
+  if gt lim 67
+    lim = ulong 67
+  end
+  k = ulong 0
+  while lt k lim bound 68
+    if ne get g_src add a k get g_src add b k
+      break
+    end
+    k = add k 1
+  end
+  ret k
+end
+
+fn omz_emit_lit b uchar to void
+  if and lt b 127 or ge b 32 or eq b 9 eq b 10
+    zbuf_push b
+  else
+    zbuf_push 127
+    zbuf_push uchar add 64 shr ulong b 4
+    zbuf_push uchar add 64 and ulong b 15
+  end
+end
+
+fn omz_compress to void
+  n = get g_src_len 0
+  if ge n 268435456
+    err_msg e_omz_chk
+    exit 3
+  end
+  put g_zlen 0 0
+  zbuf_ens add n 16
+  zbuf_push 79
+  zbuf_push 77
+  zbuf_push 90
+  zbuf_push 49
+  zbuf_push uchar or 128 and shr n 21 127
+  zbuf_push uchar or 128 and shr n 14 127
+  zbuf_push uchar or 128 and shr n 7 127
+  zbuf_push uchar or 128 and n 127
+  for i ulong 16384 bound 16384
+    put g_zht i 0
+    put g_zht2 i 0
+  end
+  p = ulong 0
+  while lt p n bound 33554432
+    bl = ulong 0
+    bd = ulong 0
+    if le add p 3 n
+      h = omz_hash p
+      c1 = get g_zht h
+      c2 = get g_zht2 h
+      if gt c1 0
+        pos1 = sub c1 1
+        d1 = sub p pos1
+        if and gt d1 0 le d1 16384
+          l1 = omz_match_len pos1 p n
+          if or and ge l1 3 le d1 1024 ge l1 4
+            bl = l1
+            bd = d1
+          end
+        end
+      end
+      if gt c2 0
+        pos2 = sub c2 1
+        d2 = sub p pos2
+        if and gt d2 0 le d2 16384
+          l2 = omz_match_len pos2 p n
+          if gt l2 bl
+            if or and ge l2 3 le d2 1024 ge l2 4
+              bl = l2
+              bd = d2
+            end
+          end
+        end
+      end
+      put g_zht2 h c1
+      put g_zht h add p 1
+    end
+    if and ge bl 3 and le bl 10 le bd 1024
+      dm = sub bd 1
+      zbuf_push uchar or 128 or shl sub bl 3 3 shr dm 7
+      zbuf_push uchar or 128 and dm 127
+      for step ulong sub bl 1 bound 68
+        q = add add p step 1
+        if le add q 3 n
+          hq = omz_hash q
+          put g_zht2 hq get g_zht hq
+          put g_zht hq add q 1
+        end
+      end
+      p = add p bl
+    else
+      if ge bl 4
+        dm = sub bd 1
+        zbuf_push uchar or 192 sub bl 4
+        zbuf_push uchar or 128 shr dm 7
+        zbuf_push uchar or 128 and dm 127
+        for step ulong sub bl 1 bound 68
+          q = add add p step 1
+          if le add q 3 n
+            hq = omz_hash q
+            put g_zht2 hq get g_zht hq
+            put g_zht hq add q 1
+          end
+        end
+        p = add p bl
+      else
+        omz_emit_lit get g_src p
+        p = add p 1
+      end
+    end
+  end
+end
+
+fn omz_verify_roundtrip to void
+  orig = get g_src_len 0
+  if lt len g_zchk add orig 2
+    r = enlarge g_zchk add orig 2
+    if lt r 0
+      err_msg e_omz_chk
+      exit 3
+    end
+  end
+  zn = get g_zlen 0
+  if lt zn 8
+    err_msg e_omz_chk
+    exit 3
+  end
+  zp = ulong 8
+  op = ulong 0
+  while lt zp zn bound 33554432
+    b = get g_zbuf zp
+    zp = add zp 1
+    if lt b 127
+      if ge op orig
+        err_msg e_omz_chk
+        exit 3
+      end
+      put g_zchk op b
+      op = add op 1
+    else
+      if eq b 127
+        if or gt add zp 2 zn ge op orig
+          err_msg e_omz_chk
+          exit 3
+        end
+        hi = sub ulong get g_zbuf zp 64
+        lo = sub ulong get g_zbuf add zp 1 64
+        zp = add zp 2
+        put g_zchk op uchar or shl hi 4 lo
+        op = add op 1
+      else
+        ml = ulong 0
+        ds = ulong 0
+        if lt b 192
+          if ge zp zn
+            err_msg e_omz_chk
+            exit 3
+          end
+          b1 = get g_zbuf zp
+          zp = add zp 1
+          ml = add 3 and shr ulong b 3 7
+          ds = add 1 or shl and ulong b 7 7 and ulong b1 127
+        else
+          if gt add zp 2 zn
+            err_msg e_omz_chk
+            exit 3
+          end
+          b1 = get g_zbuf zp
+          b2 = get g_zbuf add zp 1
+          zp = add zp 2
+          ml = add 4 and ulong b 63
+          ds = add 1 or shl and ulong b1 127 7 and ulong b2 127
+        end
+        if or eq ds 0 or gt ds op gt add op ml orig
+          err_msg e_omz_chk
+          exit 3
+        end
+        s0 = sub op ds
+        for k ulong ml bound 128
+          put g_zchk add op k get g_zchk add s0 k
+        end
+        op = add op ml
+      end
+    end
+  end
+  if ne op orig
+    err_msg e_omz_chk
+    exit 3
+  end
+  for i ulong orig bound 33554432
+    if ne get g_zchk i get g_src i
+      err_msg e_omz_chk
+      exit 3
+    end
+  end
+end
+
+fn embed_zbytes to void
+  out_push 32
+  out_push 34
+  for j ulong get g_zlen 0 bound 1000000000
+    c = get g_zbuf j
+    if or eq c 34 eq c 92
+      out_push 92
+    end
+    if eq c 10
+      out_push 92
+      out_push 110
+      continue
+    end
+    if eq c 9
+      out_push 92
+      out_push 116
+      continue
+    end
+    if and lt c 32 ne c 13
+      err_msg e_omz_chk
+      exit 3
+    end
+    out_push c
+  end
+  out_push 34
+  out_push 10
+end
+
+fn src_starts_omz1 to bool
+  if lt get g_src_len 0 4
+    ret false
+  end
+  if ne get g_src 0 79
+    ret false
+  end
+  if ne get g_src 1 77
+    ret false
+  end
+  if ne get g_src 2 90
+    ret false
+  end
+  ret eq get g_src 3 49
+end
+
+fn embed_zunit off ulong size ulong force_z bool to void
+  if or eq size 0 gt size 63
+    err_msg e_bad_man
+    exit 3
+  end
+  if not is_id_start get g_man off
+    err_msg e_bad_man
+    exit 3
+  end
+  out_push_txt t_text_decl
+  for i ulong size bound 63
+    b = get g_man add off i
+    if not is_id_cont b
+      err_msg e_bad_man
+      exit 3
+    end
+    out_push b
+  end
+  omz_compress
+  omz_verify_roundtrip
+  if or force_z or lt get g_zlen 0 get g_src_len 0 src_starts_omz1
+    embed_zbytes
+  else
+    embed_bytes
+  end
+end
+
 note source:NAME stores a reviewed source unit as a literal in the compiler.
 note Preserve the original bytes so later stages can emit ordinary programs
 note without reading installation paths or invoking another process.
@@ -1443,6 +1958,10 @@ fn embed_unit off ulong size ulong to void
     end
     out_push b
   end
+  embed_bytes
+end
+
+fn embed_bytes to void
   out_push 32
   out_push 34
   for j ulong get g_src_len 0 bound 1000000000
@@ -1469,6 +1988,70 @@ fn embed_unit off ulong size ulong to void
   end
   out_push 34
   out_push 10
+end
+
+note One manifest row per public example asset. Generate both lookup and
+note listing from the same basename. Duplicate symbols fail compilation.
+fn sample_symbol prefix view uchar * a ulong e ulong to void
+  out_push_txt prefix
+  for i ulong sub e a
+    c = get g_man add a i
+    if eq c 46
+      c = uchar 95
+    end
+    if not is_id_cont c
+      err_msg e_bad_man
+      exit 3
+    end
+    out_push c
+  end
+end
+
+fn embed_sample p ulong n ulong to void
+  a = p
+  e = add p n
+  for i ulong n
+    if eq get g_man add p i 47
+      a = add add p i 1
+    end
+  end
+  k = len g_samples
+  grew = enlarge g_samples add k 2
+  if or eq a e lt grew 0
+    err_msg e_bad_man
+    exit 3
+  end
+  put g_samples k a
+  put g_samples add k 1 e
+  out_push_txt t_text_decl
+  sample_symbol t_sample_name a e
+  out_push 32
+  out_push 34
+  for j ulong sub e a
+    out_push get g_man add a j
+  end
+  out_push 34
+  out_push 10
+  out_push_txt t_text_decl
+  sample_symbol t_sample_body a e
+  embed_bytes
+end
+
+fn sample_index to void
+  if eq len g_samples 0
+    ret
+  end
+  out_push_txt t_sample_list
+  for i ulong div len g_samples 2 bound CATALOG_ADDRESSABLE
+    a = get g_samples mul i 2
+    e = get g_samples add mul i 2 1
+    out_push_txt t_sample_call
+    sample_symbol t_sample_name a e
+    out_push 32
+    sample_symbol t_sample_body a e
+    out_push 10
+  end
+  out_push_txt t_cat_end
 end
 
 note Inspect the same bytes we are about to compose, before source literal
@@ -1498,8 +2081,8 @@ fn release_mit_ok off ulong size ulong to bool
       end
     end
     if ne count 0
-      note Explicit target must be first for standalone macOS OM-2 sources.
-      if and eq start 0 src_eq start count t_mac_header
+      note Explicit target must be first for standalone target-pinned OM-2/OM-1 sources.
+      if and eq start 0 or src_eq start count t_mac_header or src_eq start count t_mac_short or src_eq start count t_x86e_header src_eq start count t_a64e_header
         p = add p 1
         continue
       end
@@ -1510,6 +2093,22 @@ fn release_mit_ok off ulong size ulong to bool
     p = add p 1
   end
   ret false
+end
+
+fn tgt_is pat view uchar * to bool
+  if eq get g_has_tgt 0 0
+    ret false
+  end
+  tl = get g_tgt_len 0
+  if ne tl len pat
+    ret false
+  end
+  for i ulong tl bound 64
+    if ne get g_tgt i get pat i
+      ret false
+    end
+  end
+  ret true
 end
 
 fn run_manifest to int
@@ -1578,6 +2177,31 @@ fn run_manifest to int
     if man_eq m0 ml t_mode_raw
       mode = ulong 0
     end
+    if man_eq m0 ml t_mode_catalog
+      mode = ulong 8
+    end
+    if man_eq m0 ml t_mode_example
+      mode = ulong 9
+    end
+    if or man_eq m0 ml t_mode_linuxonly man_eq m0 ml t_mode_nonlinux
+      u_linux = or eq get g_has_tgt 0 0 or tgt_is t_tgt_a64linux tgt_is t_tgt_x86linux
+      if ne u_linux man_eq m0 ml t_mode_linuxonly
+        continue
+      end
+      mode = ulong 0
+    end
+    if man_eq m0 ml t_mode_a64only
+      if not or eq get g_has_tgt 0 0 tgt_is t_tgt_a64linux
+        continue
+      end
+      mode = ulong 0
+    end
+    if man_eq m0 ml t_mode_elsehost
+      if or eq get g_has_tgt 0 0 tgt_is t_tgt_a64linux
+        continue
+      end
+      mode = ulong 0
+    end
     if man_eq m0 ml t_mode_tile
       mode = ulong 2
     end
@@ -1594,6 +2218,25 @@ fn run_manifest to int
       if man_eq m0 len t_mode_source t_mode_source
         mode = ulong 7
       end
+    end
+    if gt ml len t_mode_zsource
+      if man_eq m0 len t_mode_zsource t_mode_zsource
+        mode = ulong 14
+      end
+    end
+    if gt ml len t_mode_zasset
+      if man_eq m0 len t_mode_zasset t_mode_zasset
+        mode = ulong 15
+      end
+    end
+    if man_eq m0 ml t_mode_ag_lx
+      mode = ulong 11
+    end
+    if man_eq m0 ml t_mode_ag_mc
+      mode = ulong 12
+    end
+    if man_eq m0 ml t_mode_ag_ef
+      mode = ulong 13
     end
     if eq mode 99
       err_msg e_bad_man
@@ -1648,13 +2291,53 @@ fn run_manifest to int
     if eq get g_unit_cnt 0 0
       emit_header or host eq mode 3
     end
+    if eq mode 9
+      embed_sample p0 pl
+      put g_unit_cnt 0 add get g_unit_cnt 0 1
+      continue
+    end
     if eq mode 7
       embed_unit add m0 len t_mode_source sub ml len t_mode_source
     else
-      process_unit mode
+      if eq mode 14
+        embed_zunit add m0 len t_mode_zsource sub ml len t_mode_zsource false
+      else
+        if eq mode 15
+          embed_zunit add m0 len t_mode_zasset sub ml len t_mode_zasset true
+        else
+      if eq mode 11
+        if or eq get g_has_tgt 0 0 tgt_is t_tgt_a64linux
+          out_push_txt t_ua_arch_1
+          process_unit 0
+        else
+          if tgt_is t_tgt_x86linux
+            out_push_txt t_ua_arch_2
+            process_unit 0
+          end
+        end
+      else
+        if eq mode 12
+          if tgt_is t_tgt_a64macos
+            out_push_txt t_ua_arch_3
+            process_unit 0
+          end
+        else
+          if eq mode 13
+            if ne get g_firmware 0 0
+              out_push_txt t_ua_arch_0
+              process_unit 0
+            end
+          else
+            process_unit mode
+          end
+        end
+      end
+        end
+      end
     end
     put g_unit_cnt 0 add get g_unit_cnt 0 1
   end
+  sample_index
   if eq get g_unit_cnt 0 0
     err_msg e_empty_man
     ret 3

@@ -1,0 +1,585 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note seed/omc/uni/uni_omz.om: Pure Seeded OM-2 OMZ1 lossless decompressor, asset emitter,
+note and in-memory SPARK.EFI word-boundary namespacer for Unified Rung-6 omc.
+note Library unit (no om2 header, no fn main; all symbols prefixed uomz_ / UOMZ_, locals z_*).
+
+global uomz_buf uchar *
+global uomz_len ulong 1
+global uomz_st ulong 4
+
+text uomz_e_bad "omc: corrupt embedded OMZ1 payload\n"
+text uomz_t_decl "text "
+text uomz_t_open " \""
+text uomz_t_close "\"\n"
+text uomz_t_note "note"
+text uomz_t_om2 "om2"
+text uomz_t_a64l "target a64linux"
+text uomz_t_a64m "target a64macos"
+text uomz_t_x86l "target x86linux"
+text uomz_t_a64e "target a64efi"
+text uomz_t_x86e "target x86efi"
+text uomz_t_mac "target macos"
+text uomz_t_exp "export fn "
+text uomz_t_sc_emb "text sc_emb_"
+text uomz_t_sa_emb "text sa_emb_"
+
+note SPARK.EFI word-boundary namespacing tokens (matching seed/build/sparkefi.om exact set)
+text uomz_w_rb "rb"
+text uomz_w_ctl "ctl"
+text uomz_w_imm "imm"
+text uomz_w_arg "arg"
+text uomz_w_av "av"
+text uomz_w_cw "cw"
+text uomz_w_nv "nv"
+text uomz_w_ob "ob"
+text uomz_w_at "at"
+text uomz_w_rs "rs"
+text uomz_r_cge_rb "cge_rb"
+text uomz_r_cge_ctl "cge_ctl"
+text uomz_r_cge_imm "cge_imm"
+text uomz_r_cge_arg "cge_arg"
+text uomz_r_cge_av "cge_av"
+text uomz_r_cge_cw "cge_cw"
+text uomz_r_cge_nv "cge_nv"
+text uomz_r_cge_ob "cge_ob"
+text uomz_r_cge_pos "cge_pos"
+text uomz_r_cgd_rs "cgd_rs"
+text uomz_r_bwe_rb "bwe_rb"
+text uomz_r_bwe_ctl "bwe_ctl"
+
+fn uomz_ens z_need ulong to void
+  z_cur = len uomz_buf
+  if ge z_cur z_need
+    ret
+  end
+  z_nc = z_cur
+  if eq z_nc 0
+    z_nc = ulong 65536
+  end
+  while lt z_nc z_need bound 64
+    z_nc = mul z_nc 2
+  end
+  z_r = enlarge uomz_buf z_nc
+  if lt z_r 0
+    z_w = write 2 uomz_e_bad 0 len uomz_e_bad
+    exit 3
+  end
+end
+
+fn uomz_is_z z_s view uchar * to bool
+  if lt len z_s 8
+    ret false
+  end
+  if ne get z_s 0 79
+    ret false
+  end
+  if ne get z_s 1 77
+    ret false
+  end
+  if ne get z_s 2 90
+    ret false
+  end
+  ret eq get z_s 3 49
+end
+
+fn uomz_fail to void
+  z_w = write 2 uomz_e_bad 0 len uomz_e_bad
+  exit 3
+end
+
+fn uomz_decode_orig z_s view uchar * to ulong
+  z_b4 = get z_s 4
+  z_b5 = get z_s 5
+  z_b6 = get z_s 6
+  z_b7 = get z_s 7
+  if or lt z_b4 128 or lt z_b5 128 or lt z_b6 128 lt z_b7 128
+    uomz_fail
+  end
+  z_n = shl and ulong z_b4 127 21
+  z_n = or z_n shl and ulong z_b5 127 14
+  z_n = or z_n shl and ulong z_b6 127 7
+  ret or z_n and ulong z_b7 127
+end
+
+fn uomz_copy_match z_out ulong z_dist ulong z_mlen ulong z_orig ulong to ulong
+  if or eq z_dist 0 gt z_dist z_out
+    uomz_fail
+  end
+  if gt add z_out z_mlen z_orig
+    uomz_fail
+  end
+  z_src = sub z_out z_dist
+  for z_k ulong z_mlen bound 128
+    put uomz_buf add z_out z_k get uomz_buf add z_src z_k
+  end
+  ret add z_out z_mlen
+end
+
+fn uomz_dec_esc z_s view uchar * z_p ulong z_out ulong to ulong
+  z_n = get uomz_st 0
+  z_orig = get uomz_st 1
+  if or gt add z_p 2 z_n ge z_out z_orig
+    uomz_fail
+  end
+  z_hi = get z_s z_p
+  z_lo = get z_s add z_p 1
+  if or lt z_hi 64 or gt z_hi 79 or lt z_lo 64 gt z_lo 79
+    uomz_fail
+  end
+  put uomz_buf z_out uchar or shl sub ulong z_hi 64 4 sub ulong z_lo 64
+  ret add z_out 1
+end
+
+fn uomz_dec_short z_s view uchar * z_b uchar z_p ulong z_out ulong to ulong
+  if ge z_p get uomz_st 0
+    uomz_fail
+  end
+  z_b1 = get z_s z_p
+  if lt z_b1 128
+    uomz_fail
+  end
+  z_ml = add 3 and shr ulong z_b 3 7
+  z_ds = add 1 or shl and ulong z_b 7 7 and ulong z_b1 127
+  ret uomz_copy_match z_out z_ds z_ml get uomz_st 1
+end
+
+fn uomz_dec_long z_s view uchar * z_b uchar z_p ulong z_out ulong to ulong
+  if gt add z_p 2 get uomz_st 0
+    uomz_fail
+  end
+  z_b1 = get z_s z_p
+  z_b2 = get z_s add z_p 1
+  if or lt z_b1 128 lt z_b2 128
+    uomz_fail
+  end
+  z_ml = add 4 and ulong z_b 63
+  z_ds = add 1 or shl and ulong z_b1 127 7 and ulong z_b2 127
+  ret uomz_copy_match z_out z_ds z_ml get uomz_st 1
+end
+
+fn uomz_decode z_s view uchar * to ulong
+  if not uomz_is_z z_s
+    z_raw = len z_s
+    uomz_ens add z_raw 2
+    for z_i ulong z_raw bound 33554432
+      put uomz_buf z_i get z_s z_i
+    end
+    put uomz_len 0 z_raw
+    ret z_raw
+  end
+  z_orig = uomz_decode_orig z_s
+  uomz_ens add z_orig 2
+  z_n = len z_s
+  put uomz_st 0 z_n
+  put uomz_st 1 z_orig
+  z_p = ulong 8
+  z_out = ulong 0
+  while lt z_p z_n bound 33554432
+    z_b = get z_s z_p
+    z_p = add z_p 1
+    if lt z_b 127
+      if ge z_out z_orig
+        uomz_fail
+      end
+      put uomz_buf z_out z_b
+      z_out = add z_out 1
+    else
+      if eq z_b 127
+        z_out = uomz_dec_esc z_s z_p z_out
+        z_p = add z_p 2
+      else
+        if lt z_b 192
+          z_out = uomz_dec_short z_s z_b z_p z_out
+          z_p = add z_p 1
+        else
+          z_out = uomz_dec_long z_s z_b z_p z_out
+          z_p = add z_p 2
+        end
+      end
+    end
+  end
+  if ne z_out z_orig
+    uomz_fail
+  end
+  put uomz_len 0 z_out
+  ret z_out
+end
+
+fn uomz_buf_line_eq z_a ulong z_b ulong z_pat view uchar * to bool
+  if ne sub z_b z_a len z_pat
+    ret false
+  end
+  for z_i ulong len z_pat bound 64
+    if ne get uomz_buf add z_a z_i get z_pat z_i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn uomz_buf_is_bare_om2 z_ls ulong z_le ulong to bool
+  z_a = z_ls
+  while lt z_a z_le bound 1000000
+    z_c = get uomz_buf z_a
+    if or eq z_c 32 eq z_c 9
+      z_a = add z_a 1
+    else
+      break
+    end
+  end
+  z_b = z_le
+  while gt z_b z_a bound 1000000
+    z_c2 = get uomz_buf sub z_b 1
+    if or eq z_c2 32 or eq z_c2 9 eq z_c2 13
+      z_b = sub z_b 1
+    else
+      break
+    end
+  end
+  if uomz_buf_line_eq z_a z_b uomz_t_om2
+    ret true
+  end
+  if or uomz_buf_line_eq z_a z_b uomz_t_a64l or uomz_buf_line_eq z_a z_b uomz_t_a64m uomz_buf_line_eq z_a z_b uomz_t_mac
+    ret true
+  end
+  if or uomz_buf_line_eq z_a z_b uomz_t_x86l or uomz_buf_line_eq z_a z_b uomz_t_a64e uomz_buf_line_eq z_a z_b uomz_t_x86e
+    ret true
+  end
+  ret false
+end
+
+fn uomz_buf_starts_export z_ls ulong z_le ulong to bool
+  if lt sub z_le z_ls len uomz_t_exp
+    ret false
+  end
+  for z_i ulong len uomz_t_exp bound 16
+    if ne get uomz_buf add z_ls z_i get uomz_t_exp z_i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn uomz_push_buf_raw z_n ulong to void
+  if eq z_n 0
+    ret
+  end
+  z_dst = get ud_st 1
+  ud_ens_out add z_dst add z_n 2
+  for z_i ulong z_n bound 33554432
+    put ud_out add z_dst z_i get uomz_buf z_i
+  end
+  z_dst = add z_dst z_n
+  if ne get ud_out sub z_dst 1 10
+    put ud_out z_dst 10
+    z_dst = add z_dst 1
+  end
+  put ud_st 1 z_dst
+end
+
+fn uomz_push_buf_om2_span z_start ulong z_n ulong z_strip_exp bool to void
+  if ge z_start z_n
+    ret
+  end
+  z_dst = get ud_st 1
+  ud_ens_out add z_dst add sub z_n z_start 2
+  z_p = z_start
+  while lt z_p z_n bound 33554432
+    z_ls = z_p
+    while lt z_p z_n bound 33554432
+      if eq get uomz_buf z_p 10
+        break
+      end
+      z_p = add z_p 1
+    end
+    z_le = z_p
+    z_nx = z_p
+    if lt z_nx z_n
+      z_nx = add z_nx 1
+    end
+    if not uomz_buf_is_bare_om2 z_ls z_le
+      z_k = z_ls
+      if and z_strip_exp uomz_buf_starts_export z_ls z_le
+        z_k = add z_ls 7
+      end
+      while lt z_k z_nx bound 33554432
+        put ud_out z_dst get uomz_buf z_k
+        z_dst = add z_dst 1
+        z_k = add z_k 1
+      end
+    end
+    z_p = z_nx
+  end
+  if gt z_dst 0
+    if ne get ud_out sub z_dst 1 10
+      put ud_out z_dst 10
+      z_dst = add z_dst 1
+    end
+  end
+  put ud_st 1 z_dst
+end
+
+fn uomz_buf_line_starts z_ls ulong z_le ulong z_pfx view uchar * to bool
+  z_pl = len z_pfx
+  if lt sub z_le z_ls z_pl
+    ret false
+  end
+  for z_i ulong z_pl bound 32
+    if ne get uomz_buf add z_ls z_i get z_pfx z_i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn uomz_push_om2_skip_emb z_s view uchar * z_pfx view uchar * to void
+  z_n = uomz_decode z_s
+  z_dst = get ud_st 1
+  ud_ens_out add z_dst add z_n 2
+  z_p = ulong 0
+  while lt z_p z_n bound 33554432
+    z_ls = z_p
+    while lt z_p z_n bound 33554432
+      if eq get uomz_buf z_p 10
+        break
+      end
+      z_p = add z_p 1
+    end
+    z_le = z_p
+    z_nx = z_p
+    if lt z_nx z_n
+      z_nx = add z_nx 1
+    end
+    if and not uomz_buf_is_bare_om2 z_ls z_le not uomz_buf_line_starts z_ls z_le z_pfx
+      z_k = z_ls
+      while lt z_k z_nx bound 33554432
+        put ud_out z_dst get uomz_buf z_k
+        z_dst = add z_dst 1
+        z_k = add z_k 1
+      end
+    end
+    z_p = z_nx
+  end
+  if gt z_dst 0
+    if ne get ud_out sub z_dst 1 10
+      put ud_out z_dst 10
+      z_dst = add z_dst 1
+    end
+  end
+  put ud_st 1 z_dst
+end
+
+note Emit a compressed asset as an OM-2 text declaration in ud_out: text <name> "<escaped>"\n
+fn uomz_emit_text_decl z_name view uchar * z_blob view uchar * to void
+  z_n = uomz_decode z_blob
+  ud_out_push_text uomz_t_decl
+  ud_out_push_text z_name
+  ud_out_push_text uomz_t_open
+  z_dst = get ud_st 1
+  ud_ens_out add z_dst add mul z_n 2 8
+  for z_i ulong z_n bound 33554432
+    z_c = get uomz_buf z_i
+    if eq z_c 10
+      put ud_out z_dst 92
+      put ud_out add z_dst 1 110
+      z_dst = add z_dst 2
+    else
+      if eq z_c 9
+        put ud_out z_dst 92
+        put ud_out add z_dst 1 116
+        z_dst = add z_dst 2
+      else
+        if or eq z_c 34 eq z_c 92
+          put ud_out z_dst 92
+          put ud_out add z_dst 1 z_c
+          z_dst = add z_dst 2
+        else
+          put ud_out z_dst z_c
+          z_dst = add z_dst 1
+        end
+      end
+    end
+  end
+  put ud_st 1 z_dst
+  ud_out_push_text uomz_t_close
+end
+
+note SPARK.EFI word-boundary namespacing (exact match to seed/build/sparkefi.om modes 1/2/3)
+fn uomz_is_word z_c uchar to bool
+  if and ge z_c 48 le z_c 57
+    ret true
+  end
+  if and ge z_c 65 le z_c 90
+    ret true
+  end
+  if and ge z_c 97 le z_c 122
+    ret true
+  end
+  ret eq z_c 95
+end
+
+fn uomz_line_is_note z_ls ulong z_le ulong to bool
+  z_p = z_ls
+  while lt z_p z_le bound 1000000
+    z_c = get uomz_buf z_p
+    if or eq z_c 32 eq z_c 9
+      z_p = add z_p 1
+    else
+      break
+    end
+  end
+  if lt sub z_le z_p 4
+    ret false
+  end
+  if not uomz_buf_line_eq z_p add z_p 4 uomz_t_note
+    ret false
+  end
+  if eq add z_p 4 z_le
+    ret true
+  end
+  z_nx = get uomz_buf add z_p 4
+  ret or eq z_nx 32 or eq z_nx 9 eq z_nx 13
+end
+
+fn uomz_emit_spark_tok z_mode ulong z_a ulong z_b ulong to void
+  if eq z_mode 1
+    if uomz_buf_line_eq z_a z_b uomz_w_rb
+      ud_out_push_text uomz_r_cge_rb
+      ret
+    end
+    if uomz_buf_line_eq z_a z_b uomz_w_ctl
+      ud_out_push_text uomz_r_cge_ctl
+      ret
+    end
+    if uomz_buf_line_eq z_a z_b uomz_w_imm
+      ud_out_push_text uomz_r_cge_imm
+      ret
+    end
+    if uomz_buf_line_eq z_a z_b uomz_w_arg
+      ud_out_push_text uomz_r_cge_arg
+      ret
+    end
+    if uomz_buf_line_eq z_a z_b uomz_w_av
+      ud_out_push_text uomz_r_cge_av
+      ret
+    end
+    if uomz_buf_line_eq z_a z_b uomz_w_cw
+      ud_out_push_text uomz_r_cge_cw
+      ret
+    end
+    if uomz_buf_line_eq z_a z_b uomz_w_nv
+      ud_out_push_text uomz_r_cge_nv
+      ret
+    end
+    if uomz_buf_line_eq z_a z_b uomz_w_ob
+      ud_out_push_text uomz_r_cge_ob
+      ret
+    end
+    if uomz_buf_line_eq z_a z_b uomz_w_at
+      ud_out_push_text uomz_r_cge_pos
+      ret
+    end
+  end
+  if eq z_mode 2
+    if uomz_buf_line_eq z_a z_b uomz_w_av
+      ud_out_push_text uomz_r_cge_av
+      ret
+    end
+    if uomz_buf_line_eq z_a z_b uomz_w_cw
+      ud_out_push_text uomz_r_cge_cw
+      ret
+    end
+    if uomz_buf_line_eq z_a z_b uomz_w_nv
+      ud_out_push_text uomz_r_cge_nv
+      ret
+    end
+    if uomz_buf_line_eq z_a z_b uomz_w_ob
+      ud_out_push_text uomz_r_cge_ob
+      ret
+    end
+    if uomz_buf_line_eq z_a z_b uomz_w_arg
+      ud_out_push_text uomz_r_cge_arg
+      ret
+    end
+    if uomz_buf_line_eq z_a z_b uomz_w_rs
+      ud_out_push_text uomz_r_cgd_rs
+      ret
+    end
+  end
+  if eq z_mode 3
+    if uomz_buf_line_eq z_a z_b uomz_w_rb
+      ud_out_push_text uomz_r_bwe_rb
+      ret
+    end
+    if uomz_buf_line_eq z_a z_b uomz_w_ctl
+      ud_out_push_text uomz_r_bwe_ctl
+      ret
+    end
+  end
+  z_dst = get ud_st 1
+  z_len = sub z_b z_a
+  ud_ens_out add z_dst z_len
+  for z_i ulong z_len bound 1000000
+    put ud_out add z_dst z_i get uomz_buf add z_a z_i
+  end
+  put ud_st 1 add z_dst z_len
+end
+
+fn uomz_spark_emit_line z_mode ulong z_ls ulong z_le ulong z_nx ulong to void
+  if uomz_line_is_note z_ls z_le
+    z_dst = get ud_st 1
+    z_ln = sub z_nx z_ls
+    ud_ens_out add z_dst z_ln
+    for z_k ulong z_ln bound 1000000
+      put ud_out add z_dst z_k get uomz_buf add z_ls z_k
+    end
+    put ud_st 1 add z_dst z_ln
+    ret
+  end
+  z_q = z_ls
+  while lt z_q z_nx bound 1000000
+    if uomz_is_word get uomz_buf z_q
+      z_w0 = z_q
+      while lt z_q z_nx bound 1000000
+        if not uomz_is_word get uomz_buf z_q
+          break
+        end
+        z_q = add z_q 1
+      end
+      uomz_emit_spark_tok z_mode z_w0 z_q
+    else
+      ud_out_push_byte get uomz_buf z_q
+      z_q = add z_q 1
+    end
+  end
+end
+
+fn uomz_push_spark_xform z_s view uchar * z_mode ulong to void
+  z_n = uomz_decode z_s
+  z_p = ulong 0
+  while lt z_p z_n bound 33554432
+    z_ls = z_p
+    while lt z_p z_n bound 33554432
+      if eq get uomz_buf z_p 10
+        break
+      end
+      z_p = add z_p 1
+    end
+    z_le = z_p
+    z_nx = z_p
+    if lt z_nx z_n
+      z_nx = add z_nx 1
+    end
+    if not uomz_buf_is_bare_om2 z_ls z_le
+      uomz_spark_emit_line z_mode z_ls z_le z_nx
+    end
+    z_p = z_nx
+  end
+  z_end = get ud_st 1
+  if gt z_end 0
+    if ne get ud_out sub z_end 1 10
+      ud_out_push_byte 10
+    end
+  end
+end

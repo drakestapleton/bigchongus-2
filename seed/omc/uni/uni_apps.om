@@ -81,11 +81,6 @@ const UAPP_AMD_RDNA ulong 72
 const UAPP_CLR_VM ulong 73
 const UAPP_IP_SHIELD ulong 74
 const UAPP_WE_THE_USERS ulong 75
-const UAPP_OH_FIREWALL ulong 76
-const UAPP_OH_CONST_GATE ulong 77
-const UAPP_OH_TRACE ulong 78
-const UAPP_OH_RELAY ulong 79
-const UAPP_OH_CLI ulong 80
 const UAPP_OMEGA_COMMONS ulong 81
 const UAPP_OMEGA_FHE ulong 82
 const UAPP_OMEGA_FHE_CHECK ulong 83
@@ -162,6 +157,13 @@ text uapp_n_release_gate "release-gate"
 text uapp_n_omega_router "omega-router"
 text uapp_n_zinga "zinga"
 text uapp_n_evidentia_v2 "evidentia-v2"
+text uapp_n_atlas "atlas"
+text uapp_e_atlas "omc: atlas requires a64linux or x86linux\n"
+text uapp_sym_line "  sym                 Symphony local coding assistant (Linux ARM64)\n"
+text uapp_sym_target "omc: Symphony requires a64linux\n"
+text uapp_n_omega_cg "omega-cg"
+text uapp_omega_cg_line "  omega-cg            rustc-codegen-omega Pure-OM-2 backend (a64linux, a64macos)\n"
+text uapp_e_omega_cg "omc: omega-cg requires a64linux or a64macos\n"
 text uapp_n_fw_server "fleet-watch-server"
 text uapp_n_fw_agent "fleet-watch-agent"
 text uapp_n_fw_keygen "fleet-watch-keygen"
@@ -191,11 +193,6 @@ text uapp_fp8_pfx "text rd_fp8_table \""
 text uapp_i4_pfx "text rd_i4_table \""
 text uapp_n_ip_shield "ip-shield"
 text uapp_n_we_the_users "we-the-users"
-text uapp_n_oh_firewall "open-humanity-firewall"
-text uapp_n_oh_const_gate "open-humanity-const-gate"
-text uapp_n_oh_trace "open-humanity-trace"
-text uapp_n_oh_relay "open-humanity-relay"
-text uapp_n_oh_cli "open-humanity-cli"
 text uapp_n_omega_commons "omega-commons"
 text uapp_n_omega_fhe "omega-fhe"
 text uapp_n_omega_fhe_check "omega-fhe-check"
@@ -225,7 +222,7 @@ text uapp_t_a64e "target a64efi"
 text uapp_t_x86e "target x86efi"
 text uapp_exp_fn "export fn "
 
-text uapp_catalog "Embedded Pure Seeded Omega apps, drivers, and tools (omc --build-app <name> [--target <arch>] [--out <path>]):\n\nDirect VFIO/GSP Driver (Blackwell GB10):\n  spark-iort-audit    Inspect ACPI IORT SMMU mappings for GB10 VFIO readiness\n  spark-iort-patch    Generate patched ACPI IORT table for direct VFIO/GSP mode\n  spark-bar0-ident    Identify GB10 PCIe BAR0 chip and architecture registers\n  spark-vfio-probe    Probe GB10 VFIO group, IOMMU container, and BAR0 visibility\n  spark-vfio-boot     Boot NVIDIA GB10 GSP firmware directly over VFIO\n  spark-vfio-compute  Execute direct VFIO/GSP SM121 compute dispatches on GB10\n\nOmega Diffusion (Image + HyperLoRA + Cinema Video + 48 kHz Sound):\n  diffusion-gb10      SDXL + HyperLoRA native Blackwell GB10 SM121 worker\n  diffusion-av        LTX-2.3 Cinema Video + OMAV01 60fps + 48 kHz BigVGAN v2 GB10 worker\n  diffusion-cpu       Portable CPU SDXL + HyperLoRA worker (NEON a64 / SSE2 x86)\n  omav-tool           OMAV01 60fps video/audio mux, interpolate, and Merkle verify CLI\n  diffusion-parity    19-kernel SM121 static auditor and GB10 parity qualification CLI\n\nNative Blackwell GB10 LLM Engine:\n  llm-gb10            Native SM121 Qwen4 / NVFP4 / Bonsai / Arboris LLM engine\n\nGPU Developer Tools:\n  gpu-prof            GPU launch stamp word emitter and roofline profiler\n  gpu-omtrace         Compile and runtime OTR1 / Chrome / OTLP trace tool\n  gpu-tilelab         Deterministic TileLab schedule replay driver\n  gpu-dagsim          Offline OEV1 resource-DAG schedule simulator\n\nPure Seeded Omega CUDA Shared-Library Emitters:\n  libcuda-emit        Emit AArch64 libcuda.so.1 CUDA 13.0 Driver API shared library\n  libcudart-emit      Emit AArch64 libcudart.so.13 CUDA Runtime API shared library\n  libcublas-emit      Emit AArch64 libcublas.so.13 BLAS API shared library\n  libcublaslt-emit    Emit AArch64 libcublasLt.so.13 matmul heuristic shared library\n\nStandalone IR, VM, Poly-Silicon & OpenXLA Tools:\n  rv64-sim            Standalone RISC-V 64 (RV64IM) ELF64 validator and simulator\n  oxir-check          Independent OXIR v1 (OXIR01) wire verifier and SEMANTIC_ID CLI\n  pjrt-x86-emit       Emit x86-64 libomega_pjrt.so OpenXLA PJRT C API shared library\n  ommp-morph          OMMP01 Poly-Silicon Chameleon packer, verifier, and runtime morpher\n\nMulti-Vendor GPU & Portable Compute (AMD KFD, Intel Xe2/Xe3, Khronos SPIR-V/OpenCL):\n  amd-rdna            AMD gfx1201 host replay, capacity planner and direct Linux KFD qualification\n  amd-kfd-launch      AMD Instinct gfx942 /dev/kfd HSA AQL compute launcher\n  amd-serve           AMD Instinct gfx942 OpenAI HTTP/SSE inference server\n  intel-xe-launch     Intel Arc Xe2 (bmg/lnl) drm/xe compute launcher\n  intel-xe3-launch    Intel Panther Lake Xe3 (ptl) drm/xe compute launcher\n  spirv-val           Khronos SPIR-V binary structural and capability validator\n  spirv-run           Khronos SPIR-V compute executor and OpenCL 2.1 ICD linker\n  multi-vendor-qual   Multi-vendor PCI, KFD, DRM, and OpenCL host probe CLI\n\nBidirectional C, FFI & Shared-Library Bridge Tools:\n  bridge-shlib        Link Pure Seeded Omega export/extern objects into ELF64 .so shared libraries\n  bridge-native       Generate C, .h, Python, Rust, Zig, and Go FFI bindings from Omega machine code\n  bridge-toc          Translate bounded Pure Seeded Omega source units to portable C and Python\n\nMCP Servers, Harness & Verification Tools:\n  omega-mcp             Sandboxed Omega JSON-RPC MCP server with embedded reference and hot-reload\n  agent-maintenance-mcp Agent maintenance and board state MCP server\n  agent-qa-mcp          Agent Q&A knowledge MCP server\n  astra-cortex-mcp      Read-only Astra Cortex semantic store MCP server\n  harness-guard         Omega execution guard enforcing safety, UEFI, and timeout policies\n  harness-law           Omega law gate and policy checker\n  harness-pulse         Live breadcrumb and workspace state pulse reporter\n  harness-lint          2026-11-28 audit floor and receipt linter CLI\n  harness-cli           Canonical Omega agent harness CLI\n  omega-inspector       Static .om hazard scanner, causal trace auditor, and OMSC01 verifier\n\nSovereign Infrastructure, Governance & Proofs:\n  aien-supervise        User-space AIEN service supervisor daemon and status CLI\n  aien-supervise-root   Root-privileged AIEN service supervisor helper\n  aegis-core            AEGIS admission DAG, heartbeat, policy, and signed journal engine\n  ipl                   Interplane native store, verification, grant, and landing CLI\n  ipl-landrec           Interplane landing record and ref-name validator\n  release-gate          Omega release governance manifest and checksum verifier\n  omega-router          Pure Seeded Omega multi-model HTTP/SSE serving router\n  zinga                 Bazinga verifiable state store, lattice sync, and crumb CLI\n  evidentia-v2          Standalone Evidentia OMEV02 proof verifier kernel\n  fleet-watch-server    Signed fleet telemetry ingestion and status server\n  fleet-watch-agent     Signed host telemetry agent for Linux and macOS\n  fleet-watch-keygen    RFC 8032 Ed25519 key generator and selftest CLI for Fleet Watch\n  fleet-watch-mirror    Local fleet telemetry mirror utility\n\nDroid Network, Telepathy Mesh & Freshness Droids:\n  droid-node            Encrypted OMDN01 droid mesh node (X25519 + Ed25519 + ChaCha20-Poly1305)\n  droid-relay           OMBG01 authenticated UDP droid relay with quarantine controls\n  droid-funnel          OMFN03 edge rate-limiting and replay-blocking funnel\n  droid-bazinga-bridge  Signed OMRC01/OMQT01 droid-to-Bazinga state bridge\n  telepathy-udp         Unprivileged UDP Omega Telepathy mesh transport\n  telepathy-l2          Layer-2 Ethernet Omega Telepathy mesh transport\n  droid-hub             Droid cockpit task store, coordinator, dispatcher, and HTTP hub\n  droid-compiler-fresh  Autonomous compiler freshness verification droid\n  droid-harness-fresh   Autonomous harness and skill freshness verification droid\n  droid-mcp-fresh       Autonomous MCP build, qualification, and atomic relative-symlink droid\n  droid-aegis-mirrors   Autonomous AEGIS mirror synchronization verification droid\n  droid-services-sites  Autonomous services and public site health verification droid\n  droid-workspace-fresh Autonomous workspace repository alignment verification droid\n  omega-stack-init      One-shot operational stack installer invoking omc --build-app profiles\n\nECMA-335 CIL / .NET Execution:\n  clr-vm                Pure Seeded OM-2 ECMA-335 PE32+/CLI verifier and Mini-CLR interpreter\n\nIndividual Privacy, We the Users, Open Humanity & Anti-IP-Harvesting:\n  ip-shield                 Offline We the Users privacy guide, OMIP01 Ed25519 prior-art sealing, OMIP-ENC1 encryption, AI crawler TDM init, and leak audit CLI\n  we-the-users              We the Users offline personal-data sovereignty guide and IP Shield CLI alias\n  open-humanity-firewall    Personal data firewall, identity quarantine, and OHCN01/OHTX01 consent CLI\n  open-humanity-const-gate  Constitutional gate, heritage verifier, and OHCS01 admission CLI\n  open-humanity-trace       Open Humanity UDP wire codec and AITR v1 signed trace receiver CLI\n  open-humanity-relay       Peer-help OHRL01 relay daemon and Ed25519/policy self-test CLI\n  open-humanity-cli         Open Humanity peer-help client with local firewall and encrypted store\n  omega-commons             Constitutional 18-clause spec, OMEV02 root, and We the Users attribution CLI\n  omega-fhe                 128-bit HES RLWE/BFV homomorphic encryption keygen, evaluator, and decrypt CLI\n  omega-fhe-check           Independent schoolbook 128-bit RLWE/BFV ciphertext and blind-run verifier\n  omega-zk                  Goldilocks Fp2 128-bit ZK-STARK/FRI prover, verifier, and container inspector\n  aien-provenance           Provenance SHA-256 digest, UUIDv4, license grant, and transition checker CLI\n  halo-zk-blind             Goldilocks Fp2 ZK-STARK blind Turing epoch credential prover and verifier\n  halo-pq-crypto            Post-quantum ML-KEM-1024+X25519, ML-DSA-65+Ed25519, and OMDH01 bridge CLI\n  halo-exit-server          Authenticated OMTN01/MUX encrypted exit server with Halo Gatekeeper and OMHC01 receipts\n  halo-exit-client          Authenticated SOCKS5 to OMTN01/MUX encrypted exit tunnel client\n\nNetwork Memory Lending Fabric (OMML01, WebDAV RAM-Drive, Linux NBD Swap, Hailo AI HAT+):\n  memlend-server      Pure-Omega multi-GB RAM lender daemon (OMML01 + WebDAV + NBD + Hailo probe)\n  memlend-cli         Portable OMML01 memory-lending client (a64linux, x86linux, a64macos Mach-O)\n  hailo-sovereign     Sovereign Pure-OM-2 Hailo-8/8L & Hailo-10H (8 GiB RAM) VDMA/ATR doctor & bridge\n\nNative archive tools:\n  omarc               Deduplicate and verify archives\n  omds                Pack and verify OMDS01 datasets\n  omkc                Build and verify OMK01 motif graphs\n"
+text uapp_catalog "Embedded Pure Seeded Omega apps, drivers, and tools (omc --build-app <name> [--target <arch>] [--out <path>]):\n\nDirect VFIO/GSP Driver (Blackwell GB10):\n  spark-iort-audit    Inspect ACPI IORT SMMU mappings for GB10 VFIO readiness\n  spark-iort-patch    Generate patched ACPI IORT table for direct VFIO/GSP mode\n  spark-bar0-ident    Identify GB10 PCIe BAR0 chip and architecture registers\n  spark-vfio-probe    Probe GB10 VFIO group, IOMMU container, and BAR0 visibility\n  spark-vfio-boot     Boot NVIDIA GB10 GSP firmware directly over VFIO\n  spark-vfio-compute  Execute direct VFIO/GSP SM121 compute dispatches on GB10\n\nOmega Diffusion (Image + HyperLoRA + Cinema Video + 48 kHz Sound):\n  diffusion-gb10      SDXL + HyperLoRA native Blackwell GB10 SM121 worker\n  diffusion-av        LTX-2.3 Cinema Video + OMAV01 60fps + 48 kHz BigVGAN v2 GB10 worker\n  diffusion-cpu       Portable CPU SDXL + HyperLoRA worker (NEON a64 / SSE2 x86)\n  omav-tool           OMAV01 60fps video/audio mux, interpolate, and Merkle verify CLI\n  diffusion-parity    19-kernel SM121 static auditor and GB10 parity qualification CLI\n\nNative Blackwell GB10 LLM Engine:\n  llm-gb10            Native SM121 Qwen4 / NVFP4 / Bonsai / Arboris LLM engine\n\nGPU Developer Tools:\n  gpu-prof            GPU launch stamp word emitter and roofline profiler\n  gpu-omtrace         Compile and runtime OTR1 / Chrome / OTLP trace tool\n  gpu-tilelab         Deterministic TileLab schedule replay driver\n  gpu-dagsim          Offline OEV1 resource-DAG schedule simulator\n\nPure Seeded Omega CUDA Shared-Library Emitters:\n  libcuda-emit        Emit AArch64 libcuda.so.1 CUDA 13.0 Driver API shared library\n  libcudart-emit      Emit AArch64 libcudart.so.13 CUDA Runtime API shared library\n  libcublas-emit      Emit AArch64 libcublas.so.13 BLAS API shared library\n  libcublaslt-emit    Emit AArch64 libcublasLt.so.13 matmul heuristic shared library\n\nStandalone IR, VM, Poly-Silicon & OpenXLA Tools:\n  rv64-sim            Standalone RISC-V 64 (RV64IM) ELF64 validator and simulator\n  oxir-check          Independent OXIR v1 (OXIR01) wire verifier and SEMANTIC_ID CLI\n  pjrt-x86-emit       Emit x86-64 libomega_pjrt.so OpenXLA PJRT C API shared library\n  ommp-morph          OMMP01 Poly-Silicon Chameleon packer, verifier, and runtime morpher\n\nMulti-Vendor GPU & Portable Compute (AMD KFD, Intel Xe2/Xe3, Khronos SPIR-V/OpenCL):\n  amd-rdna            AMD gfx1201 host replay, capacity planner and direct Linux KFD qualification\n  amd-kfd-launch      AMD Instinct gfx942 /dev/kfd HSA AQL compute launcher\n  amd-serve           AMD Instinct gfx942 OpenAI HTTP/SSE inference server\n  intel-xe-launch     Intel Arc Xe2 (bmg/lnl) drm/xe compute launcher\n  intel-xe3-launch    Intel Panther Lake Xe3 (ptl) drm/xe compute launcher\n  spirv-val           Khronos SPIR-V binary structural and capability validator\n  spirv-run           Khronos SPIR-V compute executor and OpenCL 2.1 ICD linker\n  multi-vendor-qual   Multi-vendor PCI, KFD, DRM, and OpenCL host probe CLI\n\nBidirectional C, FFI & Shared-Library Bridge Tools:\n  bridge-shlib        Link Pure Seeded Omega export/extern objects into ELF64 .so shared libraries\n  bridge-native       Generate C, .h, Python, Rust, Zig, and Go FFI bindings from Omega machine code\n  bridge-toc          Translate bounded Pure Seeded Omega source units to portable C and Python\n\nMCP Servers, Harness & Verification Tools:\n  omega-mcp             Sandboxed Omega JSON-RPC MCP server with embedded reference and hot-reload\n  agent-maintenance-mcp Agent maintenance and board state MCP server\n  agent-qa-mcp          Agent Q&A knowledge MCP server\n  astra-cortex-mcp      Read-only Astra Cortex semantic store MCP server\n  harness-guard         Omega execution guard enforcing safety, UEFI, and timeout policies\n  harness-law           Omega law gate and policy checker\n  harness-pulse         Live breadcrumb and workspace state pulse reporter\n  harness-lint          2026-11-28 audit floor and receipt linter CLI\n  harness-cli           Canonical Omega agent harness CLI\n  omega-inspector       Static .om hazard scanner, causal trace auditor, and OMSC01 verifier\n\nSovereign Infrastructure, Governance & Proofs:\n  aien-supervise        User-space AIEN service supervisor daemon and status CLI\n  aien-supervise-root   Root-privileged AIEN service supervisor helper\n  aegis-core            AEGIS admission DAG, heartbeat, policy, and signed journal engine\n  ipl                   Forge native store, verification, grant, and landing CLI\n  ipl-landrec           Forge landing record and ref-name validator\n  release-gate          Omega release governance manifest and checksum verifier\n  omega-router          Pure Seeded Omega multi-model HTTP/SSE serving router\n  zinga                 Bazinga verifiable state store, lattice sync, and crumb CLI\n  evidentia-v2          Standalone Evidentia OMEV02 proof verifier kernel\n  atlas                 Interactive fleet, droids and local GPU jobs (Linux)\n  fleet-watch-server    Signed fleet telemetry ingestion and status server\n  fleet-watch-agent     Signed host telemetry agent for Linux and macOS\n  fleet-watch-keygen    RFC 8032 Ed25519 key generator and selftest CLI for Fleet Watch\n  fleet-watch-mirror    Local fleet telemetry mirror utility\n\nDroid Network, Telepathy Mesh & Freshness Droids:\n  droid-node            Encrypted OMDN01 droid mesh node (X25519 + Ed25519 + ChaCha20-Poly1305)\n  droid-relay           OMBG01 authenticated UDP droid relay with quarantine controls\n  droid-funnel          OMFN03 edge rate-limiting and replay-blocking funnel\n  droid-bazinga-bridge  Signed OMRC01/OMQT01 droid-to-Bazinga state bridge\n  telepathy-udp         Unprivileged UDP Omega Telepathy mesh transport\n  telepathy-l2          Layer-2 Ethernet Omega Telepathy mesh transport\n  droid-hub             Droid cockpit task store, coordinator, dispatcher, and HTTP hub\n  droid-compiler-fresh  Autonomous compiler freshness verification droid\n  droid-harness-fresh   Autonomous harness and skill freshness verification droid\n  droid-mcp-fresh       Autonomous MCP build, qualification, and atomic relative-symlink droid\n  droid-aegis-mirrors   Autonomous AEGIS mirror synchronization verification droid\n  droid-services-sites  Autonomous services and public site health verification droid\n  droid-workspace-fresh Autonomous workspace repository alignment verification droid\n  omega-stack-init      One-shot operational stack installer invoking omc --build-app profiles\n\nECMA-335 CIL / .NET Execution:\n  clr-vm                Pure Seeded OM-2 ECMA-335 PE32+/CLI verifier and Mini-CLR interpreter\n\nIndividual Privacy, We the Users & Anti-IP-Harvesting:\n  ip-shield                 Offline We the Users privacy guide, OMIP01 Ed25519 prior-art sealing, OMIP-ENC1 encryption, AI crawler TDM init, and leak audit CLI\n  we-the-users              We the Users offline personal-data sovereignty guide and IP Shield CLI alias\n  omega-commons             Constitutional 18-clause spec, OMEV02 root, and We the Users attribution CLI\n  omega-fhe                 128-bit HES RLWE/BFV homomorphic encryption keygen, evaluator, and decrypt CLI\n  omega-fhe-check           Independent schoolbook 128-bit RLWE/BFV ciphertext and blind-run verifier\n  omega-zk                  Goldilocks Fp2 128-bit ZK-STARK/FRI prover, verifier, and container inspector\n  aien-provenance           Provenance SHA-256 digest, UUIDv4, license grant, and transition checker CLI\n  halo-zk-blind             Goldilocks Fp2 ZK-STARK blind Turing epoch credential prover and verifier\n  halo-pq-crypto            Post-quantum ML-KEM-1024+X25519, ML-DSA-65+Ed25519, and OMDH01 bridge CLI\n  halo-exit-server          Authenticated OMTN01/MUX encrypted exit server with Halo Gatekeeper and OMHC01 receipts\n  halo-exit-client          Authenticated SOCKS5 to OMTN01/MUX encrypted exit tunnel client\n\nNetwork Memory Lending Fabric (OMML01, WebDAV RAM-Drive, Linux NBD Swap, Hailo AI HAT+):\n  memlend-server      Pure-Omega multi-GB RAM lender daemon (OMML01 + WebDAV + NBD + Hailo probe)\n  memlend-cli         Portable OMML01 memory-lending client (a64linux, x86linux, a64macos Mach-O)\n  hailo-sovereign     Sovereign Pure-OM-2 Hailo-8/8L & Hailo-10H (8 GiB RAM) VDMA/ATR doctor & bridge\n\nNative archive tools:\n  omarc               Deduplicate and verify archives\n  omds                Pack and verify OMDS01 datasets\n  omkc                Build and verify OMK01 motif graphs\n"
 
 fn uapp_name_eq u_pat view uchar * to bool
   u_n = get uc_st 40
@@ -466,21 +463,6 @@ fn uapp_find_id to ulong
   if uapp_name_eq uapp_n_we_the_users
     ret UAPP_WE_THE_USERS
   end
-  if uapp_name_eq uapp_n_oh_firewall
-    ret UAPP_OH_FIREWALL
-  end
-  if uapp_name_eq uapp_n_oh_const_gate
-    ret UAPP_OH_CONST_GATE
-  end
-  if uapp_name_eq uapp_n_oh_trace
-    ret UAPP_OH_TRACE
-  end
-  if uapp_name_eq uapp_n_oh_relay
-    ret UAPP_OH_RELAY
-  end
-  if uapp_name_eq uapp_n_oh_cli
-    ret UAPP_OH_CLI
-  end
   if uapp_name_eq uapp_n_omega_commons
     ret UAPP_OMEGA_COMMONS
   end
@@ -526,10 +508,13 @@ fn uapp_find_id to ulong
   if uapp_name_eq uapp_n_omkc
     ret UAPP_OMKC
   end
-  ret UAPP_NONE
+  ret uapp_os_find_id
 end
 
 fn uapp_is_om1 u_id ulong to bool
+  if ge u_id UAPP_AIENUX_SPARK_EFI
+    ret uapp_os_is_om1 u_id
+  end
   if or eq u_id UAPP_GPU_OMTRACE eq u_id UAPP_GPU_TILELAB
     ret true
   end
@@ -595,6 +580,11 @@ fn uapp_starts_export_fn u_s view uchar * u_ls ulong u_le ulong to bool
 end
 
 fn uapp_push_raw u_s view uchar * to void
+  if uomz_is_z u_s
+    u_zn = uomz_decode u_s
+    uomz_push_buf_raw u_zn
+    ret
+  end
   u_n = len u_s
   if eq u_n 0
     ret
@@ -654,6 +644,11 @@ fn uapp_push_om2_span u_s view uchar * u_start ulong u_n ulong to void
 end
 
 fn uapp_push_no_export u_s view uchar * to void
+  if uomz_is_z u_s
+    u_zn = uomz_decode u_s
+    uomz_push_buf_om2_span 0 u_zn true
+    ret
+  end
   u_n = len u_s
   if eq u_n 0
     ret
@@ -697,6 +692,11 @@ fn uapp_push_no_export u_s view uchar * to void
 end
 
 fn uapp_push_om2 u_s view uchar * to void
+  if uomz_is_z u_s
+    u_zn = uomz_decode u_s
+    uomz_push_buf_om2_span 0 u_zn false
+    ret
+  end
   uapp_push_om2_span u_s 0 len u_s
 end
 
@@ -973,13 +973,12 @@ end
 
 note The standalone qualifier includes its Linux directory operations.
 note Select the host implementation once while assembling the embedded app.
-fn uapp_mv_boundary u_tag view uchar * to ulong
-  u_n = len uapp_u_mv_qual
+fn uapp_mv_boundary u_tag view uchar * u_n ulong to ulong
   u_p = ulong 0
   while le add u_p len u_tag u_n bound 16777216
     u_i = ulong 0
     while lt u_i len u_tag bound 128
-      if ne get uapp_u_mv_qual add u_p u_i get u_tag u_i
+      if ne get uomz_buf add u_p u_i get u_tag u_i
         break
       end
       u_i = add u_i 1
@@ -989,7 +988,7 @@ fn uapp_mv_boundary u_tag view uchar * to ulong
     end
     while lt u_p u_n bound 16777216
       u_p = add u_p 1
-      if eq get uapp_u_mv_qual sub u_p 1 10
+      if eq get uomz_buf sub u_p 1 10
         break
       end
     end
@@ -998,14 +997,16 @@ fn uapp_mv_boundary u_tag view uchar * to ulong
 end
 
 fn uapp_asm_mv_mac to bool
-  u_first = uapp_mv_boundary uapp_mv_linux
-  u_last = uapp_mv_boundary uapp_mv_shared
-  if or ge u_first u_last ge u_last len uapp_u_mv_qual
+  u_n = uomz_decode uapp_u_mv_qual
+  u_first = uapp_mv_boundary uapp_mv_linux u_n
+  u_last = uapp_mv_boundary uapp_mv_shared u_n
+  if or ge u_first u_last ge u_last u_n
     ret false
   end
-  uapp_push_om2_span uapp_u_mv_qual 0 u_first
+  uomz_push_buf_om2_span 0 u_first false
   uapp_push_om2 uapp_u_mv_darwin
-  uapp_push_om2_span uapp_u_mv_qual u_last len uapp_u_mv_qual
+  u_n2 = uomz_decode uapp_u_mv_qual
+  uomz_push_buf_om2_span u_last u_n2 false
   ret true
 end
 
@@ -1455,14 +1456,6 @@ fn uapp_asm_fresh u_id ulong to void
   end
 end
 
-fn uapp_push_oh_base to void
-  uapp_push_om2 uapp_u_oh_lib
-  uapp_push_om2 uapp_u_oh_sha256
-  uapp_push_om2 uapp_u_mp_sha512
-  uapp_push_om2 uapp_u_mp_ed25519
-  uapp_push_om2 uapp_u_oh_trace
-end
-
 fn uapp_asm_privacy u_id ulong to void
   if eq u_id UAPP_MEMLEND_SERVER
     uapp_push_om2 umx_src_ml_core
@@ -1492,38 +1485,6 @@ fn uapp_asm_privacy u_id ulong to void
     uapp_push_om2 uapp_u_mp_ed25519
     uapp_push_om2 uapp_u_dn_edsign
     uapp_push_om2 uapp_u_ip_shield
-    ret
-  end
-  if eq u_id UAPP_OH_FIREWALL
-    uapp_push_oh_base
-    uapp_push_om2 uapp_u_oh_fwcore
-    uapp_push_om2 uapp_u_oh_fwcli
-    ret
-  end
-  if eq u_id UAPP_OH_CONST_GATE
-    uapp_push_oh_base
-    uapp_push_om2 uapp_u_oh_cgcore
-    uapp_push_om2 uapp_u_oh_cgcli
-    ret
-  end
-  if eq u_id UAPP_OH_TRACE
-    uapp_push_om2 uapp_u_oh_lib
-    uapp_push_om2 uapp_u_mp_sha512
-    uapp_push_om2 uapp_u_mp_ed25519
-    uapp_push_om2 uapp_u_oh_trace
-    uapp_push_om2 uapp_u_oh_trmain
-    ret
-  end
-  if eq u_id UAPP_OH_RELAY
-    uapp_push_oh_base
-    uapp_push_om2 uapp_u_oh_rcore
-    uapp_push_om2 uapp_u_oh_relay
-    ret
-  end
-  if eq u_id UAPP_OH_CLI
-    uapp_push_oh_base
-    uapp_push_om2 uapp_u_oh_rcore
-    uapp_push_om2 uapp_u_oh_cli
     ret
   end
   if eq u_id UAPP_OMEGA_COMMONS
@@ -1638,33 +1599,23 @@ fn uapp_run_list to int
   if ne ud_redir_out 0
     ret 2
   end
-  ret uapp_write_all uapp_catalog
+  u_rc = uapp_write_all uapp_catalog
+  if ne u_rc 0
+    ret u_rc
+  end
+  u_rc2 = uapp_write_all uapp_catalog_os
+  if ne u_rc2 0
+    ret u_rc2
+  end
+  u_rc3 = uapp_write_all uapp_sym_line
+  if ne u_rc3 0
+    ret u_rc3
+  end
+  ret uapp_write_all uapp_omega_cg_line
 end
 
-fn uapp_run to int
-  if uapp_name_eq uapp_n_list
-    ret uapp_run_list
-  end
-  u_id = uapp_find_id
-  if eq u_id UAPP_NONE
-    u_w0 = write 2 uapp_e_unknown 0 len uapp_e_unknown
-    ret 2
-  end
-  u_tid = get uc_st 0
-  if and eq u_tid UC_TGT_A64MACOS or eq u_id UAPP_GPU_OMTRACE eq u_id UAPP_GPU_TILELAB
-    u_wp = write 2 uapp_e_process 0 len uapp_e_process
-    ret 2
-  end
-  if eq u_id UAPP_AMD_RDNA
-    if and ne u_tid UC_TGT_NONE and ne u_tid UC_TGT_A64LINUX ne u_tid UC_TGT_X86LINUX
-      u_we = write 2 uapp_e_rdna 0 len uapp_e_rdna
-      ret 2
-    end
-  end
-  if gt u_tid UC_TGT_X86EFI
-    u_w1 = write 2 uapp_e_tgt 0 len uapp_e_tgt
-    ret 2
-  end
+fn uapp_assemble_id u_id ulong u_tid ulong to bool
+  put uc_st 0 u_tid
   put ud_st 1 0
   ud_push_cli_target
   if not uapp_is_om1 u_id
@@ -1691,8 +1642,7 @@ fn uapp_run to int
               if or le u_id UAPP_MULTI_VENDOR_QUAL eq u_id UAPP_AMD_RDNA
                 if and eq u_id UAPP_MULTI_VENDOR_QUAL eq u_tid UC_TGT_A64MACOS
                   if not uapp_asm_mv_mac
-                    u_we = write 2 uapp_e_mv 0 len uapp_e_mv
-                    ret 2
+                    ret false
                   end
                 else
                   uapp_asm_vendors u_id
@@ -1722,7 +1672,11 @@ fn uapp_run to int
                               if le u_id UAPP_HAILO_SOVEREIGN
                                 uapp_asm_privacy u_id
                               else
-                                uapp_asm_archive u_id
+                                if le u_id UAPP_OMKC
+                                  uapp_asm_archive u_id
+                                else
+                                  uapp_os_assemble u_id u_tid
+                                end
                               end
                             end
                           end
@@ -1740,5 +1694,93 @@ fn uapp_run to int
   end
   put ud_st 2 0
   put ud_st 3 1
+  ret true
+end
+
+fn uapp_run to int
+  if uapp_name_eq uapp_n_list
+    ret uapp_run_list
+  end
+  if uapp_name_eq uapp_n_atlas
+    u_target = get uc_st 0
+    if and ne u_target UC_TGT_NONE and ne u_target UC_TGT_A64LINUX ne u_target UC_TGT_X86LINUX
+      u_err = write 2 uapp_e_atlas 0 len uapp_e_atlas
+      ret 2
+    end
+    put ud_st 1 0
+    ud_push_cli_target
+    uapp_push_raw uapp_u_atlas
+    put ud_st 2 0
+    put ud_st 3 1
+    ret rz_omc_main
+  end
+  if uapp_name_eq sx_label
+    if gt get uc_st 0 UC_TGT_A64LINUX
+      sx_write 2 uapp_sym_target
+      ret 2
+    end
+    put ud_st 1 0
+    ud_push_cli_target
+    uapp_push_raw uapp_symphony
+    put ud_st 2 0
+    put ud_st 3 1
+    ret rz_omc_main
+  end
+  if uapp_name_eq uapp_n_omega_cg
+    u_target = get uc_st 0
+    if and ne u_target UC_TGT_NONE and ne u_target UC_TGT_A64LINUX ne u_target UC_TGT_A64MACOS
+      u_err = write 2 uapp_e_omega_cg 0 len uapp_e_omega_cg
+      ret 2
+    end
+    put ud_st 1 0
+    ud_push_cli_target
+    ud_out_push_text ud_s_om2_nl
+    uapp_push_om2 uapp_u_ocg_buf
+    uapp_push_om2 uapp_u_ocg_a64
+    uapp_push_om2 uapp_u_ocg_abi
+    uapp_push_om2 uapp_u_ocg_neon
+    uapp_push_om2 uapp_u_ocg_ops
+    uapp_push_om2 uapp_u_ocg_obj
+    uapp_push_om2 uapp_u_ocg_main
+    put ud_st 2 0
+    put ud_st 3 1
+    ret rz_omc_main
+  end
+  u_id = uapp_find_id
+  if eq u_id UAPP_NONE
+    u_w0 = write 2 uapp_e_unknown 0 len uapp_e_unknown
+    ret 2
+  end
+  u_tid = get uc_st 0
+  if ge u_id UAPP_AIENUX_SPARK_EFI
+    u_eff = uapp_os_resolve_tgt u_id
+    if eq u_eff 0
+      u_wo = write 2 uapp_e_os_tgt 0 len uapp_e_os_tgt
+      ret 2
+    end
+    u_tid = u_eff
+  else
+    if and eq u_tid UC_TGT_A64MACOS or eq u_id UAPP_GPU_OMTRACE eq u_id UAPP_GPU_TILELAB
+      u_wp = write 2 uapp_e_process 0 len uapp_e_process
+      ret 2
+    end
+    if eq u_id UAPP_AMD_RDNA
+      if and ne u_tid UC_TGT_NONE and ne u_tid UC_TGT_A64LINUX ne u_tid UC_TGT_X86LINUX
+        u_we = write 2 uapp_e_rdna 0 len uapp_e_rdna
+        ret 2
+      end
+    end
+    if gt u_tid UC_TGT_X86EFI
+      u_w1 = write 2 uapp_e_tgt 0 len uapp_e_tgt
+      ret 2
+    end
+  end
+  if not uapp_assemble_id u_id u_tid
+    u_we2 = write 2 uapp_e_mv 0 len uapp_e_mv
+    ret 2
+  end
+  if or eq u_tid UC_TGT_A64EFI eq u_tid UC_TGT_X86EFI
+    ret uos_emit_checked_efi u_tid
+  end
   ret rz_omc_main
 end

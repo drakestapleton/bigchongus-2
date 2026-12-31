@@ -1926,6 +1926,7 @@ fn so_http_get ip4 ulong port ulong req_line view uchar * timeout_s ulong to ulo
   db_nreq_crlf
   db_nreq_str db_hdr_host
   db_nreq_crlf
+  db_nreq_login ip4 port
   db_nreq_str db_hdr_cc
   db_nreq_crlf
   db_nreq_crlf
@@ -1949,6 +1950,7 @@ fn so_http_post_fleet path_tbl view uchar * path_idx ulong use_arg2 bool timeout
   db_nreq_crlf
   db_nreq_str db_hdr_host
   db_nreq_crlf
+  db_nreq_login (get g_cfg ulong 3) (get g_cfg ulong 4)
   db_nreq_str db_hdr_cc
   db_nreq_crlf
   db_nreq_str db_hdr_cl

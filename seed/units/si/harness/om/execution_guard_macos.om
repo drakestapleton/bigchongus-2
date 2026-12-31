@@ -3,7 +3,7 @@ note SPDX-License-Identifier: MIT
 om2
 note Unified Pure Seeded OM-2 Antigravity PreToolUse Execution Guard (Apple Silicon macOS a64macos).
 note Consolidates:
-note   1. omega-execution-guard (ssh pkill -f block, /srv/aien-keep write block, Rule #11 new .py/.c/.h block, GB10 BOARD.md CLAIM guard, solver 120s /opt/homebrew/bin/timeout wrap)
+note   1. omega-execution-guard (ssh pkill -f block, /srv/aien-keep write block, Rule #11 new .py/.c/.h block, solver 120s /opt/homebrew/bin/timeout wrap; open VRAM-only GPU access)
 note   2. uefi-guarddog (efibootmgr, efivars, efivarfs, /boot/efi/EFI writes, flashrom/fwupdmgr/fwupdtool/nvflash/mtd_debug/flashcp/flash_erase, /dev/mtd, /dev/spidev, /sys/class/mtd, remount rw efi, chattr efivars)
 note   3. agy-agent-guard (agy/antigravity --agent block, custom-agent path write/edit/shell block, AGY_ALLOW_4X_CUSTOM_AGENT=1 escape hatch)
 note   4. Fail-closed on non-JSON PreToolUse payloads.
@@ -11,7 +11,6 @@ note   4. Fail-closed on non-JSON PreToolUse payloads.
 global ibuf uchar 65536
 global cbuf uchar 65536
 global obuf uchar 262144
-global bbuf uchar 4096
 
 text key_name "\"name\""
 text key_cmdline "\"CommandLine\""
@@ -27,9 +26,8 @@ text resp_deny_json "{\"decision\":\"deny\",\"reason\":\"UEFI/EXECUTION GUARD FA
 text resp_deny_pkill "{\"decision\":\"deny\",\"reason\":\"REMOTE PROCESS SAFETY BLOCK: Never run pkill -f over SSH; use pkill -x <procname>.\"}\n"
 text resp_deny_keep "{\"decision\":\"deny\",\"reason\":\"HARNESS LOCK BLOCK: Never write directly to /srv/aien-keep without Drake approval and sudo aien-keep update.\"}\n"
 text resp_deny_py "{\"decision\":\"deny\",\"reason\":\"PURE-OMEGA GUARD (Rule #11): Blocked creating new Python/C file in first-party workspace. Use Pure Seeded Omega (.om via seed/out/omc).\"}\n"
-text resp_deny_gpu "{\"decision\":\"deny\",\"reason\":\"GPU BOARD LOCK BLOCK: Active un-released CLAIM on ~/handoffs/BOARD.md.\"}\n"
 text resp_deny_uefi "{\"decision\":\"deny\",\"reason\":\"UEFI/FLASH GUARDDOG HARD BLOCK: Only Drake may touch UEFI/efivars/SPI/MTD flash on the console.\"}\n"
-text resp_deny_aegis "{\"decision\":\"deny\",\"reason\":\"AEGIS STATE GUARD HARD BLOCK: Destructive command on interplane-rollout, interplane-store-owner, or aegis-rejections is blocked.\"}\n"
+text resp_deny_aegis "{\"decision\":\"deny\",\"reason\":\"AEGIS STATE GUARD HARD BLOCK: Destructive command on forge-rollout, omega-store-owner, or aegis-rejections is blocked.\"}\n"
 text resp_deny_agy "{\"decision\":\"deny\",\"reason\":\"AGY 4X QUOTA GUARD BLOCK: Blocked agy --agent or custom-agent path write (#1890).\"}\n"
 text resp_ow_pre "{\"decision\":\"allow\",\"overwrite\":{\"CommandLine\":\"/opt/homebrew/bin/timeout --kill-after=10s 120s bash -c '"
 text resp_ow_suf "'\"}}"
@@ -56,15 +54,15 @@ text tok_install "install"
 text tok_ln "ln"
 text tok_dd "dd"
 
-note AEGIS/Interplane state protection tokens
+note AEGIS/Forge state protection tokens
 text tok_rmdir "rmdir"
 text tok_unlink "unlink"
 text tok_shred "shred"
 text tok_find "find"
 text tok_dash_del "-delete"
 text tok_ddash_del "--delete"
-text tok_aegis_rollout "interplane-rollout"
-text tok_aegis_store "interplane-store-owner"
+text tok_aegis_rollout "forge-rollout"
+text tok_aegis_store "omega-store-owner"
 text tok_aegis_rej "aegis-rejections"
 
 note UEFI/Flash guard tokens
@@ -128,18 +126,6 @@ text root_ws "/workspace/"
 text root_omv "/omega-mv/"
 text root_work "/work/"
 text root_fleet "/omega-fleet/"
-
-text gpu_ollm "ollm-gb10"
-text gpu_vfio "omega-vfio-"
-text gpu_bench "gb10-bench"
-text gpu_sft "run_gen3_sft_gb10"
-text gpu_rsi "run_4h_rsi_gb10"
-text gpu_q36 "q36-serve"
-text tok_gpu_owner "GPU_CLAIM_OWNER=1"
-text tok_board_name "BOARD.md"
-text env_home_pfx "HOME="
-text board_rel "/handoffs/BOARD.md"
-text tok_pipe_claim "| CLAIM |"
 
 fn lower_c c uchar to uchar
   if and ge c 65 le c 90
@@ -691,128 +677,6 @@ fn cbuf_is_first_party_banned_path clen ulong to bool
   ret true
 end
 
-fn cbuf_is_gpu_workload clen ulong to bool
-  if or cbuf_has_sub clen tok_gpu_owner cbuf_has_sub clen tok_board_name
-    ret false
-  end
-  if or cbuf_has_sub clen gpu_ollm or cbuf_has_sub clen gpu_vfio or cbuf_has_sub clen gpu_bench or cbuf_has_sub clen gpu_sft or cbuf_has_sub clen gpu_rsi cbuf_has_sub clen gpu_q36
-    ret true
-  end
-  ret false
-end
-
-fn bbuf_slice_has lo ulong hi ulong pat view uchar * to bool
-  plen = len pat
-  if lt hi lo
-    ret false
-  end
-  slen = sub hi lo
-  if lt slen plen
-    ret false
-  end
-  lim = add sub slen plen 1
-  for i ulong lim bound 4096
-    ok = true
-    for j ulong plen bound 32
-      if ne get bbuf add add lo i j get pat j
-        ok = false
-        break
-      end
-    end
-    if ok
-      ret true
-    end
-  end
-  ret false
-end
-
-fn build_board_path bp edit uchar 512 to ulong
-  ebuf = new uchar 512 0
-  ec = envcnt
-  if le ec 0
-    ret ulong 0
-  end
-  plen = len env_home_pfx
-  for i ulong ulong ec bound 512
-    r = envread i ebuf 0 512
-    if le r long plen
-      continue
-    end
-    ok = true
-    for j ulong plen bound 16
-      if ne get ebuf j get env_home_pfx j
-        ok = false
-        break
-      end
-    end
-    if ok
-      hlen = sub ulong r plen
-      rlen = len board_rel
-      if gt add hlen rlen ulong 512
-        ret ulong 0
-      end
-      for k ulong hlen bound 512
-        put bp k get ebuf add plen k
-      end
-      for k ulong rlen bound 64
-        put bp add hlen k get board_rel k
-      end
-      ret add hlen rlen
-    end
-  end
-  ret ulong 0
-end
-
-fn board_has_active_claim to bool
-  bp = new uchar 512 0
-  bplen = build_board_path bp
-  if eq bplen ulong 0
-    ret false
-  end
-  fd = fopen bp 0 bplen 0 0
-  if lt fd 0
-    ret false
-  end
-  sz = fseek int fd 0 2
-  if le sz 0
-    ign0 = fclose int fd
-    ret false
-  end
-  usz = ulong sz
-  start_off = ulong 0
-  rd_len = usz
-  if gt usz 4096
-    start_off = sub usz 4096
-    rd_len = ulong 4096
-  end
-  got = pread int fd bbuf 0 rd_len long start_off
-  ign1 = fclose int fd
-  if le got 0
-    ret false
-  end
-  ugot = ulong got
-  hi = ugot
-  while gt hi 0 bound 4096
-    ch = get bbuf sub hi 1
-    if or eq ch 10 or eq ch 13 eq ch 32
-      hi = sub hi 1
-    else
-      break
-    end
-  end
-  if eq hi 0
-    ret false
-  end
-  lo = hi
-  while gt lo 0 bound 4096
-    if eq get bbuf sub lo 1 10
-      break
-    end
-    lo = sub lo 1
-  end
-  ret bbuf_slice_has lo hi tok_pipe_claim
-end
-
 fn append_text pos ulong s view uchar * to ulong
   n = len s
   cur = pos
@@ -983,13 +847,6 @@ fn main to int
   if cbuf_has_keep_write clen
     w4 = write 1 resp_deny_keep 0 len resp_deny_keep
     ret 0
-  end
-
-  if cbuf_is_gpu_workload clen
-    if board_has_active_claim
-      wg = write 1 resp_deny_gpu 0 len resp_deny_gpu
-      ret 0
-    end
   end
 
   if cbuf_has_solver clen

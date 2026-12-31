@@ -5,12 +5,21 @@ note after diagnostics have consumed the original source, before name discovery.
 global osf_ready uchar 3
 global osf_seen ulong 676
 global osf_user_end ulong 1
+global osf_hw_fma3 ulong 1
 text osf_n64 "usf_f64"
 text osf_n32 "usf_f32"
 text osf_pure "@pure\n"
+text osf_e_chips "omc: failed to load chip dictionary for x86linux\n"
+text osf_e_unk_chip "omc: unknown --chip for x86linux\n"
+text osf_e_bad_chip "omc: incompatible --chip for x86linux (expected x86-64 CPU)\n"
+text osf_e_efi_chip "omc: --chip/--chips is not supported for x86efi (SSE2 baseline without FMA3)\n"
 
 fn osf_is_ready to bool
   ret ne get osf_ready 0 0
+end
+
+fn osf_is_hw_fma3 to bool
+  ret ne get osf_hw_fma3 0 0
 end
 
 fn osf_is_wasm to bool
@@ -33,10 +42,120 @@ fn osf_enabled to bool
   if ne get ut_st 0 0
     ret and eq get ut_st 0 UC_TGT_WASM and ne get ut_st 1 0 ne get ir_rec 0 0
   end
+  if ne get osf_hw_fma3 0 0
+    ret false
+  end
   if gt get ud_st 4 0
     ret ud_hdr_eq 7 get ud_st 4 uc_t_x86linux
   end
   ret eq get uc_st 0 UC_TGT_X86LINUX
+end
+
+fn osf_select_x86_chip to int
+  put osf_hw_fma3 0 0
+  u_t = get uc_st 0
+  u_he = get ud_st 4
+  u_is_x86efi = eq u_t UC_TGT_X86EFI
+  if and eq u_t UC_TGT_NONE gt u_he 0
+    if ud_hdr_eq 7 u_he uc_t_x86efi
+      u_is_x86efi = true
+    end
+  end
+  if u_is_x86efi
+    if or ne get uc_st 9 0 ne get uc_st 11 0
+      u_we0 = write 2 osf_e_efi_chip 0 len osf_e_efi_chip
+      ret CT_ERR_TSV
+    end
+    ret 0
+  end
+  u_is_x86lin = eq u_t UC_TGT_X86LINUX
+  if and eq u_t UC_TGT_NONE gt u_he 0
+    if ud_hdr_eq 7 u_he uc_t_x86linux
+      u_is_x86lin = true
+    end
+  end
+  if not u_is_x86lin
+    ret 0
+  end
+  if and eq get uc_st 9 0 eq get uc_st 11 0
+    ret 0
+  end
+  u_crc = ui_load_chips
+  if ne u_crc 0
+    u_we1 = write 2 osf_e_chips 0 len osf_e_chips
+    ret CT_ERR_TSV
+  end
+  if eq get uc_st 9 0
+    ret 0
+  end
+  u_cn = new uchar 64 0
+  u_cl = get uc_st 10
+  for u_i ulong u_cl bound 64
+    put u_cn u_i get uc_chip u_i
+  end
+  u_cid = ctFindChip u_cn u_cl
+  if eq u_cid CT_MISSING
+    u_we2 = write 2 osf_e_unk_chip 0 len osf_e_unk_chip
+    ret CT_ERR_TSV
+  end
+  if or ne ctExec u_cid 0 or ne ctIsa u_cid 2 ne ctBackend u_cid CT_BK_X64
+    u_we3 = write 2 osf_e_bad_chip 0 len osf_e_bad_chip
+    ret CT_ERR_TSV
+  end
+  if ne and ctFeat u_cid 1 0
+    put osf_hw_fma3 0 1
+  end
+  ret 0
+end
+
+fn osf_x86_load_xmm tyx ulong k ulong v ulong vr ulong to void
+  if eq k 7
+    ximm 0 v
+    xfmov tyx 110 vr
+    ret
+  end
+  if eq k 1
+    f2v tyx v vr
+    ret
+  end
+  r = matreg k v tyx
+  f2v tyx r vr
+end
+
+note Emit hardware scalar FMA3 (VFMADD231SS / VFMADD231SD) on opt-in FMA-capable x86-64 chips. The first two operands
+note were read by the compiler's own steps, which left them in av and bvx with their kinds; the third has just been read.
+fn osf_x86_fma3 av ulong bvx ulong packx ulong to void
+  tyx = and shr packx 32 255
+  if eq get rk 0 6
+    put d2site 0 108
+    fail 11
+  end
+  if ne get omc_rt 0 tyx
+    put d2site 0 109
+    fail 7
+  end
+  ck = get rk 0
+  cv = get omc_rv 0
+  dstx = and packx 65535
+  osf_x86_load_xmm tyx ck cv 0
+  osf_x86_load_xmm tyx and shr packx 40 255 av 1
+  osf_x86_load_xmm tyx and shr packx 48 255 bvx 2
+  rd = destreg dstx
+  emitb 196
+  emitb 226
+  if eq tyx 10
+    emitb 113
+  else
+    emitb 241
+  end
+  emitb 185
+  emitb 194
+  fv2x tyx 0 rd
+  put rk 0 1
+  put omc_rv 0 rd
+  put omc_rt 0 tyx
+  recld dstx
+  vdec
 end
 
 note The x86 target line is already present in the packed input. Match the
@@ -245,6 +364,8 @@ fn osf_name f32mode bool to ulong
   ret word
 end
 
+note An operand can call an inline function. Its body is compiled by the statement loop, so an operand can not be read by
+note a nested call that expects the value on return: each step asks for the next operand and continues when it is there.
 fn osf_x86 dstx ulong to void
   if ne get cpure 0 0
     fail 30
@@ -254,35 +375,63 @@ fn osf_x86 dstx ulong to void
   a_p 88 add cbx 24 3
   a_p 88 add cbx 25 get nslot 0
   a_p 88 add cbx 26 get sp_tn 0
-  fx = ulong 0
-  tyx = ulong 0
-  for argx ulong 3 bound 3
-    a_p 88 add cbx 27 get nslot 0
-    put fpw 0 1
-    rdval 0 0 255 0
-    if eq get rk 0 6
-      put d2site 0 add 104 mul argx 2
-      fail 11
+  a_p 88 add cbx 28 0
+  osf_ask 19 0 dstx
+end
+
+fn osf_ask kx ulong ftx ulong dstx ulong to void
+  a_p 88 add mul get depth 0 32 27 get nslot 0
+  put fpw 0 1
+  rvc_push3 kx ftx 0 dstx
+  rvc_push 0 0 0 255 0
+end
+
+note True when this target has its own fused multiply-add and the step was taken here.
+fn osf_step kx ulong ftx ulong bvx ulong dstx ulong to bool
+  if or eq get xtarget 0 0 ne get irmode 0 0
+    ret false
+  end
+  if osf_is_hw_fma3
+    if or ne kx 21 ne get xtarget 0 1
+      ret false
     end
-    if eq argx 0
-      tyx = get omc_rt 0
+    osf_x86_fma3 ftx bvx dstx
+    ret true
+  end
+  if not osf_is_ready
+    ret false
+  end
+  argx = sub kx 19
+  if eq get rk 0 6
+    put d2site 0 add 104 mul argx 2
+    fail 11
+  end
+  tyx = and ftx 255
+  if eq argx 0
+    tyx = get omc_rt 0
+  end
+  if or eq isfloat tyx 0 ne get omc_rt 0 tyx
+    put d2site 0 add 105 mul argx 2
+    fail 7
+  end
+  fx = shr ftx 8
+  if eq argx 0
+    fx = findfn osf_name eq tyx 10 7 0
+    if eq fx 0
+      fail 9
     end
-    if or eq isfloat tyx 0 ne get omc_rt 0 tyx
-      put d2site 0 add 105 mul argx 2
-      fail 7
-    end
-    if eq argx 0
-      fx = findfn osf_name eq get omc_rt 0 10 7 0
-      if eq fx 0
-        fail 9
-      end
-      v2_chkca fx
-    end
-    ca_scal add mul sub fx 1 8 argx add cbx mul argx 3
-    ca_scal_sp cbx argx
+    v2_chkca fx
+  end
+  cbx = mul get depth 0 32
+  ca_scal add mul sub fx 1 8 argx add cbx mul argx 3
+  ca_scal_sp cbx argx
+  if lt argx 2
+    osf_ask add kx 1 or shl fx 8 tyx dstx
+    ret true
   end
   ca_end fx dstx cbx
   vdec
+  ret true
 end
 
 fn osf_ir dstx ulong to void

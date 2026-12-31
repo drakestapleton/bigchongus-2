@@ -1,0 +1,338 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+om2
+note apps/rustc-codegen-omega/om/om_main.om: ORCG01 loader and omega-cg CLI driver.
+note Usage: omega-cg [--target elf|macho] <in.omir> <out.o>
+
+fn om_eq_arg c_n ulong c_s view uchar * to bool
+  if ne c_n len c_s
+    ret false
+  end
+  for c_i ulong c_n bound 4096
+    if ne get oc_arg c_i get c_s c_i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn om_read_input_file to void
+  c_fd = fopen oc_in_path 0 get oc_in_plen 0 0 0
+  if lt c_fd 0
+    oc_die om_e_open_in
+  end
+  c_tot = ulong 0
+  while true bound 1048576
+    c_r = read int c_fd oc_io 0 65536
+    if le c_r 0
+      break
+    end
+    c_rn = ulong c_r
+    oc_ens_in add c_tot c_rn
+    for c_i ulong c_rn bound 65536
+      put oc_in add c_tot c_i get oc_io c_i
+    end
+    c_tot = add c_tot c_rn
+  end
+  close int c_fd
+  put oc_st 4 0
+  put oc_st 5 c_tot
+end
+
+fn om_write_output_file to void
+  c_fd = fopen oc_out_path 0 get oc_out_plen 0 577 420
+  if lt c_fd 0
+    oc_die om_e_open_out
+  end
+  c_n = get oc_st 14
+  c_p = ulong 0
+  while lt c_p c_n bound 1048576
+    c_chunk = sub c_n c_p
+    if gt c_chunk 65536
+      c_chunk = ulong 65536
+    end
+    c_w = write int c_fd oc_obj c_p c_chunk
+    if le c_w 0
+      break
+    end
+    c_p = add c_p ulong c_w
+  end
+  close int c_fd
+end
+
+fn om_load_syms c_nsym ulong to void
+  if gt c_nsym len oc_sym_kind
+    c_nc = add c_nsym 64
+    c_er = enlarge oc_sym_kind c_nc
+    if lt c_er 0
+      trap 11
+    end
+    c_er = enlarge oc_sym_link c_nc
+    if lt c_er 0
+      trap 11
+    end
+    c_er = enlarge oc_sym_sec c_nc
+    if lt c_er 0
+      trap 11
+    end
+    c_er = enlarge oc_sym_off c_nc
+    if lt c_er 0
+      trap 11
+    end
+    c_er = enlarge oc_sym_sz c_nc
+    if lt c_er 0
+      trap 11
+    end
+    c_er = enlarge oc_sym_noff c_nc
+    if lt c_er 0
+      trap 11
+    end
+    c_er = enlarge oc_sym_nlen c_nc
+    if lt c_er 0
+      trap 11
+    end
+    c_er = enlarge oc_sym_elfidx c_nc
+    if lt c_er 0
+      trap 11
+    end
+  end
+  put oc_sym_nplen 0 0
+  for c_i ulong c_nsym bound 262144
+    c_k = oc_r8
+    c_l = oc_r8
+    c_nl = oc_r32
+    put oc_sym_kind c_i c_k
+    put oc_sym_link c_i c_l
+    put oc_sym_sec c_i 0
+    put oc_sym_off c_i 0
+    put oc_sym_sz c_i 0
+    c_np = get oc_sym_nplen 0
+    oc_ens_np add c_np c_nl
+    put oc_sym_noff c_i c_np
+    put oc_sym_nlen c_i c_nl
+    for c_j ulong c_nl bound 65536
+      put oc_sym_namepool add c_np c_j uchar oc_r8
+    end
+    put oc_sym_nplen 0 add c_np c_nl
+  end
+end
+
+fn om_load_datas c_ndata ulong to void
+  for c_i ulong c_ndata bound 262144
+    c_sym = oc_r32
+    if ge c_sym get oc_st 1
+      oc_die oc_e_sym
+    end
+    c_sec = oc_r8
+    c_al = oc_r32
+    if eq c_al 0
+      c_al = ulong 1
+    end
+    if gt c_al 16
+      c_al = ulong 16
+    end
+    c_sz = oc_r32
+    c_blen = oc_r32
+    c_nrel = oc_r32
+    if gt c_sec OC_SEC_TBSS
+      oc_die oc_e_sec
+    end
+    put oc_sym_sec c_sym c_sec
+    put oc_sym_sz c_sym c_sz
+    c_base = ulong 0
+    if eq c_sec OC_SEC_RODATA
+      c_base = oc_align_up get oc_st 7 c_al
+      oc_ens_ro add c_base c_sz
+      for c_p ulong sub c_base get oc_st 7 bound 16
+        put oc_ro add get oc_st 7 c_p 0
+      end
+      for c_k ulong c_blen bound 134217728
+        put oc_ro add c_base c_k uchar oc_r8
+      end
+      if lt c_blen c_sz
+        for c_k ulong sub c_sz c_blen bound 134217728
+          put oc_ro add add c_base c_blen c_k 0
+        end
+      end
+      put oc_st 7 add c_base c_sz
+    end
+    if eq c_sec OC_SEC_RELRO
+      c_base = oc_align_up get oc_st 8 c_al
+      oc_ens_relro add c_base c_sz
+      for c_p ulong sub c_base get oc_st 8 bound 16
+        put oc_relro add get oc_st 8 c_p 0
+      end
+      for c_k ulong c_blen bound 134217728
+        put oc_relro add c_base c_k uchar oc_r8
+      end
+      if lt c_blen c_sz
+        for c_k ulong sub c_sz c_blen bound 134217728
+          put oc_relro add add c_base c_blen c_k 0
+        end
+      end
+      put oc_st 8 add c_base c_sz
+    end
+    if eq c_sec OC_SEC_DATA
+      c_base = oc_align_up get oc_st 9 c_al
+      oc_ens_data add c_base c_sz
+      for c_p ulong sub c_base get oc_st 9 bound 16
+        put oc_data add get oc_st 9 c_p 0
+      end
+      for c_k ulong c_blen bound 134217728
+        put oc_data add c_base c_k uchar oc_r8
+      end
+      if lt c_blen c_sz
+        for c_k ulong sub c_sz c_blen bound 134217728
+          put oc_data add add c_base c_blen c_k 0
+        end
+      end
+      put oc_st 9 add c_base c_sz
+    end
+    if eq c_sec OC_SEC_BSS
+      c_base = oc_align_up get oc_st 10 c_al
+      for c_k ulong c_blen bound 134217728
+        c_skip = oc_r8
+      end
+      put oc_st 10 add c_base c_sz
+    end
+    if eq c_sec OC_SEC_TDATA
+      c_base = oc_align_up get oc_st 16 c_al
+      oc_ens_tdata add c_base c_sz
+      for c_p ulong sub c_base get oc_st 16 bound 16
+        put oc_tdata add get oc_st 16 c_p 0
+      end
+      for c_k ulong c_blen bound 134217728
+        put oc_tdata add c_base c_k uchar oc_r8
+      end
+      if lt c_blen c_sz
+        for c_k ulong sub c_sz c_blen bound 134217728
+          put oc_tdata add add c_base c_blen c_k 0
+        end
+      end
+      put oc_st 16 add c_base c_sz
+    end
+    if eq c_sec OC_SEC_TBSS
+      c_base = oc_align_up get oc_st 17 c_al
+      for c_k ulong c_blen bound 134217728
+        c_skip = oc_r8
+      end
+      put oc_st 17 add c_base c_sz
+    end
+    put oc_sym_off c_sym c_base
+    for c_r ulong c_nrel bound 262144
+      c_roff = oc_r32
+      c_tsym = oc_r32
+      c_radd = oc_r64
+      if ge c_tsym get oc_st 1
+        oc_die oc_e_sym
+      end
+      if gt add c_roff 8 c_sz
+        oc_die om_e_drel
+      end
+      if eq c_sec OC_SEC_RELRO
+        oc_add_rrel add c_base c_roff c_tsym c_radd
+      else
+        if eq c_sec OC_SEC_DATA
+          oc_add_drel add c_base c_roff c_tsym c_radd
+        else
+          if eq c_sec OC_SEC_TDATA
+            oc_add_tdrel add c_base c_roff c_tsym c_radd
+          else
+            oc_die om_e_drel
+          end
+        end
+      end
+    end
+  end
+end
+
+fn main to int
+  c_ac = ulong argcnt
+  c_has_in = false
+  c_has_out = false
+  c_override_fmt = ulong 99
+  c_ai = ulong 1
+  while lt c_ai c_ac bound 256
+    c_arn = argread c_ai oc_arg 0 4095
+    if lt c_arn 0
+      oc_die om_t_usage
+    end
+    c_al = ulong c_arn
+    if om_eq_arg c_al om_t_flag_t
+      c_ai = add c_ai 1
+      if ge c_ai c_ac
+        oc_die om_e_targ
+      end
+      c_vrn = argread c_ai oc_arg 0 4095
+      if lt c_vrn 0
+        oc_die om_e_targ
+      end
+      c_vl = ulong c_vrn
+      if om_eq_arg c_vl om_t_elf
+        c_override_fmt = OC_FMT_ELF
+      else
+        if om_eq_arg c_vl om_t_macho
+          c_override_fmt = OC_FMT_MACHO
+        else
+          oc_die om_e_targ
+        end
+      end
+    else
+      if not c_has_in
+        for c_k ulong c_al bound 4095
+          put oc_in_path c_k get oc_arg c_k
+        end
+        put oc_in_plen 0 c_al
+        c_has_in = true
+      else
+        for c_k ulong c_al bound 4095
+          put oc_out_path c_k get oc_arg c_k
+        end
+        put oc_out_plen 0 c_al
+        c_has_out = true
+      end
+    end
+    c_ai = add c_ai 1
+  end
+  if or not c_has_in not c_has_out
+    oc_die om_t_usage
+  end
+  om_read_input_file
+  note Verify 8-byte header: "ORCG01" + target_fmt(u8) + flags(u8)
+  c_m0 = oc_r8
+  c_m1 = oc_r8
+  c_m2 = oc_r8
+  c_m3 = oc_r8
+  c_m4 = oc_r8
+  c_m5 = oc_r8
+  c_fmt = oc_r8
+  c_fl = oc_r8
+  if or or or ne c_m0 79 ne c_m1 82 or ne c_m2 67 ne c_m3 71 or ne c_m4 48 ne c_m5 49
+    oc_die oc_e_magic
+  end
+  if ne c_override_fmt 99
+    c_fmt = c_override_fmt
+  end
+  if and ne c_fmt OC_FMT_ELF ne c_fmt OC_FMT_MACHO
+    oc_die oc_e_fmt
+  end
+  put oc_st 0 c_fmt
+  c_nsym = oc_r32
+  c_ndata = oc_r32
+  c_nfunc = oc_r32
+  put oc_st 1 c_nsym
+  put oc_st 2 c_ndata
+  put oc_st 3 c_nfunc
+  om_load_syms c_nsym
+  om_load_datas c_ndata
+  for c_fi ulong c_nfunc bound 262144
+    oo_lower_one_fn
+  end
+  if eq c_fmt OC_FMT_ELF
+    oo_emit_elf
+  else
+    oo_emit_macho
+  end
+  om_write_output_file
+  ret 0
+end

@@ -167,8 +167,7 @@ fn ogv_math_ir ogv_dst ulong v_exp ulong v_op ulong to void
   ir_mark_v7
   v_ty = ulong 0
   v_arity = rv_math_arity v_op
-  put ir_args 1 0
-  put ir_args 2 0
+  v_ops = new ulong 3 0
   for v_n ulong v_arity bound 3
     ir_val 65534 0
     note Match fintr, fminmax and ffma in the host compiler. Min and max
@@ -209,7 +208,7 @@ fn ogv_math_ir ogv_dst ulong v_exp ulong v_op ulong to void
       put d2site 0 v_error
       fail 7
     end
-    put ir_args v_n get ir_rr 0
+    put v_ops v_n get ir_rr 0
   end
   if and ne v_exp 0 ne v_exp v_ty
     put d2site 0 500
@@ -219,7 +218,7 @@ fn ogv_math_ir ogv_dst ulong v_exp ulong v_op ulong to void
   if or eq ogv_dst 65534 eq ogv_dst 65535
     v_d = ir_newreg v_ty
   end
-  omc_ir_op v_op v_d get ir_args 0 get ir_args 1 get ir_args 2
+  omc_ir_op v_op v_d get v_ops 0 get v_ops 1 get v_ops 2
   put ir_rr 0 v_d
   put ir_vt 0 v_ty
   put ir_isb 0 0
@@ -472,14 +471,18 @@ fn ir_stmt to ulong
 end
 
 fn ogv_part_ir v_base ulong to ulong
-  put ir_args 0 v_base
+  v_ops = new ulong 3 0
+  put v_ops 0 v_base
   note Evaluate offset and count, in that order, before either check.
   for v_i ulong 2
     ir_val 65534 5
     if ne get ir_vt 0 5
       fail 7
     end
-    put ir_args add v_i 1 get ir_rr 0
+    put v_ops add v_i 1 get ir_rr 0
+  end
+  for v_i ulong 3
+    put ir_args v_i get v_ops v_i
   end
   v_r = ir_newreg 5
   ir_callop v_r sub get ogv_part_fn 0 1 3
@@ -588,6 +591,7 @@ end
 fn ogv_arg_ir ogv_dst ulong v_exp ulong to void
   tok
   v_class = ulong 1
+  v_ops = new ulong 4 0
   for v_k ulong 4
     if eq v_k 1
       tok
@@ -599,7 +603,7 @@ fn ogv_arg_ir ogv_dst ulong v_exp ulong to void
       end
       v_entry = ir_find get tw 0 get omc_ts 0 get omc_tl 0
       if eq v_entry 0
-        put ir_args 1 ir_lit ogv_arg_global_id 5
+        put v_ops 1 ir_lit ogv_arg_global_id 5
       else
         note The linker must prove this is a live writable uchar array.
         v_class = 2
@@ -607,15 +611,18 @@ fn ogv_arg_ir ogv_dst ulong v_exp ulong to void
         if ne get ir_rty v_r 5
           fail 7
         end
-        put ir_args 1 v_r
+        put v_ops 1 v_r
       end
     else
       ir_val 65534 5
       if ne get ir_vt 0 5
         fail 7
       end
-      put ir_args v_k get ir_rr 0
+      put v_ops v_k get ir_rr 0
     end
+  end
+  for v_k ulong 4
+    put ir_args v_k get v_ops v_k
   end
   v_fn = get ogv_arg_fn v_class
   ogv_long_call ogv_dst v_exp v_fn 4

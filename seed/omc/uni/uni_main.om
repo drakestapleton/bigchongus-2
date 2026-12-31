@@ -169,7 +169,43 @@ fn ug_compat_cli to bool
   ret and compat or og_match n og_hxp og_match n og_hex
 end
 
+fn udw_wants_backend to bool
+  u_ac = ulong argcnt
+  u_i = ulong 1
+  while lt u_i u_ac bound 9223372036854775807
+    if sx_equal argview u_i udw_flag
+      ret true
+    end
+    u_i = add u_i 1
+  end
+  ret false
+end
+
 fn main to int
+  if udw_wants_backend
+    ret udw_exec
+  end
+  if gt argcnt 1
+    if sx_equal argview 1 sx_label
+      ret sx_entry 1
+    end
+  end
+  if gt argcnt 1
+    u_arg = argread 1 uc_arg 0 len uc_arg
+    if gt u_arg 0
+      if uc_eq ulong u_arg ua_flag
+        u_query = ua_query
+        if eq u_query 0
+          mflush
+        end
+        ret u_query
+      end
+      if and eq argcnt 2 uc_eq ulong u_arg og_help
+        ua_put ua_help
+        mflush
+      end
+    end
+  end
   if uarc_is_archive_cli
     ret uarc_run
   end

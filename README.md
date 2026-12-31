@@ -33,7 +33,7 @@ Each benchmark ends PASS, FAIL or NOT_RUN with the reason. Speeds go on control 
 You can audit and reproduce the entire Omega 2.1 vs. `rustc` benchmark from a fresh git clone with **zero prebuilt binaries**, **zero C compiler**, **zero Hugging Face downloads**, and **no mandatory GNU `time` install**.
 
 Everything needed to bootstrap the compiler and test unseen workloads lives as plain text inside this repository:
-- **[seed/](seed/):** Complete pure-text Omega 2.1 compiler source chain, starting from the 408-byte AArch64 hex seed ([seed/rung0/seed0.hex](seed/rung0/seed0.hex)) and the 328-byte x86-64 hex seed ([seed/x86_64/seed0_x86_64.hex](seed/x86_64/seed0_x86_64.hex)), with zero binary blobs checked into git.
+- **[seed/](seed/):** Complete pure-text Omega 2.1 compiler source chain, starting from the 408-byte AArch64 hex seed ([seed/rung0/seed0.hex](seed/rung0/seed0.hex)) and the 328-byte x86-64 hex seed ([seed/x86_64/seed0_x86_64.hex](seed/x86_64/seed0_x86_64.hex)), with zero binary blobs checked into git. The source is release 2.1.5: on 2026-12-31 (UTC) it rebuilt the official compilers bit for bit ([receipt](receipts/seed-2.1.5/RUN.txt)). Older results below name the build that produced them.
 - **[workloads/10k.rs](workloads/10k.rs):** The exact verified 10,000-line Rust benchmark (`560,817` bytes, SHA-256 `e32241f3d4798f338d829cbd07c6fac7037d58982244ff5ebaffb7433edb7d52`), committed directly in-repo.
 - **[source/gen_independent.om](source/gen_independent.om):** Pure-Omega unseen-workload generator that derives fresh function-name prefixes (`s<8hex>_f*`), prime modulus, initial state, checkpoint offset, expected answer, and a 1-line mutated negative control from any auditor-chosen `--seed` and `--lines`.
 

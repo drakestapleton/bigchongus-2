@@ -1,0 +1,248 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note seed/omc/uni/uni_aegis_linux.om: Linux (linux-aarch64 / x86_64) platform adapter for uni_aegis.om.
+note Composed conditionally by omc_compose.om under aegis-linux (after UA_SELF_ARCH const).
+
+global ua_lx_pkt uchar 8192
+global ua_lx_dent uchar 32768
+global ua_lx_st uchar 128
+global ua_lx_wst uchar 8
+global ua_lx_tmp uchar 4096
+
+text ua_lx_self "/proc/self/exe"
+
+fn ua_plat_arch_id to ulong
+  ret UA_SELF_ARCH
+end
+
+fn ua_plat_self_exe to ulong
+  u_n = readlnk ua_lx_self 0 len ua_lx_self ua_p_exe 0 4095
+  if gt u_n 0
+    ret ulong u_n
+  end
+  u_n2 = argread 0 ua_p_exe 0 4095
+  if gt u_n2 0
+    ret ulong u_n2
+  end
+  ret 0
+end
+
+fn ua_plat_chmod u_mode int to long
+  u_l = get ua_p_len 0
+  if eq u_l 0
+    ret -22
+  end
+  ret chmod ua_p_exe 0 u_l u_mode
+end
+
+fn ua_lx_pack_exe u_pos ulong u_n ulong to ulong
+  put ua_lx_pkt u_pos uchar and u_n 255
+  put ua_lx_pkt add u_pos 1 uchar and shr u_n 8 255
+  for u_i ulong u_n bound 4096
+    put ua_lx_pkt add add u_pos 2 u_i get ua_p_exe u_i
+  end
+  ret add add u_pos 2 u_n
+end
+
+fn ua_lx_pack_a1 u_pos ulong u_n ulong to ulong
+  put ua_lx_pkt u_pos uchar and u_n 255
+  put ua_lx_pkt add u_pos 1 uchar and shr u_n 8 255
+  for u_i ulong u_n bound 1024
+    put ua_lx_pkt add add u_pos 2 u_i get ua_p_a1 u_i
+  end
+  ret add add u_pos 2 u_n
+end
+
+fn ua_lx_pack_a2 u_pos ulong u_n ulong to ulong
+  put ua_lx_pkt u_pos uchar and u_n 255
+  put ua_lx_pkt add u_pos 1 uchar and shr u_n 8 255
+  for u_i ulong u_n bound 1024
+    put ua_lx_pkt add add u_pos 2 u_i get ua_p_a2 u_i
+  end
+  ret add add u_pos 2 u_n
+end
+
+fn ua_lx_child_fds to void
+  u_inl = get ua_p_len 3
+  if gt u_inl 0
+    u_fi = fopen ua_p_in 0 u_inl 0 0
+    if lt u_fi 0
+      exit 126
+    end
+    if ne u_fi 0
+      u_d0 = dupfd int u_fi 0 0
+      u_c0 = fclose int u_fi
+      if lt u_d0 0
+        exit 126
+      end
+    end
+  end
+  u_outl = get ua_p_len 4
+  if gt u_outl 0
+    u_fo = fopen ua_p_out 0 u_outl 577 420
+    if lt u_fo 0
+      exit 126
+    end
+    if ne u_fo 1
+      u_d1 = dupfd int u_fo 1 0
+      u_c1 = fclose int u_fo
+      if lt u_d1 0
+        exit 126
+      end
+    end
+  end
+  u_errl = get ua_p_len 5
+  if gt u_errl 0
+    u_fe = fopen ua_p_err 0 u_errl 577 420
+    if lt u_fe 0
+      exit 126
+    end
+    if ne u_fe 2
+      u_d2 = dupfd int u_fe 2 0
+      u_c2 = fclose int u_fe
+      if lt u_d2 0
+        exit 126
+      end
+    end
+  end
+end
+
+fn ua_plat_run to int
+  u_exel = get ua_p_len 0
+  if eq u_exel 0
+    ret 127
+  end
+  u_cnt = ulong 1
+  u_a1l = get ua_p_len 1
+  u_a2l = get ua_p_len 2
+  if gt u_a1l 0
+    u_cnt = add u_cnt 1
+  end
+  if gt u_a2l 0
+    u_cnt = add u_cnt 1
+  end
+  put ua_lx_pkt 0 uchar and u_cnt 255
+  put ua_lx_pkt 1 0
+  u_pos = ua_lx_pack_exe 2 u_exel
+  if gt u_a1l 0
+    u_pos = ua_lx_pack_a1 u_pos u_a1l
+  end
+  if gt u_a2l 0
+    u_pos = ua_lx_pack_a2 u_pos u_a2l
+  end
+  u_pid = fork
+  if lt u_pid 0
+    ret 127
+  end
+  if eq u_pid 0
+    ua_lx_child_fds
+    u_er = execprog ua_lx_pkt 0 u_pos
+    exit 127
+  end
+  u_wr = long -4
+  for u_try ulong 64 bound 64
+    u_wr = waitpid int u_pid ua_lx_wst 0 4 0
+    if ne u_wr -4
+      break
+    end
+  end
+  if lt u_wr 0
+    ret 127
+  end
+  u_st = or ulong get ua_lx_wst 0 shl ulong get ua_lx_wst 1 8
+  u_sig = and u_st 127
+  if ne u_sig 0
+    ret int add 128 u_sig
+  end
+  ret int and shr u_st 8 255
+end
+
+fn ua_lx_stat_dtype u_nl ulong to uchar
+  u_dl = get ua_p_len 6
+  if gt add add u_dl u_nl 2 4095
+    ret 0
+  end
+  u_p = ulong 0
+  for u_i ulong u_dl bound 4096
+    put ua_lx_tmp u_p get ua_dir_path u_i
+    u_p = add u_p 1
+  end
+  if gt u_p 0
+    if ne get ua_lx_tmp sub u_p 1 47
+      put ua_lx_tmp u_p 47
+      u_p = add u_p 1
+    end
+  end
+  for u_j ulong u_nl bound 4096
+    put ua_lx_tmp u_p get ua_fbuf u_j
+    u_p = add u_p 1
+  end
+  if lt lstat ua_lx_tmp 0 u_p ua_lx_st 0 128 0
+    ret 0
+  end
+  u_mode = or ulong get ua_lx_st 16 shl ulong get ua_lx_st 17 8
+  u_ft = and u_mode 61440
+  if eq u_ft 16384
+    ret UA_DT_DIR
+  end
+  if eq u_ft 32768
+    ret UA_DT_REG
+  end
+  ret 0
+end
+
+fn ua_lx_parse_dents u_lim ulong to void
+  u_pos = ulong 0
+  while lt u_pos u_lim bound 32768
+    if gt add u_pos 20 u_lim
+      ret
+    end
+    u_rlen = or ulong get ua_lx_dent add u_pos 16 shl ulong get ua_lx_dent add u_pos 17 8
+    if or lt u_rlen 20 gt add u_pos u_rlen u_lim
+      ret
+    end
+    u_dt = get ua_lx_dent add u_pos 18
+    u_ns = add u_pos 19
+    u_ne = add u_pos u_rlen
+    u_nl = ulong 0
+    while lt add u_ns u_nl u_ne bound 4096
+      u_ch = get ua_lx_dent add u_ns u_nl
+      if eq u_ch 0
+        break
+      end
+      put ua_fbuf u_nl u_ch
+      u_nl = add u_nl 1
+    end
+    if eq u_dt 0
+      u_dt = ua_lx_stat_dtype u_nl
+    end
+    ua_dir_add u_nl u_dt
+    u_pos = add u_pos u_rlen
+  end
+end
+
+fn ua_plat_readdir to int
+  u_dl = get ua_p_len 6
+  if eq u_dl 0
+    ret -1
+  end
+  u_dfd = fopen ua_dir_path 0 u_dl 540672 0
+  if lt u_dfd 0
+    ret -1
+  end
+  u_go = true
+  while u_go bound 65536
+    u_nr = getdnts int u_dfd ua_lx_dent 0 32768
+    if lt u_nr 0
+      u_c0 = fclose int u_dfd
+      ret -1
+    end
+    if eq u_nr 0
+      u_go = false
+    else
+      ua_lx_parse_dents ulong u_nr
+    end
+  end
+  u_c1 = fclose int u_dfd
+  ret 0
+end

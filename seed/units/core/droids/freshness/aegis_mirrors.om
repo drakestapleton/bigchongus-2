@@ -2,17 +2,17 @@ note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note core/droids/freshness/aegis_mirrors.om: Pure-OM-2 Tier-0 AEGIS and mirror freshness droid.
 note Verifies aegis patrol health, counts pending submissions, reads MIRRORS.tsv allowlist,
-note requires ipl-v2 verify and HTTP 200 on interplane_url before non-force mirror sync.
+note requires ipl-v2 verify and HTTP 200 on source_url before non-force mirror sync.
 note Never modifies inbox, owner keys, or repos outside MIRRORS.tsv.
 
 text am_name "aegis-mirrors"
 text am_def_state "/.local/state/omega-freshness"
 text am_lock_name "/aegis-mirrors.lock"
 text am_def_mir "/workspace/omega-mv/si/release/MIRRORS.tsv"
-text am_def_pend "/.local/state/interplane-rollout/20261220/network/routes/omega-mv/pending"
-text am_def_ren "/.local/state/interplane-rollout/20261220/network/routes/omega-mv/enabled"
+text am_def_pend "/.local/state/forge-rollout/20261220/network/routes/omega-mv/pending"
+text am_def_ren "/.local/state/forge-rollout/20261220/network/routes/omega-mv/enabled"
 text am_ren_suf "enabled"
-text am_def_store "/interplane-store-owner"
+text am_def_store "/omega-store-owner"
 text am_def_aegis "/.local/bin/aegis"
 text am_def_ipl "/.local/bin/ipl-v2"
 text am_def_curl "/usr/bin/curl"
@@ -59,7 +59,7 @@ text am_d_rheld "omv_route_held"
 text am_d_nomir "missing_mirrors_tsv"
 text am_d_unauth "refused_unauth_mirror"
 text am_d_iplfail "ipl_verify_fail"
-text am_d_httpfail "interplane_http_not_200"
+text am_d_httpfail "source_http_not_200"
 text am_d_pushfail "mirror_push_fail"
 text am_d_barefail "mirror_bare_read_fail"
 text am_d_ok "auto="

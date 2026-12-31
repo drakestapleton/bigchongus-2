@@ -1,0 +1,1532 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton
+note Read-only queries for the unified compiler (omega.agent.v1).
+note All inputs are composition literals or argv. Never enter stdin, output-file or execution paths.
+note Dynamic for loops normally trap after a million elements. Use the
+note largest machine loop bound here. Each count comes from the input.
+const UA_ADDRESSABLE ulong 9223372036854775807
+text ua_flag "--agent"
+text ua_help "  omc --agent   Offline language reference and JSON metadata for this compiler build.\n  omc --mode dew --dew-backend /absolute/path/to/dewdrop --target x86linux|a64linux [file.dew ...] > module.o (explicit Linux backend)\n"
+text ua_bad "omc: invalid agent query. Run omc --agent for commands.\n"
+text ua_missing "omc: no such entry in this build. Run omc --agent for commands.\n"
+text ua_broken "omc: inconsistent embedded agent data\n"
+text ua_s_skill "skill"
+text ua_s_example "example"
+text ua_s_examples "examples"
+global ua_hit uchar 1
+global ua_tkey uchar 4
+global ua_srch_cnt ulong 1
+text ua_s_errors "errors"
+text ua_s_explain "explain"
+text ua_s_lookup "lookup"
+text ua_s_spec "spec"
+text ua_s_topics "topics"
+text ua_s_topic "topic"
+text ua_open "```om"
+text ua_close "```"
+text ua_root "{\"schema\":\"omega.agent.v1\",\"overview\":\"Offline reference for this compiler build. --agent skill prints the language summary and --agent example prints hello.om.\",\"tutorial\":\"A tutorial on how to use Omega is optional and depends on the human's preference.\",\"example\":"
+text ua_expected ",\"expected\":{\"stdout\":"
+text ua_diagnostic_pin ",\"diagnostic_source_sha256\":"
+text ua_cache_note ",\"cache_binding\":{\"key\":\"sha256(executable)\",\"note\":\"The SHA-256 of this executable identifies its --agent output. diagnostic_source_sha256 identifies only the diagnostic core, not the whole executable.\"}"
+text ua_end ",\"exit\":0},\"compile\":{\"host_targets\":{\"Linux-aarch64\":\"a64linux\",\"Linux-x86_64\":\"x86linux\",\"Darwin-arm64\":\"a64macos\"},\"argv\":[\"--target\",\"TARGET\",\"--out\",\"FRESH_PATH\"],\"stdin\":\"source\",\"env\":{\"OMC_DIAGNOSTICS\":\"2\"},\"on_error\":\"--agent explain SITE describes a D-prefixed site from omc-diag 2; --agent explain irwasm:CODE describes an irwasm: backend status.\"},\"queries\":{\"--agent skill\":\"SKILL.md\",\"--agent example [FILE]\":\"hello.om by default or the named file as raw bytes\",\"--agent examples\":\"example and fixture filenames, one per line\",\"--agent explain CODE_OR_SITE\":\"JSON for omc code, irwasm:CODE, native trap (101..114 or trap:N) or D-prefixed site\",\"--agent errors\":\"JSON Lines catalog of compiler errors, traps and backend codes\",\"--agent lookup WORD\":\"JSON syntax, types, return, example, citations, excerpts and topics\",\"--agent topics\":\"numbered spec sections and named conceptual topics\",\"--agent topic ID\":\"Markdown section or conceptual topic\",\"--agent spec\":\"full Omegese reference\",\"--help\":\"CLI\",\"--print-langs\":\"frontend TSV\",\"--print-chips\":\"chip TSV\",\"--build-app list\":\"embedded tools\"}}\n"
+text ua_wasm "irwasm"
+text ua_trap_pfx "trap:"
+text ua_backend "{\"kind\":\"irwasm\",\"code\":"
+text ua_comp "{\"kind\":\"compiler\",\"code\":"
+text ua_trap "{\"kind\":\"trap\",\"exit\":"
+text ua_trap_num ",\"trap\":"
+text ua_trap_name ",\"name\":"
+text ua_site "{\"kind\":\"site\",\"site\":\"D"
+text ua_site_end "\",\"reason\":"
+text ua_site_code ",\"code\":"
+text ua_dynamic ",\"code\":null,\"fix\":\"No unique static code for this site; --agent explain CODE accepts the numeric code from the omc-diag 2 record.\"}\n"
+text ua_mean ",\"meaning\":"
+text ua_fix ",\"fix\":"
+text ua_cause ",\"cause\":"
+text ua_ex_key ",\"example\":"
+text ua_repro_key ",\"reproduce\":"
+text ua_cits_key ",\"citations\":"
+text ua_done "}\n"
+text ua_base "\"base\""
+text ua_ext "\"om2\""
+text ua_mac "\"a64macos\""
+text ua_efi "\"efi\""
+text ua_none "null"
+text ua_refs ",\"excerpts\":["
+text ua_topic_refs "],\"topics\":["
+text ua_finish "]}\n"
+text ua_systems "## 9. "
+text ua_tlist ",\"target_spellings\":["
+text ua_mlist "],\"mode_spellings\":["
+text ua_j_word "{\"kind\":\"word\",\"name\":"
+text ua_j_topic "{\"kind\":\"topic\",\"name\":"
+text ua_j_search "{\"kind\":\"search\",\"query\":"
+text ua_j_kscope ",\"keyword_scope\":"
+text ua_j_table ",\"table\":"
+text ua_j_id ",\"id\":"
+text ua_j_cat ",\"category\":"
+text ua_j_prof ",\"profile\":"
+text ua_j_form ",\"form\":"
+text ua_j_arity ",\"arity\":"
+text ua_j_types ",\"types\":"
+text ua_j_res ",\"result\":"
+text ua_j_summ ",\"summary\":"
+text ua_j_det ",\"details\":"
+text ua_j_matches ",\"matches\":["
+text ua_j_cnt "],\"count\":"
+text ua_j_more ",\"more\":"
+text ua_j_true "true"
+text ua_j_false "false"
+text ua_j_mitem "{\"name\":"
+text ua_j_mkind ",\"kind\":"
+text ua_j_kword "\"word\""
+text ua_j_ktopic "\"topic\""
+text ua_j_ref "{\"ref\":"
+text ua_j_quote ",\"quote\":"
+text ua_j_ex_id "{\"id\":"
+text ua_j_ex_exp ",\"expect\":{\"mode\":"
+text ua_j_ex_exit ",\"exit\":"
+text ua_j_ex_out ",\"stdout\":"
+text ua_j_ex_trap ",\"trap\":"
+text ua_j_ex_code ",\"code\":"
+text ua_j_ex_line ",\"line\":"
+text ua_j_ex_src "},\"source\":"
+text ua_m_run "run"
+text ua_m_trap "trap"
+text ua_m_err "error"
+text ua_md_h "# "
+text ua_md_form "\nForm: `"
+text ua_md_form_e "`\n"
+text ua_md_cits "\nCitations:\n"
+text ua_md_ex "\nExample (`"
+text ua_md_ex_m "`):\n```om\n"
+text ua_md_ex_e "```\n"
+text ua_sep_dash " - "
+
+note Use the compiler's checked stdout flush, including for large references.
+fn ua_byte b uchar to void
+  if eq get omc_mc 0 len msg
+    mflush
+  end
+  mputb b
+end
+
+fn ua_span s view uchar * p ulong e ulong to void
+  for i ulong sub e p bound UA_ADDRESSABLE
+    ua_byte get s add p i
+  end
+end
+
+fn ua_put s view uchar * to void
+  ua_span s 0 len s
+end
+
+fn ua_u64 v ulong to void
+  if eq v 0
+    ua_byte 48
+    ret
+  end
+  scale = ulong 1
+  while ge div v scale 10 bound 20
+    scale = mul scale 10
+  end
+  while ne scale 0 bound 20
+    ua_byte uchar add 48 rem div v scale 10
+    scale = div scale 10
+  end
+end
+
+note The composer rejects control bytes other than LF, CR and tab in literals.
+fn ua_quote s view uchar * p ulong e ulong to void
+  ua_byte 34
+  for i ulong sub e p bound UA_ADDRESSABLE
+    b = get s add p i
+    if or eq b 34 eq b 92
+      ua_byte 92
+    end
+    if lt b 32
+      ua_byte 92
+      if eq b 10
+        b = uchar 110
+      else
+        if eq b 9
+          b = uchar 116
+        else
+          b = uchar 114
+        end
+      end
+    end
+    ua_byte b
+  end
+  ua_byte 34
+end
+
+note Emit a JSON string for a TSV field already using \\, \n, \t escapes.
+fn ua_quote_esc s view uchar * p ulong e ulong to void
+  ua_byte 34
+  i = p
+  for step ulong sub e p bound UA_ADDRESSABLE
+    if ge i e
+      break
+    end
+    b = get s i
+    if eq b 34
+      ua_byte 92
+      ua_byte 34
+      i = add i 1
+    else
+      if eq b 92
+        ua_byte 92
+        i = add i 1
+        if lt i e
+          ua_byte get s i
+          i = add i 1
+        end
+      else
+        ua_byte b
+        i = add i 1
+      end
+    end
+  end
+  ua_byte 34
+end
+
+note Decode \\, \n, \t escapes to raw bytes (used for Markdown topic examples).
+fn ua_unesc_raw s view uchar * p ulong e ulong to void
+  i = p
+  for step ulong sub e p bound UA_ADDRESSABLE
+    if ge i e
+      break
+    end
+    b = get s i
+    if eq b 92
+      i = add i 1
+      if lt i e
+        c = get s i
+        if eq c 110
+          ua_byte 10
+        else
+          if eq c 116
+            ua_byte 9
+          else
+            ua_byte c
+          end
+        end
+        i = add i 1
+      end
+    else
+      ua_byte b
+      i = add i 1
+    end
+  end
+end
+
+fn ua_until s view uchar * p ulong e ulong delimiter uchar to ulong
+  for i ulong sub e p bound UA_ADDRESSABLE
+    if eq get s add p i delimiter
+      ret add p i
+    end
+  end
+  ret e
+end
+
+fn ua_equal s view uchar * p ulong e ulong word view uchar * to bool
+  if ne sub e p len word
+    ret false
+  end
+  for i ulong len word bound UA_ADDRESSABLE
+    if ne get s add p i get word i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn ua_is_dash s view uchar * p ulong e ulong to bool
+  if ne sub e p 1
+    ret false
+  end
+  ret eq get s p 45
+end
+
+fn ua_col_a s view uchar * p ulong e ulong col ulong to ulong
+  a = p
+  for c ulong col bound 32
+    t = ua_until s a e 9
+    if ge t e
+      ret e
+    end
+    a = add t 1
+  end
+  ret a
+end
+
+fn ua_col_b s view uchar * a ulong e ulong to ulong
+  ret ua_until s a e 9
+end
+
+fn ua_lower c uchar to uchar
+  if and ge c 65 le c 90
+    ret add c 32
+  end
+  ret c
+end
+
+fn ua_cisub s view uchar * p ulong e ulong needle view uchar * to bool
+  m = len needle
+  if or eq m 0 lt sub e p m
+    ret false
+  end
+  lim = add sub sub e p m 1
+  for i ulong lim bound UA_ADDRESSABLE
+    ok = true
+    for j ulong m bound UA_ADDRESSABLE
+      if ne ua_lower get s add add p i j ua_lower get needle j
+        ok = false
+        break
+      end
+    end
+    if ok
+      ret true
+    end
+  end
+  ret false
+end
+
+note Find a double-byte separator (e.g. ;; or ::) inside s[p..e).
+fn ua_pair s view uchar * p ulong e ulong ch uchar to ulong
+  if lt sub e p 2
+    ret e
+  end
+  lim = sub sub e p 1
+  for i ulong lim bound UA_ADDRESSABLE
+    pos = add p i
+    if eq get s pos ch
+      if eq get s add pos 1 ch
+        ret pos
+      end
+    end
+  end
+  ret e
+end
+
+note Emit a JSON array of strings from a ;;-delimited TSV field.
+fn ua_emit_strlist s view uchar * p ulong e ulong to void
+  ua_byte 91
+  if or ge p e ua_is_dash s p e
+    ua_byte 93
+    ret
+  end
+  a = p
+  first = true
+  for step ulong sub e p bound UA_ADDRESSABLE
+    if ge a e
+      break
+    end
+    b = ua_pair s a e 59
+    if not first
+      ua_byte 44
+    end
+    ua_quote s a b
+    first = false
+    if ge b e
+      break
+    end
+    a = add b 2
+  end
+  ua_byte 93
+end
+
+note Emit a JSON array of {ref,quote} objects from ref::quote;;... field.
+fn ua_emit_citations s view uchar * p ulong e ulong to void
+  ua_byte 91
+  if or ge p e ua_is_dash s p e
+    ua_byte 93
+    ret
+  end
+  a = p
+  first = true
+  for step ulong sub e p bound UA_ADDRESSABLE
+    if ge a e
+      break
+    end
+    b = ua_pair s a e 59
+    sep = ua_pair s a b 58
+    if lt add sep 1 b
+      if not first
+        ua_byte 44
+      end
+      ua_put ua_j_ref
+      ua_quote s a sep
+      ua_put ua_j_quote
+      ua_quote s add sep 2 b
+      ua_byte 125
+      first = false
+    end
+    if ge b e
+      break
+    end
+    a = add b 2
+  end
+  ua_byte 93
+end
+
+note Find line start offset in a TSV table matching key in col 0, else len table.
+fn ua_tsv_find tbl view uchar * key view uchar * to ulong
+  p = ulong 0
+  for row ulong len tbl bound UA_ADDRESSABLE
+    if ge p len tbl
+      break
+    end
+    e = ua_until tbl p len tbl 10
+    if lt p e
+      if ne get tbl p 35
+        k = ua_until tbl p e 9
+        if ua_equal tbl p k key
+          ret p
+        end
+      end
+    end
+    p = add e 1
+  end
+  ret len tbl
+end
+
+note Emit the structured {id,expect,source} object for an example ID in ua_refex.
+fn ua_emit_example id_s view uchar * id_p ulong id_e ulong to void
+  if or ge id_p id_e ua_is_dash id_s id_p id_e
+    ua_put ua_none
+    ret
+  end
+  p = ua_tsv_find ua_refex part id_s id_p sub id_e id_p
+  if eq p len ua_refex
+    ua_put ua_none
+    ret
+  end
+  e = ua_until ua_refex p len ua_refex 10
+  cb = ua_col_b ua_refex p e
+  ua_put ua_j_ex_id
+  ua_quote ua_refex p cb
+  c1a = ua_col_a ua_refex p e 1
+  c1b = ua_col_b ua_refex c1a e
+  ua_put ua_j_ex_exp
+  ua_quote ua_refex c1a c1b
+  ca = ua_col_a ua_refex p e 2
+  cb = ua_col_b ua_refex ca e
+  if ua_equal ua_refex c1a c1b ua_m_run
+    ua_put ua_j_ex_exit
+    ua_span ua_refex ca cb
+    ca = ua_col_a ua_refex p e 3
+    cb = ua_col_b ua_refex ca e
+    if not ua_is_dash ua_refex ca cb
+      ua_put ua_j_ex_out
+      ua_quote_esc ua_refex ca cb
+    end
+  else
+    if ua_equal ua_refex c1a c1b ua_m_trap
+      ua_put ua_j_ex_trap
+      ua_span ua_refex ca cb
+    else
+      if ua_equal ua_refex c1a c1b ua_m_err
+        bar = ua_until ua_refex ca cb 124
+        ua_put ua_j_ex_code
+        ua_span ua_refex ca bar
+        if lt add bar 1 cb
+          if not ua_is_dash ua_refex add bar 1 cb
+            ua_put ua_j_ex_line
+            ua_span ua_refex add bar 1 cb
+          end
+        end
+      end
+    end
+  end
+  ca = ua_col_a ua_refex p e 4
+  ua_put ua_j_ex_src
+  ua_quote_esc ua_refex ca e
+  ua_byte 125
+end
+
+note The composer enumerates the same text constants as uc_parse_target/mode.
+fn ua_choice first bool spelling view uchar * to void
+  if not first
+    ua_byte 44
+  end
+  ua_quote spelling 0 len spelling
+end
+
+note Listing and extraction share one generated dispatch, with no file I/O.
+fn ua_file name view uchar * data view uchar * to void
+  if eq argcnt 3
+    ua_put name
+    ua_byte 10
+    ret
+  end
+  if ua_equal name 0 len name argview 3
+    put ua_hit 0 1
+    ua_put data
+  end
+end
+
+fn ua_example json bool to int
+  if json
+    ua_put ua_root
+    ua_quote ua_data_hello_om 0 len ua_data_hello_om
+    ua_put ua_tlist
+    ua_targets
+    ua_put ua_mlist
+    ua_modes
+    ua_byte 93
+    ua_put ua_diagnostic_pin
+    ua_quote d2pin 0 len d2pin
+    ua_put ua_cache_note
+    ua_put ua_expected
+    ua_quote ua_data_hello_stdout 0 len ua_data_hello_stdout
+    ua_put ua_end
+  else
+    ua_put ua_data_hello_om
+  end
+  ret 0
+end
+
+note Match decimal keys byte for byte, never coerce a partial or overflowing ID.
+fn ua_key s view uchar * p ulong e ulong to bool
+  for i ulong sub e p bound UA_ADDRESSABLE
+    c = get s add p i
+    if or lt c 48 gt c 57
+      ret false
+    end
+  end
+  ret lt p e
+end
+
+fn ua_row key view uchar * table view uchar * offset ulong to ulong
+  a = offset
+  for row ulong len table bound UA_ADDRESSABLE
+    if ge a len table
+      break
+    end
+    b = ua_until table a len table 10
+    k = ua_until table a b 124
+    if lt k b
+      if ua_equal table a k key
+        ret add k 1
+      end
+    end
+    a = add b 1
+  end
+  ret len table
+end
+
+fn ua_site_row label view uchar * table view uchar * offset ulong to ulong
+  ret ua_row part label 1 sub len label 1 table offset
+end
+
+note A site may have several failure paths. It has a static repair only
+note if every assignment for that site uses the same literal error.
+fn ua_unique start ulong stop ulong to bool
+  if eq get ua_codes start 63
+    ret false
+  end
+  a = add stop 1
+  for row ulong len ua_codes bound UA_ADDRESSABLE
+    if ge a len ua_codes
+      break
+    end
+    b = ua_site_row argview 3 ua_codes a
+    if eq b len ua_codes
+      break
+    end
+    c = ua_until ua_codes b len ua_codes 10
+    if not ua_equal ua_codes start stop part ua_codes b sub c b
+      ret false
+    end
+    a = add c 1
+  end
+  ret true
+end
+
+note The IR-to-Wasm backend and the compiler share exit numbers. Keep
+note their meanings separate, even on a single --target wasm invocation.
+fn ua_wasm_mean code view uchar * to bool
+  p = ulong 0
+  for row ulong len ua_registry bound UA_ADDRESSABLE
+    a = ua_row ua_wasm ua_registry p
+    if eq a len ua_registry
+      ret false
+    end
+    e = ua_until ua_registry a len ua_registry 10
+    b = ua_until ua_registry a e 124
+    if ua_equal ua_registry a b code
+      note Skip the status and test case columns.
+      for i ulong 2
+        if eq b e
+          ret false
+        end
+        b = ua_until ua_registry add b 1 e 124
+      end
+      if ge add b 1 e
+        ret false
+      end
+      ua_put ua_backend
+      ua_put code
+      ua_put ua_mean
+      ua_quote ua_registry add b 1 e
+      ret true
+    end
+    p = add e 1
+    if ge p len ua_registry
+      break
+    end
+  end
+  ret false
+end
+
+note Parse decimal trap:N (1..14, no leading zero) into ua_tkey ("101".."114").
+fn ua_parse_trap_arg arg view uchar * to bool
+  if le len arg len ua_trap_pfx
+    ret false
+  end
+  if not ua_equal arg 0 len ua_trap_pfx ua_trap_pfx
+    ret false
+  end
+  p = len ua_trap_pfx
+  e = len arg
+  if eq get arg p 48
+    ret false
+  end
+  if not ua_key arg p e
+    ret false
+  end
+  if gt sub e p 2
+    ret false
+  end
+  v = ulong 0
+  for i ulong sub e p bound 4
+    v = add mul v 10 sub ulong get arg add p i 48
+  end
+  if or lt v 1 gt v 14
+    ret false
+  end
+  put ua_tkey 0 49
+  put ua_tkey 1 uchar add 48 div v 10
+  put ua_tkey 2 uchar add 48 rem v 10
+  ret true
+end
+
+note Emit tail fields of a recovery.tsv row: fix, cause, example, reproduce, citations.
+fn ua_diag_tail p ulong e ulong has_ex bool to int
+  ca = ua_col_a ua_recovery p e 3
+  cb = ua_col_b ua_recovery ca e
+  if or ge ca e ge ca cb
+    ret int uc_fail ua_broken
+  end
+  ua_put ua_fix
+  ua_quote ua_recovery ca cb
+  ca = ua_col_a ua_recovery p e 2
+  cb = ua_col_b ua_recovery ca e
+  if and lt ca cb not ua_is_dash ua_recovery ca cb
+    ua_put ua_cause
+    ua_quote ua_recovery ca cb
+  end
+  if has_ex
+    ca = ua_col_a ua_recovery p e 4
+    cb = ua_col_b ua_recovery ca e
+    ua_put ua_ex_key
+    ua_emit_example ua_recovery ca cb
+  end
+  ca = ua_col_a ua_recovery p e 5
+  cb = ua_col_b ua_recovery ca e
+  if and lt ca cb not ua_is_dash ua_recovery ca cb
+    ua_put ua_repro_key
+    ua_quote ua_recovery ca cb
+  end
+  ca = ua_col_a ua_recovery p e 6
+  ua_put ua_cits_key
+  ua_emit_citations ua_recovery ca e
+  ua_put ua_done
+  ret 0
+end
+
+note Emit the header of one recovery.tsv row (compiler, trap, or irwasm).
+fn ua_diag_head p ulong k ulong e ulong id ulong by_site bool to int
+  if ne id p
+    if not ua_wasm_mean part ua_recovery id sub k id
+      ret int uc_fail ua_broken
+    end
+    ret ua_diag_tail p e false
+  end
+  c1a = ua_col_a ua_recovery p e 1
+  c1b = ua_col_b ua_recovery c1a e
+  if ua_is_dash ua_recovery c1a c1b
+    m = ua_row part ua_recovery p sub k p d2means 0
+    if eq m len d2means
+      ret int uc_fail ua_broken
+    end
+    if by_site
+      ua_put ua_site_code
+    else
+      ua_put ua_comp
+    end
+    ua_span ua_recovery p k
+    ua_put ua_mean
+    ua_quote d2means m ua_until d2means m len d2means 10
+    ret ua_diag_tail p e true
+  end
+  note Trap row: exit 101..114, trap = exit - 100, name before ':' in col 1.
+  tv = ulong 0
+  for i ulong sub k p bound 8
+    tv = add mul tv 10 sub ulong get ua_recovery add p i 48
+  end
+  if or lt tv 101 gt tv 114
+    ret int uc_fail ua_broken
+  end
+  ua_put ua_trap
+  ua_span ua_recovery p k
+  ua_put ua_trap_num
+  ua_u64 sub tv 100
+  colon = ua_until ua_recovery c1a c1b 58
+  ua_put ua_trap_name
+  ua_quote ua_recovery c1a colon
+  ua_put ua_mean
+  ua_quote ua_recovery c1a c1b
+  ret ua_diag_tail p e true
+end
+
+note Join repair advice to the same d2means and d2sites used by fail.
+note Trap rows have a separate cause field and use native process status.
+fn ua_diagnostics n ulong to int
+  by_site = false
+  by_trap = false
+  start = ulong 0
+  stop = ulong 0
+  if ne n 0
+    if eq get uc_arg 0 68
+      reason = ua_site_row argview 3 d2sites 0
+      if eq reason len d2sites
+        ret int uc_fail ua_missing
+      end
+      start = ua_site_row argview 3 ua_codes 0
+      if eq start len ua_codes
+        ret int uc_fail ua_broken
+      end
+      stop = ua_until ua_codes start len ua_codes 10
+      ua_put ua_site
+      ua_span argview 3 1 n
+      ua_put ua_site_end
+      ua_quote d2sites reason ua_until d2sites reason len d2sites 10
+      if not ua_unique start stop
+        ua_put ua_dynamic
+        ret 0
+      end
+      by_site = true
+    else
+      if ua_parse_trap_arg argview 3
+        by_trap = true
+      end
+    end
+  end
+  p = ulong 0
+  for row ulong len ua_recovery bound UA_ADDRESSABLE
+    if ge p len ua_recovery
+      break
+    end
+    e = ua_until ua_recovery p len ua_recovery 10
+    k = ua_until ua_recovery p e 9
+    active_row = false
+    if lt p e
+      if ne get ua_recovery p 35
+        active_row = true
+      end
+    end
+    if active_row
+      ns = ua_until ua_recovery p k 58
+      id = p
+      if lt ns k
+        if not ua_equal ua_recovery p ns ua_wasm
+          ret int uc_fail ua_broken
+        end
+        id = add ns 1
+      end
+      if or ge k e not ua_key ua_recovery id k
+        ret int uc_fail ua_broken
+      end
+      wanted = eq n 0
+      if not wanted
+        if by_site
+          wanted = ua_equal ua_recovery p k part ua_codes start sub stop start
+        else
+          if by_trap
+            wanted = ua_equal ua_recovery p k part ua_tkey 0 3
+          else
+            wanted = ua_equal ua_recovery p k argview 3
+          end
+        end
+      end
+      if wanted
+        rc = ua_diag_head p k e id by_site
+        if ne rc 0
+          ret rc
+        end
+        if ne n 0
+          ret 0
+        end
+      end
+    end
+    p = add e 1
+  end
+  if ne n 0
+    ret int uc_fail ua_missing
+  end
+  ret 0
+end
+
+note A numbered heading has a digit after the marker. The final period
+note of a top-level number is punctuation, never part of a query key.
+fn ua_topic_start s view uchar * h ulong e ulong to ulong
+  a = add h 1
+  if ge a e
+    ret e
+  end
+  c = get s a
+  if or lt c 48 gt c 57
+    ret e
+  end
+  ret a
+end
+
+fn ua_topic_end s view uchar * a ulong e ulong to ulong
+  b = ua_until s a e 32
+  if gt b a
+    if eq get s sub b 1 46
+      ret sub b 1
+    end
+  end
+  ret b
+end
+
+fn ua_list_named_topics to void
+  p = ulong 0
+  for row ulong len ua_topics bound UA_ADDRESSABLE
+    if ge p len ua_topics
+      break
+    end
+    e = ua_until ua_topics p len ua_topics 10
+    if lt p e
+      if ne get ua_topics p 35
+        c0b = ua_col_b ua_topics p e
+        c2a = ua_col_a ua_topics p e 2
+        c2b = ua_col_b ua_topics c2a e
+        ua_span ua_topics p c0b
+        ua_put ua_sep_dash
+        ua_span ua_topics c2a c2b
+        ua_byte 10
+      end
+    end
+    p = add e 1
+  end
+end
+
+fn ua_emit_md_cits s view uchar * p ulong e ulong to void
+  if or ge p e ua_is_dash s p e
+    ret
+  end
+  ua_put ua_md_cits
+  a = p
+  for step ulong sub e p bound UA_ADDRESSABLE
+    if ge a e
+      break
+    end
+    b = ua_pair s a e 59
+    sep = ua_pair s a b 58
+    if lt add sep 1 b
+      ua_byte 45
+      ua_byte 32
+      ua_span s a sep
+      ua_byte 58
+      ua_byte 32
+      ua_span s add sep 2 b
+      ua_byte 10
+    end
+    if ge b e
+      break
+    end
+    a = add b 2
+  end
+end
+
+fn ua_emit_named_topic p ulong e ulong to void
+  cb = ua_col_b ua_topics p e
+  ua_put ua_md_h
+  ua_span ua_topics p cb
+  ua_byte 10
+  ca = ua_col_a ua_topics p e 1
+  cb = ua_col_b ua_topics ca e
+  if and lt ca cb not ua_is_dash ua_topics ca cb
+    ua_put ua_md_form
+    ua_span ua_topics ca cb
+    ua_put ua_md_form_e
+  end
+  ca = ua_col_a ua_topics p e 2
+  cb = ua_col_b ua_topics ca e
+  ua_byte 10
+  ua_span ua_topics ca cb
+  ua_byte 10
+  ca = ua_col_a ua_topics p e 3
+  cb = ua_col_b ua_topics ca e
+  if and lt ca cb not ua_is_dash ua_topics ca cb
+    ua_byte 10
+    ua_span ua_topics ca cb
+    ua_byte 10
+  end
+  ca = ua_col_a ua_topics p e 5
+  ua_emit_md_cits ua_topics ca e
+  ca = ua_col_a ua_topics p e 4
+  cb = ua_col_b ua_topics ca e
+  if and lt ca cb not ua_is_dash ua_topics ca cb
+    ep = ua_tsv_find ua_refex part ua_topics ca sub cb ca
+    if lt ep len ua_refex
+      ee = ua_until ua_refex ep len ua_refex 10
+      sa = ua_col_a ua_refex ep ee 4
+      ua_put ua_md_ex
+      ua_span ua_topics ca cb
+      ua_put ua_md_ex_m
+      ua_unesc_raw ua_refex sa ee
+      ua_put ua_md_ex_e
+    end
+  end
+end
+
+note A section extends to the next heading at the same or higher level.
+fn ua_sections list_all bool to int
+  p = ulong 0
+  level = ulong 0
+  start = ulong 0
+  for row ulong len ua_spec bound UA_ADDRESSABLE
+    if ge p len ua_spec
+      break
+    end
+    e = ua_until ua_spec p len ua_spec 10
+    if lt p e
+      if eq get ua_spec p 35
+        h = ua_until ua_spec p e 32
+        if and ne level 0 le sub h p level
+          ua_span ua_spec start p
+          ret 0
+        end
+        a = ua_topic_start ua_spec h e
+        if lt a e
+          if list_all
+            ua_span ua_spec a e
+            ua_byte 10
+          else
+            b = ua_topic_end ua_spec a e
+            if ua_equal ua_spec a b argview 3
+              start = p
+              level = sub h p
+            end
+          end
+        end
+      end
+    end
+    p = add e 1
+  end
+  if list_all
+    ua_list_named_topics
+    ret 0
+  end
+  if ne level 0
+    ua_span ua_spec start len ua_spec
+    ret 0
+  end
+  tp = ua_tsv_find ua_topics argview 3
+  if lt tp len ua_topics
+    ua_emit_named_topic tp ua_until ua_topics tp len ua_topics 10
+    ret 0
+  end
+  ret int uc_fail ua_missing
+end
+
+fn ua_ident c uchar to bool
+  if or and ge c 97 le c 122 and ge c 65 le c 90
+    ret true
+  end
+  ret or eq c 95 and ge c 48 le c 57
+end
+
+fn ua_valid_word word view uchar * to bool
+  if eq len word 0
+    ret false
+  end
+  if eq len word 1
+    c0 = get word 0
+    if or eq c0 40 or eq c0 41 eq c0 61
+      ret true
+    end
+  end
+  for i ulong len word bound UA_ADDRESSABLE
+    if not ua_ident get word i
+      ret false
+    end
+  end
+  ret true
+end
+
+note Match code spans, not ordinary English uses of words like "write".
+note Skip the historical language in the opening sections of the spec.
+fn ua_match_line s view uchar * p ulong e ulong code bool to bool
+  quoted = code
+  i = p
+  for step ulong sub e p bound UA_ADDRESSABLE
+    if ge i e
+      break
+    end
+    a = i
+    first = get s i
+    if eq first 96
+      quoted = not quoted
+    end
+    if and quoted ua_ident first
+      for j ulong sub e i bound UA_ADDRESSABLE
+        if ge i e
+          break
+        end
+        if not ua_ident get s i
+          break
+        end
+        i = add i 1
+      end
+      if ua_equal s a i argview 3
+        ret true
+      end
+    else
+      i = add i 1
+    end
+  end
+  ret false
+end
+
+note Keep wrapped Markdown together. Stop at a new paragraph, list
+note item, fence, heading or table row. Code examples stay line-based.
+fn ua_boundary s view uchar * p ulong e ulong to bool
+  if eq p e
+    ret true
+  end
+  c = get s p
+  if or eq c 35 eq c 124
+    ret true
+  end
+  if and eq c 45 ge sub e p 2
+    ret eq get s add p 1 32
+  end
+  if ge sub e p len ua_close
+    ret ua_equal s p add p len ua_close ua_close
+  end
+  ret false
+end
+
+fn ua_excerpt_end s view uchar * e ulong to ulong
+  stop = e
+  for i ulong sub len s e bound UA_ADDRESSABLE
+    p = add stop 1
+    if ge p len s
+      break
+    end
+    q = ua_until s p len s 10
+    if ua_boundary s p q
+      break
+    end
+    stop = q
+  end
+  ret stop
+end
+
+note Include a direct definition even if a preceding paragraph in
+note that section has already mentioned the word in passing.
+fn ua_definition s view uchar * p ulong e ulong to bool
+  if lt sub e p 4
+    ret false
+  end
+  if ne get s p 45
+    ret false
+  end
+  if ne get s add p 1 32
+    ret false
+  end
+  if ne get s add p 2 96
+    ret false
+  end
+  a = add p 3
+  b = ua_until s a ua_until s a e 96 32
+  ret ua_equal s a b argview 3
+end
+
+fn ua_emit_id s view uchar * header ulong prior bool to bool
+  e = ua_until s header len s 10
+  a = ua_topic_start s ua_until s header e 32 e
+  if eq a e
+    ret prior
+  end
+  if prior
+    ua_byte 44
+  end
+  ua_quote s a ua_topic_end s a e
+  ret true
+end
+
+fn ua_more s view uchar * p ulong e ulong ids bool to bool
+  if ids
+    ret false
+  end
+  if lt p e
+    if eq get s p 124
+      ret true
+    end
+  end
+  ret ua_definition s p e
+end
+
+note A caller can follow a short excerpt to the complete section.
+note Use the same scan for both arrays so the heading and text agree.
+fn ua_excerpts s view uchar * prior bool current bool ids bool to bool
+  any_hit = prior
+  active = current
+  p = ulong 0
+  used = false
+  code = false
+  header = ulong 0
+  para = ulong 0
+  for row ulong len s bound UA_ADDRESSABLE
+    if ge p len s
+      break
+    end
+    e = ua_until s p len s 10
+    first = uchar 0
+    if lt p e
+      first = get s p
+    end
+    if eq first 35
+      used = false
+      header = p
+      if ge sub e p len ua_systems
+        if ua_equal s p add p len ua_systems ua_systems
+          active = true
+        end
+      end
+    end
+    if ua_equal s p e ua_open
+      code = true
+    end
+    if ua_equal s p e ua_close
+      code = false
+    end
+    if ua_boundary s p e
+      para = p
+      if or or eq p e eq first 35 or eq first 124 eq first 96
+        para = add e 1
+      end
+    end
+    if and active or not used ua_more s p e ids
+      if ua_match_line s p e code
+        if ids
+          any_hit = ua_emit_id s header any_hit
+        else
+          if any_hit
+            ua_byte 44
+          end
+          if or code gt para p
+            ua_quote s p e
+          else
+            ua_quote s para ua_excerpt_end s e
+          end
+          any_hit = true
+        end
+        used = true
+      end
+    end
+    p = add e 1
+  end
+  ret any_hit
+end
+
+note Dry-run check whether spec/skill has any excerpt for argview 3.
+fn ua_has_excerpt s view uchar * current bool to bool
+  active = current
+  p = ulong 0
+  code = false
+  for row ulong len s bound UA_ADDRESSABLE
+    if ge p len s
+      break
+    end
+    e = ua_until s p len s 10
+    if lt p e
+      if eq get s p 35
+        if ge sub e p len ua_systems
+          if ua_equal s p add p len ua_systems ua_systems
+            active = true
+          end
+        end
+      end
+    end
+    if ua_equal s p e ua_open
+      code = true
+    end
+    if ua_equal s p e ua_close
+      code = false
+    end
+    if active
+      if ua_match_line s p e code
+        ret true
+      end
+    end
+    p = add e 1
+  end
+  ret false
+end
+
+note Determine live keyword scope from compiler keyword tables (0=none, 1=base, 2=om2, 3=a64macos, 4=efi).
+fn ua_kw_scope word view uchar * to ulong
+  packed = ulong 0
+  if le len word 8
+    for j ulong len word bound 8
+      c = get word j
+      packed = or packed shl ulong c mul j 8
+    end
+  end
+  if ne omc_kw packed 0
+    ret 1
+  end
+  if ne kw2 packed 0
+    ret 2
+  end
+  if ne kwm packed 0
+    ret 3
+  end
+  if ne kwa packed 0
+    ret 4
+  end
+  ret 0
+end
+
+fn ua_emit_scope sc ulong to void
+  if eq sc 1
+    ua_put ua_base
+    ret
+  end
+  if eq sc 2
+    ua_put ua_ext
+    ret
+  end
+  if eq sc 3
+    ua_put ua_mac
+    ret
+  end
+  if eq sc 4
+    ua_put ua_efi
+    ret
+  end
+  ua_put ua_none
+end
+
+fn ua_emit_word_meta p ulong e ulong to void
+  ca = ua_col_a ua_words p e 1
+  cb = ua_col_b ua_words ca e
+  ua_put ua_j_table
+  ua_quote ua_words ca cb
+  ca = ua_col_a ua_words p e 2
+  cb = ua_col_b ua_words ca e
+  ua_put ua_j_id
+  ua_span ua_words ca cb
+  ca = ua_col_a ua_words p e 3
+  cb = ua_col_b ua_words ca e
+  ua_put ua_j_cat
+  ua_quote ua_words ca cb
+  ca = ua_col_a ua_words p e 4
+  cb = ua_col_b ua_words ca e
+  ua_put ua_j_prof
+  ua_quote ua_words ca cb
+  ca = ua_col_a ua_words p e 5
+  cb = ua_col_b ua_words ca e
+  ua_put ua_j_form
+  ua_quote ua_words ca cb
+  ca = ua_col_a ua_words p e 6
+  cb = ua_col_b ua_words ca e
+  ua_put ua_j_arity
+  neg_arity = false
+  if lt ca cb
+    if eq get ua_words ca 45
+      neg_arity = true
+    end
+  end
+  if neg_arity
+    ua_put ua_none
+  else
+    ua_span ua_words ca cb
+  end
+end
+
+fn ua_emit_word_body p ulong e ulong to void
+  ca = ua_col_a ua_words p e 7
+  cb = ua_col_b ua_words ca e
+  ua_put ua_j_types
+  ua_emit_strlist ua_words ca cb
+  ca = ua_col_a ua_words p e 8
+  cb = ua_col_b ua_words ca e
+  ua_put ua_j_res
+  if ua_is_dash ua_words ca cb
+    ua_put ua_none
+  else
+    ua_quote ua_words ca cb
+  end
+  ca = ua_col_a ua_words p e 9
+  cb = ua_col_b ua_words ca e
+  ua_put ua_j_summ
+  ua_quote ua_words ca cb
+  ca = ua_col_a ua_words p e 10
+  cb = ua_col_b ua_words ca e
+  ua_put ua_ex_key
+  ua_emit_example ua_words ca cb
+  ca = ua_col_a ua_words p e 11
+  ua_put ua_cits_key
+  ua_emit_citations ua_words ca e
+end
+
+fn ua_emit_word_json word view uchar * sc ulong p ulong to void
+  e = ua_until ua_words p len ua_words 10
+  ua_put ua_j_word
+  ua_quote word 0 len word
+  ua_put ua_j_kscope
+  ua_emit_scope sc
+  ua_emit_word_meta p e
+  ua_emit_word_body p e
+  ua_put ua_refs
+  hit = ua_excerpts ua_skill false true false
+  found = ua_excerpts ua_spec hit false false
+  ua_put ua_topic_refs
+  sections = ua_excerpts ua_spec false false true
+  ua_put ua_finish
+end
+
+fn ua_emit_topic_json p ulong to void
+  e = ua_until ua_topics p len ua_topics 10
+  cb = ua_col_b ua_topics p e
+  ua_put ua_j_topic
+  ua_quote ua_topics p cb
+  ua_put ua_j_kscope
+  ua_put ua_none
+  ca = ua_col_a ua_topics p e 1
+  cb = ua_col_b ua_topics ca e
+  ua_put ua_j_form
+  if ua_is_dash ua_topics ca cb
+    ua_put ua_none
+  else
+    ua_quote ua_topics ca cb
+  end
+  ca = ua_col_a ua_topics p e 2
+  cb = ua_col_b ua_topics ca e
+  ua_put ua_j_summ
+  ua_quote ua_topics ca cb
+  ca = ua_col_a ua_topics p e 3
+  cb = ua_col_b ua_topics ca e
+  ua_put ua_j_det
+  ua_quote ua_topics ca cb
+  ca = ua_col_a ua_topics p e 4
+  cb = ua_col_b ua_topics ca e
+  ua_put ua_ex_key
+  ua_emit_example ua_topics ca cb
+  ca = ua_col_a ua_topics p e 5
+  ua_put ua_cits_key
+  ua_emit_citations ua_topics ca e
+  ua_put ua_refs
+  hit = ua_excerpts ua_skill false true false
+  found = ua_excerpts ua_spec hit false false
+  ua_put ua_topic_refs
+  sections = ua_excerpts ua_spec false false true
+  ua_put ua_finish
+end
+
+fn ua_emit_match_item tbl view uchar * p ulong e ulong is_topic bool to void
+  tot = get ua_srch_cnt 0
+  if lt tot 20
+    if gt tot 0
+      ua_byte 44
+    end
+    form_col = ulong 5
+    summ_col = ulong 9
+    if is_topic
+      form_col = ulong 1
+      summ_col = ulong 2
+    end
+    c0b = ua_col_b tbl p e
+    ua_put ua_j_mitem
+    ua_quote tbl p c0b
+    ua_put ua_j_mkind
+    if is_topic
+      ua_put ua_j_ktopic
+    else
+      ua_put ua_j_kword
+    end
+    ca = ua_col_a tbl p e form_col
+    cb = ua_col_b tbl ca e
+    ua_put ua_j_form
+    if ua_is_dash tbl ca cb
+      ua_put ua_none
+    else
+      ua_quote tbl ca cb
+    end
+    ca = ua_col_a tbl p e summ_col
+    cb = ua_col_b tbl ca e
+    ua_put ua_j_summ
+    ua_quote tbl ca cb
+    ua_byte 125
+  end
+  put ua_srch_cnt 0 add tot 1
+end
+
+fn ua_search_tbl tbl view uchar * word view uchar * is_topic bool do_emit bool to ulong
+  p = ulong 0
+  hits = ulong 0
+  summ_col = ulong 9
+  if is_topic
+    summ_col = ulong 2
+  end
+  for row ulong len tbl bound UA_ADDRESSABLE
+    if ge p len tbl
+      break
+    end
+    e = ua_until tbl p len tbl 10
+    if lt p e
+      if ne get tbl p 35
+        c0b = ua_col_b tbl p e
+        sa = ua_col_a tbl p e summ_col
+        sb = ua_col_b tbl sa e
+        matched = ua_cisub tbl p c0b word
+        if not matched
+          matched = ua_cisub tbl sa sb word
+        end
+        if matched
+          hits = add hits 1
+          if do_emit
+            ua_emit_match_item tbl p e is_topic
+          end
+        end
+      end
+    end
+    p = add e 1
+  end
+  ret hits
+end
+
+fn ua_lookup word view uchar * to int
+  if not ua_valid_word word
+    ret int uc_fail ua_bad
+  end
+  sc = ua_kw_scope word
+  wp = ua_tsv_find ua_words word
+  if lt wp len ua_words
+    ua_emit_word_json word sc wp
+    ret 0
+  end
+  tp = ua_tsv_find ua_topics word
+  if lt tp len ua_topics
+    ua_emit_topic_json tp
+    ret 0
+  end
+  w_hits = ua_search_tbl ua_words word false false
+  t_hits = ua_search_tbl ua_topics word true false
+  tot_hits = add w_hits t_hits
+  has_ex = false
+  if and eq tot_hits 0 eq sc 0
+    has_ex = ua_has_excerpt ua_skill true
+    if not has_ex
+      has_ex = ua_has_excerpt ua_spec false
+    end
+    if not has_ex
+      ret int uc_fail ua_missing
+    end
+  end
+  ua_put ua_j_search
+  ua_quote word 0 len word
+  ua_put ua_j_kscope
+  ua_emit_scope sc
+  ua_put ua_j_matches
+  put ua_srch_cnt 0 0
+  r1 = ua_search_tbl ua_words word false true
+  r2 = ua_search_tbl ua_topics word true true
+  ua_put ua_j_cnt
+  ua_u64 tot_hits
+  ua_put ua_j_more
+  if gt tot_hits 20
+    ua_put ua_j_true
+  else
+    ua_put ua_j_false
+  end
+  ua_put ua_refs
+  hit = ua_excerpts ua_skill false true false
+  found = ua_excerpts ua_spec hit false false
+  ua_put ua_topic_refs
+  sections = ua_excerpts ua_spec false false true
+  ua_put ua_finish
+  ret 0
+end
+
+fn ua_query to int
+  if eq argcnt 2
+    ret ua_example true
+  end
+  if gt argcnt 4
+    ret int uc_fail ua_bad
+  end
+  al = argread 2 uc_arg 0 len uc_arg
+  if le al 0
+    ret int uc_fail ua_bad
+  end
+  n = ulong al
+  if eq argcnt 3
+    if uc_eq n ua_s_skill
+      ua_put ua_skill
+      ret 0
+    end
+    if uc_eq n ua_s_example
+      ret ua_example false
+    end
+    if uc_eq n ua_s_examples
+      ua_files
+      ret 0
+    end
+    if uc_eq n ua_s_spec
+      ua_put ua_spec
+      ret 0
+    end
+    if uc_eq n ua_s_topics
+      ret ua_sections true
+    end
+    if uc_eq n ua_s_errors
+      ret ua_diagnostics 0
+    end
+    ret int uc_fail ua_bad
+  end
+  if uc_eq n ua_s_example
+    ua_files
+    if eq get ua_hit 0 0
+      ret int uc_fail ua_missing
+    end
+    ret 0
+  end
+  explain = uc_eq n ua_s_explain
+  lookup = uc_eq n ua_s_lookup
+  topic = uc_eq n ua_s_topic
+  bl = argread 3 uc_arg 0 len uc_arg
+  if le bl 0
+    ret int uc_fail ua_bad
+  end
+  if explain
+    ret ua_diagnostics ulong bl
+  end
+  if topic
+    ret ua_sections false
+  end
+  if lookup
+    ret ua_lookup argview 3
+  end
+  ret int uc_fail ua_bad
+end

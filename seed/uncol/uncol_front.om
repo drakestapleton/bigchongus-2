@@ -4,7 +4,7 @@ note seed/uncol/uncol_front.om: Pure Seeded OM-2 Data-Driven UNCOL Multi-Languag
 note Library unit for Unified Rung-6 omc (no om2 header, no fn main; all top-level symbols
 note strictly prefixed uf_ / UF_, local variables u_*; iterative explicit-stack parser/emitter).
 note
-note Supports 8 built-in languages (C, Python, Rust, Go, Zig, JavaScript, CUDA, Lean 4) plus
+note Supports 11 built-in languages (C, Python, Rust, Go, Zig, JavaScript, CUDA, Lean 4, F#, C#, Dew) plus
 note runtime-loaded external languages via declarative 22-column TSV (--lang-spec / --print-langs).
 note Lowers scalar programs to canonical prefix OM-2 -> OIR with byte-identical SHA-256 SEMANTIC_ID
 note across all languages, CUDA __global__ kernels to Tile IR / OM-2, and Lean 4 equational
@@ -22,7 +22,8 @@ const UF_LANG_CUDA ulong 7
 const UF_LANG_LEAN ulong 8
 const UF_LANG_FSHARP ulong 9
 const UF_LANG_CSHARP ulong 10
-const UF_LANG_COUNT ulong 10
+const UF_LANG_DEW ulong 11
+const UF_LANG_COUNT ulong 11
 
 note Block styles
 const UF_BS_BRACES ulong 1
@@ -354,6 +355,8 @@ global uf_spec_buf uchar *
 global uf_spec_len ulong 1
 
 global uf_tkind uchar *
+global uf_dew_slots ulong *
+global uf_dew_size ulong 1
 global uf_tpos ulong *
 global uf_tlen ulong *
 global uf_tline uint *
@@ -546,6 +549,7 @@ global uf_go_shifts ulong 1
 global uf_go_wrap ulong 1
 global uf_go_main_ty ulong 1
 global uf_rs_decl_ret ulong 1
+global uf_dew_decl_ret ulong 1
 global uf_thm_tok uint 256
 global uf_thm_cnt ulong 1
 global uf_cs_wrap_dep ulong 1
@@ -584,8 +588,8 @@ const UF_FB_MATCH ulong 6
 const UF_FB_MARM ulong 7
 const UF_FB_MWG ulong 8
 
-note ---- Built-in 8-Language Declarative TSV Table (--print-langs) -----------------------------
-text uf_builtin_langs "name\tblock_style\tcomment\tfn_kw\tret_kw\tlet_kw\tif_kw\telif_kw\telse_kw\twhile_kw\tfor_kw\tend_kw\tthen_kw\tdo_kw\tand_op\tor_op\tnot_op\ttrue_kw\tfalse_kw\ttype_style\tcuda_mode\tlean_mode\nc\tbraces\t//\t-\treturn\t-\tif\t-\telse\twhile\tfor\t-\t-\t-\t&&\t||\t!\ttrue\tfalse\tc\t0\t0\npython\tindent\t#\tdef\treturn\t-\tif\telif\telse\twhile\tfor\t-\t-\t-\tand\tor\tnot\tTrue\tFalse\tcolon\t0\t0\nrust\tbraces\t//\tfn\treturn\tlet\tif\t-\telse\twhile\tfor\t-\t-\t-\t&&\t||\t!\ttrue\tfalse\tcolon\t0\t0\ngo\tbraces\t//\tfunc\treturn\tvar\tif\t-\telse\tfor\tfor\t-\t-\t-\t&&\t||\t!\ttrue\tfalse\tgo\t0\t0\nzig\tbraces\t//\tfn\treturn\tvar\tif\t-\telse\twhile\tfor\t-\t-\t-\tand\tor\t!\ttrue\tfalse\tcolon\t0\t0\njs\tbraces\t//\tfunction\treturn\tlet\tif\t-\telse\twhile\tfor\t-\t-\t-\t&&\t||\t!\ttrue\tfalse\tdyn\t0\t0\ncuda\tbraces\t//\t-\treturn\t-\tif\t-\telse\twhile\tfor\t-\t-\t-\t&&\t||\t!\ttrue\tfalse\tc\t1\t0\nlean\tlean_eq\t--\tdef\t-\tlet\tif\t-\telse\t-\t-\t-\tthen\t-\t&&\t||\t!\ttrue\tfalse\tcolon\t0\t1\nfsharp\tindent\t//\tlet\t-\tlet\tif\telif\telse\twhile\tfor\t-\tthen\tdo\t&&\t||\tnot\ttrue\tfalse\tcolon\t0\t0\ncsharp\tbraces\t//\t-\treturn\t-\tif\t-\telse\twhile\tfor\t-\t-\t-\t&&\t||\t!\ttrue\tfalse\tc\t0\t0\n"
+note ---- Built-in 11-Language Declarative TSV Table (--print-langs) ----------------------------
+text uf_builtin_langs "name\tblock_style\tcomment\tfn_kw\tret_kw\tlet_kw\tif_kw\telif_kw\telse_kw\twhile_kw\tfor_kw\tend_kw\tthen_kw\tdo_kw\tand_op\tor_op\tnot_op\ttrue_kw\tfalse_kw\ttype_style\tcuda_mode\tlean_mode\nc\tbraces\t//\t-\treturn\t-\tif\t-\telse\twhile\tfor\t-\t-\t-\t&&\t||\t!\ttrue\tfalse\tc\t0\t0\npython\tindent\t#\tdef\treturn\t-\tif\telif\telse\twhile\tfor\t-\t-\t-\tand\tor\tnot\tTrue\tFalse\tcolon\t0\t0\nrust\tbraces\t//\tfn\treturn\tlet\tif\t-\telse\twhile\tfor\t-\t-\t-\t&&\t||\t!\ttrue\tfalse\tcolon\t0\t0\ngo\tbraces\t//\tfunc\treturn\tvar\tif\t-\telse\tfor\tfor\t-\t-\t-\t&&\t||\t!\ttrue\tfalse\tgo\t0\t0\nzig\tbraces\t//\tfn\treturn\tvar\tif\t-\telse\twhile\tfor\t-\t-\t-\tand\tor\t!\ttrue\tfalse\tcolon\t0\t0\njs\tbraces\t//\tfunction\treturn\tlet\tif\t-\telse\twhile\tfor\t-\t-\t-\t&&\t||\t!\ttrue\tfalse\tdyn\t0\t0\ncuda\tbraces\t//\t-\treturn\t-\tif\t-\telse\twhile\tfor\t-\t-\t-\t&&\t||\t!\ttrue\tfalse\tc\t1\t0\nlean\tlean_eq\t--\tdef\t-\tlet\tif\t-\telse\t-\t-\t-\tthen\t-\t&&\t||\t!\ttrue\tfalse\tcolon\t0\t1\nfsharp\tindent\t//\tlet\t-\tlet\tif\telif\telse\twhile\tfor\t-\tthen\tdo\t&&\t||\tnot\ttrue\tfalse\tcolon\t0\t0\ncsharp\tbraces\t//\t-\treturn\t-\tif\t-\telse\twhile\tfor\t-\t-\t-\t&&\t||\t!\ttrue\tfalse\tc\t0\t0\ndew\tbraces\t//\tfn\treturn\tlet\tif\t-\telse\twhile\tfor\t-\t-\t-\t&&\t||\t!\ttrue\tfalse\tcolon\t0\t0\n"
 
 text uf_hdr_expect "name\tblock_style\tcomment\tfn_kw\tret_kw\tlet_kw\tif_kw\telif_kw\telse_kw\twhile_kw\tfor_kw\tend_kw\tthen_kw\tdo_kw\tand_op\tor_op\tnot_op\ttrue_kw\tfalse_kw\ttype_style\tcuda_mode\tlean_mode"
 
@@ -736,6 +740,36 @@ note Allowlisted C/CUDA standard scalar headers
 text uf_inc_allow "|stdint.h|stdbool.h|stddef.h|cuda_runtime.h|math.h|"
 text uf_c_int_sfxs "|u|U|l|L|ll|LL|ul|uL|Ul|UL|lu|lU|Lu|LU|ull|uLL|Ull|ULL|llu|llU|LLu|LLU|"
 text uf_int_sfxs "|u|U|l|L|ul|UL|uL|Ul|ll|LL|ull|ULL|uLL|Ull|lu|LU|llu|LLU|u32|u64|i32|i64|usize|isize|"
+text uf_dew_int_sfxs "|u8|u16|u32|u64|i8|i16|i32|i64|usize|isize|"
+text uf_kw_guard "guard"
+text uf_kw_test "test"
+text uf_kw_proof "proof"
+text uf_kw_lemma "lemma"
+text uf_kw_spec "spec"
+text uf_kw_requires "requires"
+text uf_kw_returns "returns"
+text uf_kw_prove "prove"
+text uf_kw_recursive "recursive"
+global uf_dew_resources ulong 1
+text uf_dw_enter "dwframe = dwmark\n"
+text uf_dw_leave "dwleave dwframe "
+text uf_kw_spawn "spawn"
+text uf_kw_array "Array"
+text uf_ty_dew_u64 "|U64|USize|"
+text uf_ty_dew_i64 "|I64|ISize|"
+text uf_ty_dew_u32 "|U32|"
+text uf_ty_dew_i32 "|I32|"
+text uf_ty_dew_u16 "|U16|"
+text uf_ty_dew_i16 "|I16|"
+text uf_ty_dew_u8 "|U8|"
+text uf_ty_dew_i8 "|I8|"
+text uf_ty_dew_f32 "|F32|"
+text uf_ty_dew_f64 "|F64|"
+text uf_ty_dew_bool "|Bool|"
+text uf_ed_dew_contract "malformed Dew contract clause"
+text uf_ed_dew_erased "malformed Dew erased block"
+text uf_ed_dew_guard "malformed Dew guard statement"
+text uf_ed_dew_unsup "unsupported Dew construct"
 text uf_fs_int_sfxs "|y|Y|uy|UY|s|S|us|US|"
 text uf_kw_rec "rec"
 text uf_kw_mutable "mutable"
@@ -1119,6 +1153,8 @@ text uf_ed_ln_range "Int literal outside the signed 64-bit range"
 text uf_ed_c_range "decimal literal outside the signed 64-bit range, use a U suffix for unsigned values"
 text uf_ed_flt_bit "bitwise or modulo operation on float"
 text uf_ed_rs_path "unsupported Rust path operator ::"
+text uf_ed_dew_path "Dew methods require the explicit --dew-backend compiler"
+text uf_ed_dew_ret "Dew return type differs from declared type"
 text uf_ed_rs_macro "unsupported Rust macro invocation"
 text uf_ed_rs_main "Rust unit fn main() requires explicit -> i32 return"
 text uf_ed_rs_tail "unsupported Rust tail expression (use explicit return)"
@@ -2417,6 +2453,9 @@ fn uf_lex_int_sfx u_q ulong u_ln ulong to ulong
       end
     else
       if not uf_in_tbl uf_int_sfxs u_s u_sl
+        if and eq get uf_st 3 UF_LANG_DEW uf_in_tbl uf_dew_int_sfxs u_s u_sl
+          ret u_q
+        end
         if not and eq get uf_st 3 UF_LANG_FSHARP uf_in_tbl uf_fs_int_sfxs u_s u_sl
           uf_fail UF_ERR_NUM u_ln
         end
@@ -2789,7 +2828,11 @@ fn uf_lex_op1 u_p ulong u_ln ulong to ulong
   end
   if eq u_c 58
     if eq u_c2 58
-      uf_fail_d UF_ERR_UNSUP u_ln 0 uf_ed_rs_path
+      if eq get uf_st 3 UF_LANG_DEW
+        uf_fail_d UF_ERR_UNSUP u_ln 0 uf_ed_dew_path
+      else
+        uf_fail_d UF_ERR_UNSUP u_ln 0 uf_ed_rs_path
+      end
       ret add u_p 2
     end
     if eq u_c2 61
@@ -3624,6 +3667,41 @@ fn uf_type_of_tok u_idx ulong to ulong
     end
     if uf_tok_eq u_idx uf_ty_go_uptr
       ret UF_T_ULONG
+    end
+  end
+  if eq get uf_st 3 UF_LANG_DEW
+    if uf_in_tbl uf_ty_dew_u64 u_p u_n
+      ret UF_T_ULONG
+    end
+    if uf_in_tbl uf_ty_dew_i64 u_p u_n
+      ret UF_T_LONG
+    end
+    if uf_in_tbl uf_ty_dew_u32 u_p u_n
+      ret UF_T_UINT
+    end
+    if uf_in_tbl uf_ty_dew_i32 u_p u_n
+      ret UF_T_INT
+    end
+    if uf_in_tbl uf_ty_dew_u16 u_p u_n
+      ret UF_T_USHORT
+    end
+    if uf_in_tbl uf_ty_dew_i16 u_p u_n
+      ret UF_T_SHORT
+    end
+    if uf_in_tbl uf_ty_dew_u8 u_p u_n
+      ret UF_T_UCHAR
+    end
+    if uf_in_tbl uf_ty_dew_i8 u_p u_n
+      ret UF_T_BYTE
+    end
+    if uf_in_tbl uf_ty_dew_f32 u_p u_n
+      ret UF_T_F32
+    end
+    if uf_in_tbl uf_ty_dew_f64 u_p u_n
+      ret UF_T_F64
+    end
+    if uf_in_tbl uf_ty_dew_bool u_p u_n
+      ret UF_T_BOOL
     end
   end
   if uf_in_tbl uf_ty_u64 u_p u_n
@@ -5405,6 +5483,9 @@ fn uf_fold_const_binop u_op ulong u_lhs ulong u_rhs ulong to ulong
     ret 4294967295
   end
   if eq get uf_st 3 UF_LANG_JS
+    ret 4294967295
+  end
+  if eq get uf_st 3 UF_LANG_DEW
     ret 4294967295
   end
   if and ne u_op UF_OP_ADD and ne u_op UF_OP_SUB ne u_op UF_OP_MUL
@@ -7499,9 +7580,147 @@ fn uf_rs_bad_binding u_dst ulong u_src ulong to bool
   ret false
 end
 
+fn uf_dew_mask_shift u_lhs ulong u_rhs ulong u_lt ulong to ulong
+  u_t = u_lt
+  if eq u_t UF_T_UNKNOWN
+    u_t = get uf_st 6
+  end
+  u_mask = ulong 0
+  if or eq u_t UF_T_UINT eq u_t UF_T_INT
+    u_mask = ulong 31
+  else
+    if or eq u_t UF_T_ULONG eq u_t UF_T_LONG
+      u_mask = ulong 63
+    end
+  end
+  if eq u_mask 0
+    ret u_rhs
+  end
+  if lt u_rhs len uf_nkind
+    if eq ulong get uf_nkind u_rhs UF_N_NUM
+      u_nt = ulong get uf_na u_rhs
+      if not uf_num_is_float u_nt
+        if le uf_num_tok_val u_nt u_mask
+          ret u_rhs
+        end
+      end
+    end
+  end
+  u_mt = u_lt
+  if eq u_mt UF_T_UNKNOWN
+    u_mt = u_t
+  end
+  u_mk = uf_mk_iconst long u_mask u_mt
+  u_mr = uf_mk_node UF_N_BINOP UF_OP_AND u_rhs u_mk
+  uf_set_nty u_mr u_mt
+  ret u_mr
+end
+
+fn uf_dew_match_sfx u_s ulong u_sl ulong to ulong
+  u_b0 = uf_byte u_s
+  if eq u_sl 2
+    u_b1 = uf_byte add u_s 1
+    if and eq u_b0 117 eq u_b1 56
+      ret UF_T_UCHAR
+    end
+    if and eq u_b0 105 eq u_b1 56
+      ret UF_T_BYTE
+    end
+  end
+  if eq u_sl 3
+    u_b1 = uf_byte add u_s 1
+    u_b2 = uf_byte add u_s 2
+    if and eq u_b0 117 and eq u_b1 49 eq u_b2 54
+      ret UF_T_USHORT
+    end
+    if and eq u_b0 117 and eq u_b1 51 eq u_b2 50
+      ret UF_T_UINT
+    end
+    if and eq u_b0 117 and eq u_b1 54 eq u_b2 52
+      ret UF_T_ULONG
+    end
+    if and eq u_b0 105 and eq u_b1 49 eq u_b2 54
+      ret UF_T_SHORT
+    end
+    if and eq u_b0 105 and eq u_b1 51 eq u_b2 50
+      ret UF_T_INT
+    end
+    if and eq u_b0 105 and eq u_b1 54 eq u_b2 52
+      ret UF_T_LONG
+    end
+  end
+  if eq u_sl 5
+    if eq u_b0 117
+      ret UF_T_ULONG
+    end
+    if eq u_b0 105
+      ret UF_T_LONG
+    end
+  end
+  ret UF_T_UNKNOWN
+end
+
+fn uf_dew_num_ty u_tok ulong to ulong
+  u_p = uf_tp u_tok
+  u_n = uf_tl u_tok
+  u_i = ulong 0
+  if ge u_n 2
+    if eq uf_byte u_p 48
+      u_c1 = uf_byte add u_p 1
+      if or eq u_c1 120 eq u_c1 88
+        u_i = ulong 2
+        while lt u_i u_n bound 128
+          if not or eq uf_byte add u_p u_i 95 lt uf_hex_val uf_byte add u_p u_i 16
+            break
+          end
+          u_i = add u_i 1
+        end
+      else
+        if or eq u_c1 98 eq u_c1 66
+          u_i = ulong 2
+          while lt u_i u_n bound 128
+            if not or eq uf_byte add u_p u_i 95 or eq uf_byte add u_p u_i 48 eq uf_byte add u_p u_i 49
+              break
+            end
+            u_i = add u_i 1
+          end
+        else
+          if or eq u_c1 111 eq u_c1 79
+            u_i = ulong 2
+            while lt u_i u_n bound 128
+              if not or eq uf_byte add u_p u_i 95 and ge uf_byte add u_p u_i 48 le uf_byte add u_p u_i 55
+                break
+              end
+              u_i = add u_i 1
+            end
+          else
+            while lt u_i u_n bound 128
+              if not or eq uf_byte add u_p u_i 95 uf_is_digit uf_byte add u_p u_i
+                break
+              end
+              u_i = add u_i 1
+            end
+          end
+        end
+      end
+    else
+      while lt u_i u_n bound 128
+        if not or eq uf_byte add u_p u_i 95 uf_is_digit uf_byte add u_p u_i
+          break
+        end
+        u_i = add u_i 1
+      end
+    end
+  end
+  if eq u_i u_n
+    ret UF_T_UNKNOWN
+  end
+  ret uf_dew_match_sfx add u_p u_i sub u_n u_i
+end
+
 note Check the source types before algebraic folds or numeric promotion can erase them.
 fn uf_bool_op_ok u_lg ulong u_op ulong u_lt ulong u_rt ulong to bool
-  if not or eq u_lg UF_LANG_GO or eq u_lg UF_LANG_RUST or eq u_lg UF_LANG_ZIG eq u_lg UF_LANG_LEAN
+  if not or eq u_lg UF_LANG_GO or eq u_lg UF_LANG_RUST or eq u_lg UF_LANG_ZIG or eq u_lg UF_LANG_LEAN eq u_lg UF_LANG_DEW
     ret true
   end
   if and ne u_lt UF_T_BOOL ne u_rt UF_T_BOOL
@@ -7860,6 +8079,10 @@ fn uf_build_binary_node u_op ulong u_lhs ulong u_rhs ulong to ulong
       end
       if eq get uf_ls_flags 4 1
         u_rhs = uf_lean_mask_shift u_op u_lhs u_rhs u_lt
+      else
+        if eq u_lg UF_LANG_DEW
+          u_rhs = uf_dew_mask_shift u_lhs u_rhs u_lt
+        end
       end
     else
       if and uf_is_int_ty u_lt and uf_is_int_ty u_rt ne u_lt u_rt
@@ -8571,8 +8794,154 @@ fn uf_py_try_bi_ident u_vf ulong to bool
   ret false
 end
 
+note Dew module constants point to immutable literal tokens. Index before parsing
+note functions so files can refer to constants declared later in the manifest.
+
+fn uf_dew_slot u_tok ulong to ulong
+  u_cap = get uf_dew_size 0
+  u_h = ulong 0
+  for u_j ulong uf_tl u_tok
+    u_h = add mul u_h 31 uf_byte add uf_tp u_tok u_j
+  end
+  u_i = rem u_h u_cap
+  for u_probe ulong u_cap
+    u_key = get uf_dew_slots u_i
+    if eq u_key 0
+      ret u_i
+    end
+    if uf_tok_same u_key u_tok
+      ret u_i
+    end
+    u_i = rem add u_i 1 u_cap
+  end
+  uf_fail_cur UF_ERR_CAP
+  ret 0
+end
+
+fn uf_dew_const_ty u_name ulong to ulong
+  u_tok = add u_name 2
+  if uf_in_tbl uf_ty_dew_u32 uf_tp u_tok uf_tl u_tok
+    ret UF_T_UINT
+  end
+  if uf_in_tbl uf_ty_dew_u64 uf_tp u_tok uf_tl u_tok
+    ret UF_T_ULONG
+  end
+  ret UF_T_UNKNOWN
+end
+
+fn uf_dew_const_valid u_num ulong u_ty ulong to bool
+  if uf_num_is_float u_num
+    ret false
+  end
+  u_sfx = uf_dew_num_ty u_num
+  if and ne u_sfx UF_T_UNKNOWN ne u_sfx u_ty
+    ret false
+  end
+  u_max = sub ulong 0 1
+  if eq u_ty UF_T_UINT
+    u_max = ulong 4294967295
+  end
+  u_base = ulong 10
+  u_p = uf_tp u_num
+  u_i = ulong 0
+  if and ge uf_tl u_num 2 eq uf_byte u_p 48
+    u_tag = or uf_byte add u_p 1 32
+    if eq u_tag 120
+      u_base = 16
+    end
+    if eq u_tag 98
+      u_base = 2
+    end
+    if eq u_tag 111
+      u_base = 8
+    end
+    if ne u_base 10
+      u_i = 2
+    end
+  end
+  u_acc = ulong 0
+  while lt u_i uf_tl u_num bound 4294967295
+    u_c = uf_byte add u_p u_i
+    u_i = add u_i 1
+    if eq u_c 95
+      continue
+    end
+    u_d = uf_hex_val u_c
+    if ge u_d u_base
+      ret ne u_sfx UF_T_UNKNOWN
+    end
+    if gt u_acc div sub u_max u_d u_base
+      ret false
+    end
+    u_acc = add mul u_acc u_base u_d
+  end
+  ret true
+end
+
+fn uf_dew_index to void
+  u_n = get uf_st 10
+  u_count = ulong 0
+  for u_i ulong u_n
+    if uf_tok_eq u_i uf_kw_const
+      u_count = add u_count 1
+    end
+  end
+  u_cap = add 1 mul 2 u_count
+  put uf_dew_size 0 u_cap
+  if gt u_cap len uf_dew_slots
+    u_r = enlarge uf_dew_slots u_cap
+    if lt u_r 0
+      uf_fail_cur UF_ERR_CAP
+      ret
+    end
+  end
+  for u_j ulong u_cap
+    put uf_dew_slots u_j 0
+  end
+  u_depth = ulong 0
+  for u_k ulong u_n
+    u_kind = uf_tk u_k
+    if eq u_kind UF_TK_LBRACE
+      u_depth = add u_depth 1
+    end
+    if and eq u_kind UF_TK_RBRACE gt u_depth 0
+      u_depth = sub u_depth 1
+    end
+    if or ne u_depth 0 not uf_tok_eq u_k uf_kw_const
+      continue
+    end
+    u_id = add u_k 1
+    u_val = add u_k 5
+    u_ty = uf_dew_const_ty u_id
+    u_end = uf_tk add u_k 6
+    u_ok = and eq uf_tk u_id UF_TK_IDENT eq uf_tk add u_k 2 UF_TK_COLON
+    u_ok = and u_ok and ne u_ty UF_T_UNKNOWN eq uf_tk add u_k 4 UF_TK_ASSIGN
+    u_ok = and u_ok or eq u_end UF_TK_NL or eq u_end UF_TK_SEMI eq u_end UF_TK_EOF
+    if or not u_ok ne uf_tk u_val UF_TK_NUM
+      put uf_st 11 u_k
+      uf_fail_cur UF_ERR_SYNTAX
+      ret
+    end
+    u_slot = uf_dew_slot u_id
+    if or ne get uf_dew_slots u_slot 0 not uf_dew_const_valid u_val u_ty
+      put uf_st 11 u_id
+      uf_fail_cur UF_ERR_UNSUP
+      ret
+    end
+    put uf_dew_slots u_slot u_id
+  end
+end
 fn uf_e_handle_ident to ulong
   u_id = uf_take
+  if eq get uf_st 3 UF_LANG_DEW
+    u_def = get uf_dew_slots uf_dew_slot u_id
+    if and ne u_def 0 eq uf_var_find u_id 0
+      u_cn = uf_mk_node UF_N_NUM add u_def 4 0 0
+      uf_set_nty u_cn uf_dew_const_ty u_def
+      uf_e_push_val u_cn
+      ret 1
+    end
+  end
   if uf_is_banned_tok u_id
     uf_fail UF_ERR_UNSUP ulong get uf_tline u_id
     ret 0
@@ -8867,7 +9236,12 @@ fn uf_e_val_step to ulong
         end
       end
     else
-      u_nt = uf_c_num_ty u_t
+      u_nt = UF_T_UNKNOWN
+      if eq get uf_st 3 UF_LANG_DEW
+        u_nt = uf_dew_num_ty u_t
+      else
+        u_nt = uf_c_num_ty u_t
+      end
       if ne u_nt UF_T_UNKNOWN
         uf_set_nty u_nn u_nt
       end
@@ -12710,6 +13084,15 @@ fn uf_rs_bad_ret u_dst ulong u_src ulong to bool
 end
 
 fn uf_emit_ret u_e ulong to void
+  note Check the source type before converting the entry point to process status.
+  if eq get uf_st 3 UF_LANG_DEW
+    u_decl = get uf_dew_decl_ret 0
+    u_src = uf_node_ty u_e
+    if or and eq u_src UF_T_UNKNOWN not uf_is_int_ty u_decl and ne u_src UF_T_UNKNOWN ne u_src u_decl
+      uf_fail_cur_d UF_ERR_UNSUP uf_ed_dew_ret
+      ret
+    end
+  end
   if eq get uf_st 3 UF_LANG_RUST
     if uf_rs_bad_ret get uf_rs_decl_ret 0 uf_rs_check_ty u_e
       ret
@@ -12784,6 +13167,9 @@ fn uf_emit_ret u_e ulong to void
   end
   put uf_py_fn_st 1 1
   uf_os uf_s_ret
+  if ne get uf_dew_resources 0 0
+    uf_os uf_dw_leave
+  end
   uf_emit_expr u_r
   uf_onl
 end
@@ -12903,7 +13289,7 @@ fn uf_parse_cond to ulong
   u_has_p = false
   note Rust and Go allow a grouped left operand at the start of a longer condition.
   u_lang = get uf_st 3
-  u_group = or eq u_lang UF_LANG_RUST eq u_lang UF_LANG_GO
+  u_group = or eq u_lang UF_LANG_RUST or eq u_lang UF_LANG_GO eq u_lang UF_LANG_DEW
   if and not u_group and eq u_bs UF_BS_BRACES eq uf_peek UF_TK_LPAREN
     u_ig = uf_take
     u_has_p = true
@@ -15139,6 +15525,30 @@ fn uf_rs_init_if u_ty ulong to ulong
   ret u_n
 end
 
+fn uf_dew_shadow_param u_lg ulong u_v ulong u_vty ulong u_e ulong u_is_mut ulong to bool
+  note At function entry a parameter shadow with the same type reuses the
+  note slot. Identity init omits the copy; other inits emit one assignment.
+  if and eq u_lg UF_LANG_DEW eq get uf_cur_scope 0 1
+    u_ref = uf_var_find u_v
+    if ne u_ref 0
+      u_old = sub u_ref 1
+      if and eq get uf_var_scope u_old 0 eq ulong get uf_var_ty u_old u_vty
+        u_ety = uf_node_ty u_e
+        if or and eq u_ety UF_T_UNKNOWN not uf_is_int_ty u_vty and ne u_ety UF_T_UNKNOWN ne u_ety u_vty
+          ret false
+        end
+        put uf_var_scope u_old 1
+        put uf_var_mut u_old uchar u_is_mut
+        if not and eq ulong get uf_nkind u_e UF_N_IDENT eq ulong get uf_nb u_e u_ref
+          uf_emit_assign_slot u_old u_vty u_e
+        end
+        ret true
+      end
+    end
+  end
+  ret false
+end
+
 fn uf_parse_var_decl u_explicit_ty ulong u_dkind ulong to void
   u_lg = get uf_st 3
   u_is_mut = ulong 1
@@ -15150,6 +15560,11 @@ fn uf_parse_var_decl u_explicit_ty ulong u_dkind ulong to void
     if eq u_dkind 1
       u_is_mut = ulong 0
       u_forbid_dup = false
+    end
+  end
+  if eq u_lg UF_LANG_DEW
+    if eq u_dkind 2
+      u_is_mut = ulong 0
     end
   end
   if uf_tok_eq get uf_st 11 uf_kw_mut
@@ -15243,6 +15658,10 @@ fn uf_parse_var_decl u_explicit_ty ulong u_dkind ulong to void
     u_inferred = eq u_vty UF_T_UNKNOWN
     if eq u_vty UF_T_UNKNOWN
       u_vty = uf_infer_binding u_e
+    end
+    if uf_dew_shadow_param u_lg u_v u_vty u_e u_is_mut
+      uf_end_simple_stmt
+      ret
     end
     u_sl = uf_var_decl u_v u_vty u_is_mut u_forbid_dup
     if eq get uf_st 3 UF_LANG_RUST
@@ -15846,6 +16265,448 @@ fn uf_py_scan_fn u_start ulong to void
   end
 end
 
+fn uf_dew_is_banned_tok u_idx ulong to bool
+  if uf_is_banned_tok u_idx
+    ret true
+  end
+  if or uf_tok_eq u_idx uf_kw_spawn uf_tok_eq u_idx uf_kw_array
+    ret true
+  end
+  ret false
+end
+
+fn uf_dew_is_bin_op u_k ulong to bool
+  if or eq u_k UF_TK_PLUS or eq u_k UF_TK_MINUS or eq u_k UF_TK_STAR or eq u_k UF_TK_SLASH eq u_k UF_TK_PERCENT
+    ret true
+  end
+  if or eq u_k UF_TK_AMP or eq u_k UF_TK_PIPE or eq u_k UF_TK_CARET or eq u_k UF_TK_SHL eq u_k UF_TK_SHR
+    ret true
+  end
+  if or eq u_k UF_TK_EQ or eq u_k UF_TK_NE or eq u_k UF_TK_LT or eq u_k UF_TK_LE or eq u_k UF_TK_GT eq u_k UF_TK_GE
+    ret true
+  end
+  if or eq u_k UF_TK_ANDAND or eq u_k UF_TK_OROR or eq u_k UF_TK_FATARROW or eq u_k UF_TK_ASSIGN eq u_k UF_TK_COMMA
+    ret true
+  end
+  ret false
+end
+
+fn uf_dew_is_bad_lead_op u_k ulong to bool
+  if or eq u_k UF_TK_PLUS or eq u_k UF_TK_MINUS or eq u_k UF_TK_BANG eq u_k UF_TK_TILDE
+    ret false
+  end
+  ret uf_dew_is_bin_op u_k
+end
+
+fn uf_dew_at_fn_end to bool
+  u_sav = get uf_st 11
+  while or eq uf_peek UF_TK_SEMI eq uf_peek UF_TK_NL bound 64
+    uf_drop
+  end
+  u_is_end = eq uf_peek UF_TK_RBRACE
+  put uf_st 11 u_sav
+  ret u_is_end
+end
+
+fn uf_dew_skip_brace_block to void
+  if ne uf_peek UF_TK_LBRACE
+    uf_fail_cur_d UF_ERR_SYNTAX uf_ed_dew_erased
+    ret
+  end
+  uf_drop
+  u_bdep = ulong 1
+  u_pdep = ulong 0
+  u_sdep = ulong 0
+  while and uf_ok gt u_bdep 0 bound 65536
+    u_k = uf_peek
+    if eq u_k UF_TK_EOF
+      uf_fail_cur UF_ERR_UNCLOSED
+      ret
+    end
+    if eq u_k UF_TK_IDENT
+      if uf_dew_is_banned_tok get uf_st 11
+        uf_fail_cur_d UF_ERR_UNSUP uf_ed_dew_unsup
+        ret
+      end
+    end
+    if eq u_k UF_TK_LBRACE
+      u_bdep = add u_bdep 1
+    else
+      if eq u_k UF_TK_RBRACE
+        if or ne u_pdep 0 ne u_sdep 0
+          uf_fail_cur UF_ERR_UNCLOSED
+          ret
+        end
+        u_bdep = sub u_bdep 1
+      else
+        if eq u_k UF_TK_LPAREN
+          u_pdep = add u_pdep 1
+        else
+          if eq u_k UF_TK_RPAREN
+            if eq u_pdep 0
+              uf_fail_cur UF_ERR_SYNTAX
+              ret
+            end
+            u_pdep = sub u_pdep 1
+          else
+            if eq u_k UF_TK_LBRACK
+              u_sdep = add u_sdep 1
+            else
+              if eq u_k UF_TK_RBRACK
+                if eq u_sdep 0
+                  uf_fail_cur UF_ERR_SYNTAX
+                  ret
+                end
+                u_sdep = sub u_sdep 1
+              end
+            end
+          end
+        end
+      end
+    end
+    uf_drop
+  end
+  if ne u_bdep 0
+    uf_fail_cur UF_ERR_UNCLOSED
+  end
+end
+
+fn uf_dew_skip_paren_block to void
+  if ne uf_peek UF_TK_LPAREN
+    uf_fail_cur_d UF_ERR_SYNTAX uf_ed_dew_erased
+    ret
+  end
+  uf_drop
+  u_pdep = ulong 1
+  while and uf_ok gt u_pdep 0 bound 4096
+    u_k = uf_peek
+    if eq u_k UF_TK_EOF
+      uf_fail_cur UF_ERR_UNCLOSED
+      ret
+    end
+    if eq u_k UF_TK_IDENT
+      if uf_dew_is_banned_tok get uf_st 11
+        uf_fail_cur_d UF_ERR_UNSUP uf_ed_dew_unsup
+        ret
+      end
+    end
+    if eq u_k UF_TK_LPAREN
+      u_pdep = add u_pdep 1
+    else
+      if eq u_k UF_TK_RPAREN
+        u_pdep = sub u_pdep 1
+      end
+    end
+    uf_drop
+  end
+  if ne u_pdep 0
+    uf_fail_cur UF_ERR_UNCLOSED
+  end
+end
+
+fn uf_dew_skip_opt_ret_ty to void
+  if ne uf_peek UF_TK_ARROW
+    ret
+  end
+  uf_drop
+  u_t = uf_parse_type_span
+  if not uf_ok
+    ret
+  end
+  if eq u_t UF_T_UNKNOWN
+    uf_fail_cur_d UF_ERR_SYNTAX uf_ed_dew_erased
+  end
+end
+
+fn uf_dew_parse_erased_top to bool
+  u_cur = get uf_st 11
+  if or uf_tok_eq u_cur uf_kw_test uf_tok_eq u_cur uf_kw_proof
+    uf_drop
+    if ne uf_peek UF_TK_STR
+      uf_fail_cur_d UF_ERR_SYNTAX uf_ed_dew_erased
+      ret true
+    end
+    uf_drop
+    uf_skip_nl
+    uf_dew_skip_brace_block
+    ret true
+  end
+  if uf_tok_eq u_cur uf_kw_lemma
+    uf_drop
+    if ne uf_peek UF_TK_IDENT
+      uf_fail_cur_d UF_ERR_SYNTAX uf_ed_dew_erased
+      ret true
+    end
+    if uf_dew_is_banned_tok get uf_st 11
+      uf_fail_cur_d UF_ERR_UNSUP uf_ed_dew_unsup
+      ret true
+    end
+    uf_drop
+    uf_dew_skip_paren_block
+    if not uf_ok
+      ret true
+    end
+    uf_dew_skip_opt_ret_ty
+    if not uf_ok
+      ret true
+    end
+    uf_skip_nl
+    uf_dew_skip_brace_block
+    ret true
+  end
+  if uf_tok_eq u_cur uf_kw_spec
+    uf_drop
+    if not uf_tok_ls_eq get uf_st 11 UF_LS_FN_KW
+      uf_fail_cur_d UF_ERR_SYNTAX uf_ed_dew_erased
+      ret true
+    end
+    uf_drop
+    if ne uf_peek UF_TK_IDENT
+      uf_fail_cur_d UF_ERR_SYNTAX uf_ed_dew_erased
+      ret true
+    end
+    if uf_dew_is_banned_tok get uf_st 11
+      uf_fail_cur_d UF_ERR_UNSUP uf_ed_dew_unsup
+      ret true
+    end
+    uf_drop
+    uf_dew_skip_paren_block
+    if not uf_ok
+      ret true
+    end
+    uf_dew_skip_opt_ret_ty
+    if not uf_ok
+      ret true
+    end
+    uf_skip_nl
+    uf_dew_skip_brace_block
+    ret true
+  end
+  ret false
+end
+
+fn uf_dew_is_contract_kw u_idx ulong to bool
+  if or uf_tok_eq u_idx uf_kw_requires or uf_tok_eq u_idx uf_kw_returns uf_tok_eq u_idx uf_kw_prove
+    ret true
+  end
+  ret false
+end
+
+fn uf_dew_scan_contract_expr u_stop_rparen bool u_allow_by bool to void
+  u_pdep = ulong 0
+  u_sdep = ulong 0
+  u_cnt = ulong 0
+  u_last_k = ulong 0
+  while uf_ok bound 4096
+    u_k = uf_peek
+    if eq u_k UF_TK_EOF
+      uf_fail_cur_d UF_ERR_SYNTAX uf_ed_dew_contract
+      ret
+    end
+    if and eq u_pdep 0 eq u_sdep 0
+      if u_stop_rparen
+        if eq u_k UF_TK_RPAREN
+          break
+        end
+        if or eq u_k UF_TK_SEMI or eq u_k UF_TK_LBRACE eq u_k UF_TK_RBRACE
+          uf_fail_cur_d UF_ERR_UNCLOSED uf_ed_dew_contract
+          ret
+        end
+      else
+        if or eq u_k UF_TK_SEMI or eq u_k UF_TK_NL or eq u_k UF_TK_LBRACE eq u_k UF_TK_RBRACE
+          break
+        end
+        if and u_allow_by eq u_k UF_TK_IDENT
+          if uf_tok_eq get uf_st 11 uf_kw_by
+            uf_drop
+            if ne uf_peek UF_TK_IDENT
+              uf_fail_cur_d UF_ERR_SYNTAX uf_ed_dew_contract
+              ret
+            end
+            uf_drop
+            break
+          end
+        end
+      end
+    end
+    if eq u_cnt 0
+      if uf_dew_is_bad_lead_op u_k
+        uf_fail_cur_d UF_ERR_SYNTAX uf_ed_dew_contract
+        ret
+      end
+    end
+    if eq u_k UF_TK_IDENT
+      if uf_dew_is_banned_tok get uf_st 11
+        uf_fail_cur_d UF_ERR_UNSUP uf_ed_dew_unsup
+        ret
+      end
+    end
+    if eq u_k UF_TK_LPAREN
+      u_pdep = add u_pdep 1
+    else
+      if eq u_k UF_TK_RPAREN
+        if eq u_pdep 0
+          uf_fail_cur_d UF_ERR_SYNTAX uf_ed_dew_contract
+          ret
+        end
+        u_pdep = sub u_pdep 1
+      else
+        if eq u_k UF_TK_LBRACK
+          u_sdep = add u_sdep 1
+        else
+          if eq u_k UF_TK_RBRACK
+            if eq u_sdep 0
+              uf_fail_cur_d UF_ERR_SYNTAX uf_ed_dew_contract
+              ret
+            end
+            u_sdep = sub u_sdep 1
+          end
+        end
+      end
+    end
+    u_last_k = u_k
+    u_cnt = add u_cnt 1
+    uf_drop
+  end
+  if or ne u_pdep 0 ne u_sdep 0
+    uf_fail_cur_d UF_ERR_UNCLOSED uf_ed_dew_contract
+    ret
+  end
+  if eq u_cnt 0
+    uf_fail_cur_d UF_ERR_SYNTAX uf_ed_dew_contract
+    ret
+  end
+  if or uf_dew_is_bin_op u_last_k or eq u_last_k UF_TK_BANG eq u_last_k UF_TK_TILDE
+    uf_fail_cur_d UF_ERR_SYNTAX uf_ed_dew_contract
+    ret
+  end
+end
+
+fn uf_dew_parse_contract to void
+  u_kw = get uf_st 11
+  uf_drop
+  if uf_tok_eq u_kw uf_kw_returns
+    if ne uf_peek UF_TK_LPAREN
+      uf_fail_cur_d UF_ERR_SYNTAX uf_ed_dew_contract
+      ret
+    end
+    uf_drop
+    if ne uf_peek UF_TK_IDENT
+      uf_fail_cur_d UF_ERR_SYNTAX uf_ed_dew_contract
+      ret
+    end
+    uf_drop
+    if ne uf_peek UF_TK_FATARROW
+      uf_fail_cur_d UF_ERR_SYNTAX uf_ed_dew_contract
+      ret
+    end
+    uf_drop
+    uf_dew_scan_contract_expr true false
+    if not uf_ok
+      ret
+    end
+    if ne uf_peek UF_TK_RPAREN
+      uf_fail_cur_d UF_ERR_UNCLOSED uf_ed_dew_contract
+      ret
+    end
+    uf_drop
+  else
+    u_is_prove = uf_tok_eq u_kw uf_kw_prove
+    uf_dew_scan_contract_expr false u_is_prove
+    if not uf_ok
+      ret
+    end
+  end
+  if eq uf_peek UF_TK_SEMI
+    uf_drop
+  end
+end
+
+fn uf_dew_parse_guard to void
+  uf_drop
+  u_c = uf_parse_cond
+  if not uf_ok
+    ret
+  end
+  u_k = uf_peek
+  if and eq u_k UF_TK_IDENT uf_tok_eq get uf_st 11 uf_kw_return
+    uf_drop
+    uf_hoist_casts u_c
+    if not uf_ok
+      ret
+    end
+    uf_os uf_s_if
+    uf_emit_bool_expr u_c
+    uf_onl
+    u_nk = uf_peek
+    if or eq u_nk UF_TK_SEMI or eq u_nk UF_TK_NL or eq u_nk UF_TK_RBRACE eq u_nk UF_TK_EOF
+      if ne get uf_st 6 UF_T_VOID
+        uf_fail_cur_d UF_ERR_SYNTAX uf_ed_dew_guard
+        ret
+      end
+      uf_os uf_s_ret0
+    else
+      u_e = uf_parse_expr
+      if not uf_ok
+        ret
+      end
+      uf_emit_ret u_e
+    end
+    uf_os uf_s_end
+    uf_end_simple_stmt
+    ret
+  end
+  if eq u_k UF_TK_LBRACE
+    uf_hoist_casts u_c
+    if not uf_ok
+      ret
+    end
+    uf_os uf_s_if
+    uf_emit_bool_expr u_c
+    uf_onl
+    if not uf_open_block_hdr UF_BLK_IF
+      ret
+    end
+    uf_scope_enter
+    u_ns = get uf_blk_sp 0
+    if not uf_blk_push UF_BLK_IF 0 0 0
+      ret
+    end
+    if eq ulong get uf_blk_dead u_ns 0
+      uf_mb_save_in u_ns
+    end
+    ret
+  end
+  uf_fail_cur_d UF_ERR_SYNTAX uf_ed_dew_guard
+end
+
+fn uf_dew_finish_tail_ret u_e ulong to bool
+  if not uf_dew_at_fn_end
+    ret false
+  end
+  uf_emit_ret u_e
+  if gt get uf_blk_sp 0 0
+    put uf_blk_term sub get uf_blk_sp 0 1 2
+  end
+  if eq uf_peek UF_TK_SEMI
+    uf_drop
+  end
+  ret true
+end
+
+fn uf_dew_parse_tail_from u_v ulong to bool
+  put uf_st 11 u_v
+  u_e = uf_parse_expr
+  if not uf_ok
+    ret true
+  end
+  if uf_dew_finish_tail_ret u_e
+    ret true
+  end
+  uf_fail_cur UF_ERR_SYNTAX
+  ret true
+end
+
 fn uf_parse_assign_expr u_var ulong to ulong
   if eq get uf_st 3 UF_LANG_LEAN
     u_f = uf_var_find u_var
@@ -16034,6 +16895,11 @@ fn uf_parse_ident_stmt to void
     if not uf_ok
       ret
     end
+    if and eq get uf_st 3 UF_LANG_DEW and eq get uf_blk_sp 0 1 ne get uf_st 6 UF_T_VOID
+      if uf_dew_finish_tail_ret u_e
+        ret
+      end
+    end
     uf_hoist_casts u_e
     if not uf_ok
       ret
@@ -16051,6 +16917,13 @@ fn uf_parse_ident_stmt to void
     end
     uf_fail_cur_d UF_ERR_UNSUP uf_ed_ptr
     ret
+  end
+  if eq get uf_st 3 UF_LANG_DEW
+    if and eq get uf_blk_sp 0 1 ne get uf_st 6 UF_T_VOID
+      if uf_dew_parse_tail_from u_v
+        ret
+      end
+    end
   end
   if eq get uf_st 3 UF_LANG_RUST
     uf_fail_d UF_ERR_UNSUP ulong get uf_tline u_v add u_v 1 uf_ed_rs_tail
@@ -16507,6 +17380,19 @@ fn uf_parse_fn_stmt u_bs ulong to void
     ret
   end
   if ne u_k UF_TK_IDENT
+    if and eq get uf_st 3 UF_LANG_DEW and eq get uf_blk_sp 0 1 ne get uf_st 6 UF_T_VOID
+      if or eq u_k UF_TK_NUM or eq u_k UF_TK_LPAREN or eq u_k UF_TK_MINUS or eq u_k UF_TK_PLUS or eq u_k UF_TK_BANG eq u_k UF_TK_TILDE
+        u_dte = uf_parse_expr
+        if not uf_ok
+          ret
+        end
+        if uf_dew_finish_tail_ret u_dte
+          ret
+        end
+        uf_fail_cur UF_ERR_SYNTAX
+        ret
+      end
+    end
     if and eq get uf_st 3 UF_LANG_RUST eq u_k UF_TK_NUM
       uf_fail_cur_d UF_ERR_UNSUP uf_ed_rs_tail
       ret
@@ -16515,6 +17401,16 @@ fn uf_parse_fn_stmt u_bs ulong to void
     ret
   end
   u_cur = get uf_st 11
+  if eq get uf_st 3 UF_LANG_DEW
+    if uf_tok_eq u_cur uf_kw_guard
+      uf_dew_parse_guard
+      ret
+    end
+    if uf_dew_is_contract_kw u_cur
+      uf_dew_parse_contract
+      ret
+    end
+  end
   if uf_tok_ls_eq u_cur UF_LS_IF_KW
     uf_parse_if_stmt
     ret
@@ -16621,6 +17517,9 @@ fn uf_parse_fn_stmt u_bs ulong to void
     end
     u_dk = ulong 1
     if uf_tok_eq u_cur uf_kw_const
+      u_dk = ulong 2
+    end
+    if and eq get uf_st 3 UF_LANG_DEW uf_tok_eq u_cur uf_kw_let
       u_dk = ulong 2
     end
     uf_drop
@@ -17085,6 +17984,9 @@ fn uf_parse_fn_params u_allow_anon bool to ulong
     if or uf_is_banned_tok u_pt uf_is_om_reserved u_pt
       uf_fail UF_ERR_UNSUP ulong get uf_tline u_pt
       ret 0
+    end
+    if eq u_lg UF_LANG_DEW
+      u_pmut = 0
     end
     u_psl = uf_var_decl u_pt u_ty u_pmut true
     if eq u_psl 255
@@ -17644,7 +18546,9 @@ end
 
 fn uf_prescan_fns to void
   put uf_rng_seq 0 0
-  put uf_st 15 0
+  if eq get uf_dew_resources 0 0
+    put uf_st 15 0
+  end
   u_n = get uf_st 10
   u_i = ulong 0
   u_is_lean = eq get uf_ls_flags 4 1
@@ -17665,7 +18569,13 @@ fn uf_prescan_fns to void
       else
         if u_has_fkw
           if uf_tok_ls_eq u_i UF_LS_FN_KW
-            if lt add u_i 2 u_n
+            u_dew_skip_spec = false
+            if and eq u_lg UF_LANG_DEW gt u_i 0
+              if uf_tok_eq sub u_i 1 uf_kw_spec
+                u_dew_skip_spec = true
+              end
+            end
+            if and not u_dew_skip_spec lt add u_i 2 u_n
               if and eq uf_tk add u_i 1 UF_TK_IDENT eq uf_tk add u_i 2 UF_TK_LPAREN
                 u_fn = add u_i 1
                 u_ism = uf_tok_eq u_fn uf_s_main
@@ -22948,6 +23858,12 @@ fn uf_parse_one_fn to void
   if u_is_lean
     put uf_lean_decl_ret 0 u_rty
   end
+  if eq u_lg UF_LANG_DEW
+    put uf_dew_decl_ret 0 u_rty
+    if and u_is_main eq u_rty UF_T_ULONG
+      u_rty = UF_T_INT
+    end
+  end
   note Preserve Rust's declared result before converting main to a process status.
   if eq u_lg UF_LANG_RUST
     put uf_rs_decl_ret 0 u_rty
@@ -22968,8 +23884,30 @@ fn uf_parse_one_fn to void
     put uf_lean_def_name 0 u_fname
     uf_parse_lean_def_body
   else
+    if eq get uf_st 3 UF_LANG_DEW
+      while uf_ok bound 64
+        uf_skip_nl
+        if ne uf_peek UF_TK_IDENT
+          break
+        end
+        if not uf_dew_is_contract_kw get uf_st 11
+          break
+        end
+        uf_dew_parse_contract
+      end
+      if not uf_ok
+        ret
+      end
+    end
     if not uf_open_block_hdr UF_BLK_FN
       ret
+    end
+    if ne get uf_dew_resources 0 0
+      if ne u_rty UF_T_UINT
+        uf_fail_cur_d UF_ERR_UNSUP uf_ed_dew_unsup
+        ret
+      end
+      uf_os uf_dw_enter
     end
     uf_parse_fn_body
   end
@@ -22979,6 +23917,12 @@ fn uf_parse_one_fn to void
 end
 
 fn uf_parse_top to void
+  if eq get uf_st 3 UF_LANG_DEW
+    uf_dew_index
+    if not uf_ok
+      ret
+    end
+  end
   if eq get uf_ls_flags 4 1
     u_want_evp = eq get uf_cfg 1 UF_LEAN_EVP
     if not u_want_evp
@@ -23048,6 +23992,10 @@ fn uf_parse_top to void
       uf_fail_cur UF_ERR_SYNTAX
       ret
     end
+    if and eq get uf_st 3 UF_LANG_DEW uf_tok_eq get uf_st 11 uf_kw_const
+      put uf_st 11 add get uf_st 11 6
+      continue
+    end
     if uf_tok_eq get uf_st 11 uf_kw_typedef
       if eq get uf_ls_flags 2 UF_TY_C
         while and uf_ok ne uf_peek UF_TK_SEMI bound 64
@@ -23064,6 +24012,11 @@ fn uf_parse_top to void
       end
       uf_fail_cur_d UF_ERR_UNSUP uf_ed_bad_td
       ret
+    end
+    if eq get uf_st 3 UF_LANG_DEW
+      if uf_dew_parse_erased_top
+        continue
+      end
     end
     if uf_is_banned_tok get uf_st 11
       uf_fail_cur UF_ERR_UNSUP
@@ -23098,6 +24051,11 @@ fn uf_parse_top to void
     while and uf_ok eq uf_peek UF_TK_IDENT bound 16
       u_q = get uf_st 11
       u_is_qual = or uf_tok_eq u_q uf_kw_static or uf_tok_eq u_q uf_kw_inline or uf_tok_eq u_q uf_kw_pub uf_tok_eq u_q uf_kw_export
+      if not u_is_qual
+        if eq get uf_st 3 UF_LANG_DEW
+          u_is_qual = or uf_tok_eq u_q uf_kw_local uf_tok_eq u_q uf_kw_recursive
+        end
+      end
       if and not u_is_qual eq get uf_st 3 UF_LANG_CSHARP
         u_is_qual = or uf_tok_eq u_q uf_kw_public or uf_tok_eq u_q uf_kw_private or uf_tok_eq u_q uf_kw_internal or uf_tok_eq u_q uf_kw_protected uf_tok_eq u_q uf_kw_readonly
       end
@@ -23126,6 +24084,11 @@ fn uf_parse_top to void
       end
       uf_fail_cur UF_ERR_UNSUP
       ret
+    end
+    if eq get uf_st 3 UF_LANG_DEW
+      if uf_dew_parse_erased_top
+        continue
+      end
     end
     uf_parse_one_fn
   end

@@ -1,0 +1,529 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note apps/rustc-codegen-omega/om/om_buf.om: Dynamic buffers, ORCG01 binary reader,
+note symbol/data/text/relocation tables for Pure-OM-2 rustc_codegen_omega engine.
+
+const OC_FMT_ELF ulong 0
+const OC_FMT_MACHO ulong 1
+
+note Symbol kinds & linkages
+const OC_SK_EXTERN ulong 0
+const OC_SK_FUNC ulong 1
+const OC_SK_DATA ulong 2
+const OC_SK_TLS ulong 3
+const OC_SK_EXTERN_TLS ulong 4
+
+const OC_SL_LOCAL ulong 0
+const OC_SL_GLOBAL ulong 1
+const OC_SL_WEAK ulong 2
+
+note Section IDs for data objects
+const OC_SEC_RODATA ulong 0
+const OC_SEC_RELRO ulong 1
+const OC_SEC_DATA ulong 2
+const OC_SEC_BSS ulong 3
+const OC_SEC_TDATA ulong 4
+const OC_SEC_TBSS ulong 5
+
+note Relocation kinds (internal normalized enum)
+const OC_RK_CALL26 ulong 1
+const OC_RK_PAGE21 ulong 2
+const OC_RK_PAGEOFF12 ulong 3
+const OC_RK_GOT_PAGE21 ulong 4
+const OC_RK_GOT_PAGEOFF12 ulong 5
+const OC_RK_ABS64 ulong 6
+const OC_RK_TLSIE_PAGE21 ulong 7
+const OC_RK_TLSIE_LO12 ulong 8
+
+note Global state: [0]=target_fmt, [1]=n_syms, [2]=n_datas, [3]=n_funcs, [4]=in_pos,
+note [5]=in_len, [6]=txt_len, [7]=ro_len, [8]=relro_len, [9]=data_len, [10]=bss_len,
+note [11]=n_trel, [12]=n_rrel, [13]=n_drel, [14]=obj_len, [15]=has_out_path
+global oc_st ulong 32
+
+note Input ORCG01 buffer and output .o buffer (zero fixed caps)
+global oc_in uchar *
+global oc_obj uchar *
+
+note Code & data section payload buffers
+global oc_txt uchar *
+global oc_ro uchar *
+global oc_relro uchar *
+global oc_data uchar *
+global oc_tdata uchar *
+
+note Symbol table (dynamic parallel arrays)
+global oc_sym_kind ulong *
+global oc_sym_link ulong *
+global oc_sym_sec ulong *
+global oc_sym_off ulong *
+global oc_sym_sz ulong *
+global oc_sym_noff ulong *
+global oc_sym_nlen ulong *
+global oc_sym_elfidx ulong *
+global oc_sym_namepool uchar *
+global oc_sym_nplen ulong 1
+
+note Relocations for .text (stride 3: off, sym_id, rkind)
+global oc_trel ulong *
+note Relocations for .data.rel.ro (stride 3: off, sym_id, addend_bits)
+global oc_rrel ulong *
+note Relocations for .data (stride 3: off, sym_id, addend_bits)
+global oc_drel ulong *
+global oc_tdrel ulong *
+
+note Scratch I/O and paths
+global oc_io uchar 65536
+global oc_in_path uchar 4096
+global oc_in_plen ulong 1
+global oc_out_path uchar 4096
+global oc_out_plen ulong 1
+global oc_arg uchar 4096
+
+text oc_t_pfx "omega-cg: "
+text oc_t_nl "\n"
+text oc_e_eof "unexpected EOF in ORCG01 input"
+text oc_e_magic "invalid ORCG01 magic header"
+text oc_e_fmt "unsupported ORCG01 target format"
+text oc_e_sym "invalid symbol index in ORCG01"
+text oc_e_sec "invalid data section id in ORCG01"
+
+note Lowering & ABI globals (declared before all functions for strict zero decl_after_fn)
+global ol_loc_sz ulong *
+global ol_loc_al ulong *
+global ol_loc_off ulong *
+global ol_bb_off ulong *
+global ol_br_off ulong *
+global ol_br_tgt ulong *
+global ol_br_kind ulong *
+global ol_br_aux ulong *
+global ol_fst ulong 32
+global ol_rc_off ulong 8
+global ol_rc_sz ulong 8
+global ol_rc_fp ulong 8
+global ol_ca_slot ulong 64
+global ol_ca_mode ulong 64
+global ol_ca_a ulong 64
+global ol_ca_b ulong 64
+global ol_ca_c ulong 64
+global ol_ca_d ulong 64
+global ol_ca_e ulong 64
+global ol_ca_tmoff ulong 64
+global ol_cac_off ulong 256
+global ol_cac_sz ulong 256
+global ol_cac_fp ulong 256
+global ol_cr ulong 16
+global ol_crc_off ulong 8
+global ol_crc_sz ulong 8
+global ol_crc_fp ulong 8
+
+text ol_e_abi "unsupported FnAbi PassMode in ORCG01"
+text ol_e_bb "invalid basic block index in ORCG01"
+text ol_e_slot "invalid local slot index in ORCG01"
+text oo_e_op "unsupported ORCG01 opcode"
+text oo_e_128div "128-bit div/rem requires external helper call op"
+
+note Object emitter globals & section names
+global oo_shstr_off ulong 16
+global oo_sym_strx ulong *
+global oo_m_vm ulong 8
+
+text oo_sh_text ".text"
+text oo_sh_rodata ".rodata"
+text oo_sh_relro ".data.rel.ro"
+text oo_sh_data ".data"
+text oo_sh_bss ".bss"
+text oo_sh_rtext ".rela.text"
+text oo_sh_rrelro ".rela.data.rel.ro"
+text oo_sh_rdata ".rela.data"
+text oo_sh_symtab ".symtab"
+text oo_sh_strtab ".strtab"
+text oo_sh_shstr ".shstrtab"
+text oo_sh_gnustk ".note.GNU-stack"
+text oo_sh_tdata ".tdata"
+text oo_sh_tbss ".tbss"
+text oo_sh_rtdata ".rela.tdata"
+
+text oo_ms_text "__text"
+text oo_ms_const "__const"
+text oo_ms_data "__data"
+text oo_ms_bss "__bss"
+text oo_mg_text "__TEXT"
+text oo_mg_data "__DATA"
+
+note CLI driver texts
+text om_t_usage "usage: omega-cg [--target elf|macho] <in.omir> <out.o>"
+text om_e_open_in "cannot open ORCG01 input file"
+text om_e_open_out "cannot open output object file"
+text om_e_drel "relocation out of bounds for data object"
+text om_e_targ "unknown --target value (expected elf or macho)"
+text om_t_flag_t "--target"
+text om_t_elf "elf"
+text om_t_macho "macho"
+
+fn oc_write_all c_fd int c_s view uchar * to void
+  c_n = len c_s
+  c_p = ulong 0
+  while lt c_p c_n bound 1000000
+    c_w = write c_fd c_s c_p sub c_n c_p
+    if le c_w 0
+      ret
+    end
+    c_p = add c_p ulong c_w
+  end
+end
+
+fn oc_die c_msg view uchar * to void
+  oc_write_all 2 oc_t_pfx
+  oc_write_all 2 c_msg
+  oc_write_all 2 oc_t_nl
+  exit 1
+end
+
+fn oc_ens_in c_need ulong to void
+  c_c = len oc_in
+  if le c_need c_c
+    ret
+  end
+  c_nc = mul c_c 2
+  if lt c_nc 65536
+    c_nc = ulong 65536
+  end
+  if lt c_nc c_need
+    c_nc = c_need
+  end
+  c_er = enlarge oc_in c_nc
+  if lt c_er 0
+    trap 11
+  end
+end
+
+fn oc_ens_obj c_need ulong to void
+  c_c = len oc_obj
+  if le c_need c_c
+    ret
+  end
+  c_nc = mul c_c 2
+  if lt c_nc 65536
+    c_nc = ulong 65536
+  end
+  if lt c_nc c_need
+    c_nc = c_need
+  end
+  c_er = enlarge oc_obj c_nc
+  if lt c_er 0
+    trap 11
+  end
+end
+
+fn oc_ens_txt c_need ulong to void
+  c_c = len oc_txt
+  if le c_need c_c
+    ret
+  end
+  c_nc = mul c_c 2
+  if lt c_nc 65536
+    c_nc = ulong 65536
+  end
+  if lt c_nc c_need
+    c_nc = c_need
+  end
+  c_er = enlarge oc_txt c_nc
+  if lt c_er 0
+    trap 11
+  end
+end
+
+fn oc_ens_ro c_need ulong to void
+  c_c = len oc_ro
+  if le c_need c_c
+    ret
+  end
+  c_nc = mul c_c 2
+  if lt c_nc 65536
+    c_nc = ulong 65536
+  end
+  if lt c_nc c_need
+    c_nc = c_need
+  end
+  c_er = enlarge oc_ro c_nc
+  if lt c_er 0
+    trap 11
+  end
+end
+
+fn oc_ens_relro c_need ulong to void
+  c_c = len oc_relro
+  if le c_need c_c
+    ret
+  end
+  c_nc = mul c_c 2
+  if lt c_nc 16384
+    c_nc = ulong 16384
+  end
+  if lt c_nc c_need
+    c_nc = c_need
+  end
+  c_er = enlarge oc_relro c_nc
+  if lt c_er 0
+    trap 11
+  end
+end
+
+fn oc_ens_data c_need ulong to void
+  c_c = len oc_data
+  if le c_need c_c
+    ret
+  end
+  c_nc = mul c_c 2
+  if lt c_nc 16384
+    c_nc = ulong 16384
+  end
+  if lt c_nc c_need
+    c_nc = c_need
+  end
+  c_er = enlarge oc_data c_nc
+  if lt c_er 0
+    trap 11
+  end
+end
+
+fn oc_ens_np c_need ulong to void
+  c_c = len oc_sym_namepool
+  if le c_need c_c
+    ret
+  end
+  c_nc = mul c_c 2
+  if lt c_nc 16384
+    c_nc = ulong 16384
+  end
+  if lt c_nc c_need
+    c_nc = c_need
+  end
+  c_er = enlarge oc_sym_namepool c_nc
+  if lt c_er 0
+    trap 11
+  end
+end
+
+fn oc_r8 to ulong
+  c_p = get oc_st 4
+  if ge c_p get oc_st 5
+    oc_die oc_e_eof
+  end
+  put oc_st 4 add c_p 1
+  ret ulong get oc_in c_p
+end
+
+fn oc_r16 to ulong
+  c_b0 = oc_r8
+  c_b1 = oc_r8
+  ret or c_b0 shl c_b1 8
+end
+
+fn oc_r32 to ulong
+  c_b0 = oc_r8
+  c_b1 = oc_r8
+  c_b2 = oc_r8
+  c_b3 = oc_r8
+  ret or or c_b0 shl c_b1 8 or shl c_b2 16 shl c_b3 24
+end
+
+fn oc_r64 to ulong
+  c_lo = oc_r32
+  c_hi = oc_r32
+  ret or c_lo shl c_hi 32
+end
+
+fn oc_add_trel c_off ulong c_sym ulong c_rk ulong to void
+  c_n = get oc_st 11
+  c_need = mul add c_n 1 3
+  if gt c_need len oc_trel
+    c_nc = mul len oc_trel 2
+    if lt c_nc 4096
+      c_nc = ulong 4096
+    end
+    if lt c_nc c_need
+      c_nc = c_need
+    end
+    c_er = enlarge oc_trel c_nc
+    if lt c_er 0
+      trap 11
+    end
+  end
+  c_b = mul c_n 3
+  put oc_trel c_b c_off
+  put oc_trel add c_b 1 c_sym
+  put oc_trel add c_b 2 c_rk
+  put oc_st 11 add c_n 1
+end
+
+fn oc_add_rrel c_off ulong c_sym ulong c_add ulong to void
+  c_n = get oc_st 12
+  c_need = mul add c_n 1 3
+  if gt c_need len oc_rrel
+    c_nc = mul len oc_rrel 2
+    if lt c_nc 4096
+      c_nc = ulong 4096
+    end
+    if lt c_nc c_need
+      c_nc = c_need
+    end
+    c_er = enlarge oc_rrel c_nc
+    if lt c_er 0
+      trap 11
+    end
+  end
+  c_b = mul c_n 3
+  put oc_rrel c_b c_off
+  put oc_rrel add c_b 1 c_sym
+  put oc_rrel add c_b 2 c_add
+  put oc_st 12 add c_n 1
+end
+
+fn oc_add_drel c_off ulong c_sym ulong c_add ulong to void
+  c_n = get oc_st 13
+  c_need = mul add c_n 1 3
+  if gt c_need len oc_drel
+    c_nc = mul len oc_drel 2
+    if lt c_nc 1024
+      c_nc = ulong 1024
+    end
+    if lt c_nc c_need
+      c_nc = c_need
+    end
+    c_er = enlarge oc_drel c_nc
+    if lt c_er 0
+      trap 11
+    end
+  end
+  c_b = mul c_n 3
+  put oc_drel c_b c_off
+  put oc_drel add c_b 1 c_sym
+  put oc_drel add c_b 2 c_add
+  put oc_st 13 add c_n 1
+end
+
+fn oc_align_up c_v ulong c_a ulong to ulong
+  if le c_a 1
+    ret c_v
+  end
+  c_r = rem c_v c_a
+  if eq c_r 0
+    ret c_v
+  end
+  ret add c_v sub c_a c_r
+end
+
+fn oc_obj_ch c_b uchar to void
+  c_p = get oc_st 14
+  oc_ens_obj add c_p 1
+  put oc_obj c_p c_b
+  put oc_st 14 add c_p 1
+end
+
+fn oc_obj_u16 c_v ulong to void
+  c_p = get oc_st 14
+  oc_ens_obj add c_p 2
+  put oc_obj c_p uchar and c_v 255
+  put oc_obj add c_p 1 uchar and shr c_v 8 255
+  put oc_st 14 add c_p 2
+end
+
+fn oc_obj_u32 c_v ulong to void
+  c_p = get oc_st 14
+  oc_ens_obj add c_p 4
+  put oc_obj c_p uchar and c_v 255
+  put oc_obj add c_p 1 uchar and shr c_v 8 255
+  put oc_obj add c_p 2 uchar and shr c_v 16 255
+  put oc_obj add c_p 3 uchar and shr c_v 24 255
+  put oc_st 14 add c_p 4
+end
+
+fn oc_obj_u64 c_v ulong to void
+  c_p = get oc_st 14
+  oc_ens_obj add c_p 8
+  for c_i ulong 8 bound 8
+    put oc_obj add c_p c_i uchar and shr c_v mul c_i 8 255
+  end
+  put oc_st 14 add c_p 8
+end
+
+fn oc_obj_patch32 c_off ulong c_v ulong to void
+  put oc_obj c_off uchar and c_v 255
+  put oc_obj add c_off 1 uchar and shr c_v 8 255
+  put oc_obj add c_off 2 uchar and shr c_v 16 255
+  put oc_obj add c_off 3 uchar and shr c_v 24 255
+end
+
+fn oc_obj_patch64 c_off ulong c_v ulong to void
+  for c_i ulong 8 bound 8
+    put oc_obj add c_off c_i uchar and shr c_v mul c_i 8 255
+  end
+end
+
+fn oc_obj_zero c_n ulong to void
+  c_p = get oc_st 14
+  oc_ens_obj add c_p c_n
+  for c_i ulong c_n bound 16777216
+    put oc_obj add c_p c_i 0
+  end
+  put oc_st 14 add c_p c_n
+end
+
+fn oc_obj_str c_s view uchar * to void
+  c_n = len c_s
+  c_p = get oc_st 14
+  oc_ens_obj add c_p c_n
+  for c_i ulong c_n bound 65536
+    put oc_obj add c_p c_i get c_s c_i
+  end
+  put oc_st 14 add c_p c_n
+end
+
+fn oc_obj_align c_a ulong to void
+  c_r = rem get oc_st 14 c_a
+  if ne c_r 0
+    oc_obj_zero sub c_a c_r
+  end
+end
+
+fn oc_ens_tdata c_need ulong to void
+  c_c = len oc_tdata
+  if le c_need c_c
+    ret
+  end
+  c_nc = mul c_c 2
+  if lt c_nc 4096
+    c_nc = ulong 4096
+  end
+  if lt c_nc c_need
+    c_nc = c_need
+  end
+  c_er = enlarge oc_tdata c_nc
+  if lt c_er 0
+    trap 11
+  end
+end
+
+fn oc_add_tdrel c_off ulong c_sym ulong c_add ulong to void
+  c_n = get oc_st 18
+  c_need = mul add c_n 1 3
+  if gt c_need len oc_tdrel
+    c_nc = mul len oc_tdrel 2
+    if lt c_nc 192
+      c_nc = ulong 192
+    end
+    if lt c_nc c_need
+      c_nc = c_need
+    end
+    c_er = enlarge oc_tdrel c_nc
+    if lt c_er 0
+      trap 11
+    end
+  end
+  c_b = mul c_n 3
+  put oc_tdrel c_b c_off
+  put oc_tdrel add c_b 1 c_sym
+  put oc_tdrel add c_b 2 c_add
+  put oc_st 18 add c_n 1
+end

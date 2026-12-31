@@ -64,6 +64,10 @@ const RSX_BIND ulong 4
 const RSX_RET ulong 5
 const RSX_IFEQ ulong 6
 const RSX_IFNE ulong 7
+const RSX_HALF ulong 8
+note OmegaTuring profile 1. Require more than one 64-bit policy word of
+note savings after padding. Each complete pair of halfwords saves 32 bits.
+const TS_MIN ulong 3
 const RSX_LOAD ulong 256
 global rsx_ir ulong *
 global rsx_ip ulong 1
@@ -73,24 +77,24 @@ global rsx_chains ulong *
 global rsx_tn ulong 1
 global rsx_codes ulong *
 global rsx_cn ulong 1
-
-note Turing profile 1, compile-time policy generated from paired observations.
-const TS_NARROW ulong 8
-global ts_span ulong *
-global ts_saved ulong *
-global ts_count ulong 1
-global ts_may ulong 1
-global ts_start ulong 1
-global ts_first ulong 1
-global ts_end ulong 1
-global ts_fresh ulong 1
-global ts_lastline ulong 1
-global ts_ref ulong 1
-global ts_size ulong 1
-global ts_lines ulong 1
-global ts_n ulong 1
-global ts_pc ulong 1
-const TS_MIN ulong 3
+note A packed record contains only straight-line literals, never branch or call data.
+global rsx_packable ulong 1
+global rsx_auto ulong 1
+note Cache a previously type-checked self-contained function body. Zero cannot
+note occur in valid source. It marks a decimal field with its original width.
+global rsx_pattern uchar *
+global rsx_width uchar *
+global rsx_fields ulong *
+global rsx_learn ulong 4
+global rsx_plan ulong 4
+note Positioned input is used only in independent compiler processes.
+global rsx_range ulong 2
+global rsx_dest int 1
+global rsx_fixups ulong *
+global rsx_fixcount ulong 1
+global rsx_exports uchar *
+global rsx_exported ulong 1
+const RSX_REMOTE ulong 0x8000000000000000
 
 fn rsx_error why ulong to void
   if eq get rsx_failcode 0 0
@@ -100,6 +104,9 @@ fn rsx_error why ulong to void
 end
 
 fn rsx_report to int
+  if and eq get rsx_auto 0 1 eq get rsx_failcode 0 61
+    ret 61
+  end
   if eq get rsx_failcode 0 74
     a = write 2 rsx_io 0 len rsx_io
   else
@@ -123,16 +130,32 @@ end
 note Keep the final partial token contiguous. At EOF a zero sentinel
 note distinguishes the end of a token from the end of the file.
 fn rsx_fill to void
-  put ts_fresh 0 0
-  put ts_pc 0 0
+  put rsx_learn 0 0
   p = get rsx_cursor 0
   n = sub get rsx_limit 0 p
   for j ulong n bound 1048576
     put rsx_input j get rsx_input add p j
   end
   put rsx_cursor 0 0
-  while lt n 1048576 bound 1048576
-    r = read 0 rsx_input n sub ulong 1048576 n
+  while lt n 65 bound 66
+    r = long 0
+    if ne get rsx_range 1 0
+      atpos = get rsx_range 0
+      amount = sub get rsx_range 1 atpos
+      if gt amount sub ulong 1048576 n
+        amount = sub ulong 1048576 n
+      end
+      if ne amount 0
+        r = pread 0 rsx_input n amount long atpos
+        if gt r 0
+          put rsx_range 0 add atpos ulong r
+        else
+          rsx_error 74
+        end
+      end
+    else
+      r = read 0 rsx_input n sub ulong 1048576 n
+    end
     if le r 0
       if lt r 0
         rsx_error 74
@@ -317,7 +340,6 @@ fn rsx_next to void
     end
     p = add p 1
   end
-  put ts_start 0 p
   j = add p 1
   kind = get rsx_class c
   if eq kind 1
@@ -347,6 +369,19 @@ fn rsx_next to void
         rsx_error 61
         ret
       end
+      if and ne get rsx_learn 0 0 eq get rsx_learn 3 0
+        k = get rsx_learn 1
+        if ge k len rsx_fields
+          g = enlarge rsx_fields add mul k 2 64
+          if lt g 0
+            put rsx_learn 0 0
+          end
+        end
+        if ne get rsx_learn 0 0
+          put rsx_fields k or shl sub p get rsx_learn 0 8 sub j p
+          put rsx_learn 1 add k 1
+        end
+      end
       c = RSX_NUM
       put rsx_val 0 v
     else
@@ -372,6 +407,9 @@ fn rsx_next to void
 end
 
 fn rsx_op op ulong to void
+  if or eq op RSX_CALL or eq op RSX_IFEQ eq op RSX_IFNE
+    put rsx_packable 0 0
+  end
   i = get rsx_ip 0
   if ge i len rsx_ir
     g = enlarge rsx_ir add mul i 2 1024
@@ -387,11 +425,17 @@ end
 
 note The only persistent output buffer holds complete records plus the
 note current function. Write in large batches, handling short writes.
+
 fn rsx_flush to void
   p = ulong 0
   n = get rsx_pc 0
   while lt p n bound 9223372036854775807
-    r = write get rsx_fd 0 rsx_body p sub n p
+    r = long 0
+    if ne get rsx_range 1 0
+      r = write get rsx_dest 0 rsx_body p sub n p
+    else
+      r = write get rsx_fd 0 rsx_body p sub n p
+    end
     if le r 0
       rsx_error 74
       ret
@@ -424,6 +468,23 @@ fn rsx_emit v uint to void
   end
   rsx_patch p v
   put rsx_pc 0 add p 4
+end
+
+fn rsx_fix p ulong v ulong to void
+  if eq get rsx_range 1 0
+    ret
+  end
+  i = get rsx_fixcount 0
+  if ge i len rsx_fixups
+    g = enlarge rsx_fixups add mul i 2 4096
+    if lt g 0
+      rsx_error 74
+      ret
+    end
+  end
+  put rsx_fixups i p
+  put rsx_fixups add i 1 v
+  put rsx_fixcount 0 add i 2
 end
 
 fn rsx_data64 v ulong to void
@@ -614,7 +675,7 @@ fn rsx_xnative to void
       end
       continue
     end
-    if eq op TS_NARROW
+    if eq op RSX_HALF
       skipdata = add skipdata 2
       rsx_emit 0x4803b70f
       rsx_emit 0x9002c383
@@ -681,6 +742,91 @@ fn rsx_xentry to void
   rsx_emit 0x9090050f
 end
 
+note A single-use accumulator never needs a frame slot. Accept only complete
+note typed sequences of bind/load-top and push/half/binary ending in return.
+fn rsx_chain to bool
+  n = get rsx_ip 0
+  if lt n 3
+    ret false
+  end
+  if or ne get rsx_ir 0 RSX_BIND ne get rsx_ir sub n 1 RSX_RET
+    ret false
+  end
+  i = ulong 0
+  while lt i sub n 1 bound 9223372036854775807
+    if eq get rsx_ir i RSX_BIND
+      if ne get rsx_ir add i 1 RSX_LOAD
+        ret false
+      end
+      i = add i 2
+    else
+      if or ne get rsx_ir i RSX_PUSH ge add i 3 n
+        ret false
+      end
+      if ne get rsx_ir add i 1 RSX_HALF
+        ret false
+      end
+      op = get rsx_ir add i 2
+      if ge op 256
+        ret false
+      end
+      if eq get rsx_prec op 0
+        ret false
+      end
+      i = add i 3
+    end
+  end
+  ret eq i sub n 1
+end
+
+note DDI0487M.d C6.2.222, C6.2.6, C6.2.458, C6.2.490, C6.2.291.
+note W0 holds the prior u32, W1 the zero-extended right literal.
+fn rsx_accumulate to void
+  i = ulong 0
+  while lt i sub get rsx_ip 0 1 bound 9223372036854775807
+    if eq get rsx_ir i RSX_BIND
+      i = add i 2
+      continue
+    end
+    op = get rsx_ir add i 2
+    i = add i 3
+    rsx_emit 0x78402661
+    if eq op 43
+      rsx_emit 0x0b010000
+      continue
+    end
+    if eq op 45
+      rsx_emit 0x4b010000
+      continue
+    end
+    if eq op 42
+      rsx_emit 0x1b017c00
+      continue
+    end
+    if eq op 94
+      rsx_emit 0x4a010000
+      continue
+    end
+    if eq op 38
+      rsx_emit 0x0a010000
+      continue
+    end
+    if eq op 124
+      rsx_emit 0x2a010000
+      continue
+    end
+    rsx_emit 0x35000041
+    rsx_emit 0xd4200000
+    if eq op 47
+      rsx_emit 0x1ac10800
+    else
+      rsx_emit 0x1ac10802
+      rsx_emit 0x1b018040
+    end
+  end
+  rsx_epilogue 0
+end
+
 fn rsx_native to void
   if eq get uc_st 0 UC_TGT_X86LINUX
     rsx_xnative
@@ -688,6 +834,10 @@ fn rsx_native to void
   end
   rsx_emit 0xa9bf7bf3
   rsx_emit 0xaa0103f3
+  if rsx_chain
+    rsx_accumulate
+    ret
+  end
   slots = ulong 0
   loc = ulong 0
   cond = uint 0
@@ -707,14 +857,14 @@ fn rsx_native to void
       end
       continue
     end
-    if eq op TS_NARROW
-      skipdata = add skipdata 2
-      rsx_emit 0x78402660
-      continue
-    end
     if eq op RSX_LITERAL
       skipdata = add skipdata 4
       rsx_emit 0xb8404660
+      continue
+    end
+    if eq op RSX_HALF
+      note Arm ARM DDI0487M.d C6.2.222 LDRH W0,[X19],#2
+      rsx_emit 0x78402660
       continue
     end
     if eq op RSX_CALL
@@ -1001,168 +1151,6 @@ end
 
 note Iterative precedence parser. An opening parenthesis saves either
 note a group marker or the 64-bit callee address. No recursive descent.
-note Collect only spans from numeric expression tokens. The ordinary parser
-note still validates identifiers, call targets and u32 grammar on every miss.
-fn ts_literal to void
-  if eq get ts_may 0 0
-    ret
-  end
-  if gt get rsx_val 0 65535
-    put ts_may 0 0
-    ret
-  end
-  n = get ts_count 0
-  k = mul n 2
-  if ge add k 1 len ts_span
-    g = enlarge ts_span add mul k 2 256
-    if lt g 0
-      rsx_error 74
-      ret
-    end
-  end
-  put ts_span k get ts_start 0
-  put ts_span add k 1 get rsx_cursor 0
-  put ts_count 0 add n 1
-end
-
-note Select a encoding for the entire helper. The 16-bit load zero extends.
-note Round the record up to four bytes so following instructions stay aligned.
-fn ts_pack rec ulong to bool
-  if eq get ts_may 0 0
-    ret false
-  end
-  n = get ts_count 0
-  if lt shr n 1 TS_MIN
-    ret false
-  end
-  p = add rec 8
-  if ne get rsx_pc 0 add p mul n 4
-    rsx_error 74
-    ret false
-  end
-  for i ulong n bound 9223372036854775807
-    src = add p mul i 4
-    dst = add p mul i 2
-    put rsx_body dst get rsx_body src
-    put rsx_body add dst 1 get rsx_body add src 1
-  end
-  last = add p mul n 2
-  if ne and n 1 0
-    put rsx_body last 0
-    put rsx_body add last 1 0
-    last = add last 2
-  end
-  put rsx_pc 0 last
-  h = ulong 0
-  for i ulong get rsx_ip 0 bound 9223372036854775807
-    op = get rsx_ir i
-    if eq op RSX_LITERAL
-      op = TS_NARROW
-      put rsx_ir i op
-    end
-    h = add mul h 65599 op
-  end
-  put rsx_hv 0 h
-  ret true
-end
-
-note This cache refers to validated text within the current read window only.
-note Function names are always parsed and checked outside this text.
-fn ts_save target ulong to void
-  if eq get ts_fresh 0 0
-    ret
-  end
-  n = get ts_count 0
-  if gt mul n 2 len ts_saved
-    g = enlarge ts_saved add mul n 4 256
-    if lt g 0
-      rsx_error 74
-      ret
-    end
-  end
-  for j ulong mul n 2 bound 9223372036854775807
-    put ts_saved j get ts_span j
-  end
-  put ts_n 0 n
-  put ts_ref 0 get ts_first 0
-  put ts_size 0 sub get ts_end 0 get ts_first 0
-  put ts_lines 0 get ts_lastline 0
-  put ts_pc 0 target
-end
-
-note Compare every byte outside literal spans. Each substituted span
-note must be the same width, all decimal and safely representable. No
-note parser state advances on failure. Speculative stores are uncommitted.
-fn ts_match pos ulong d ulong to bool
-  ref = get ts_ref 0
-  delta = sub pos ref
-  n = get ts_n 0
-  for j ulong n bound 9223372036854775807
-    k = mul j 2
-    a = get ts_saved k
-    while lt ref a bound 1048576
-      if ne get rsx_input ref get rsx_input add ref delta
-        ret false
-      end
-      ref = add ref 1
-    end
-    b = get ts_saved add k 1
-    v = ulong 0
-    while lt ref b bound 64
-      digit = ulong get rsx_input add ref delta
-      if or lt digit 48 gt digit 57
-        ret false
-      end
-      v = add mul v 10 sub digit 48
-      if gt v 65535
-        ret false
-      end
-      ref = add ref 1
-    end
-    put rsx_body d uchar and v 255
-    put rsx_body add d 1 uchar shr v 8
-    d = add d 2
-  end
-  stop = add get ts_ref 0 get ts_size 0
-  while lt ref stop bound 1048576
-    if ne get rsx_input ref get rsx_input add ref delta
-      ret false
-    end
-    ref = add ref 1
-  end
-  if ne and n 1 0
-    put rsx_body d 0
-    put rsx_body add d 1 0
-    d = add d 2
-  end
-  put rsx_pc 0 d
-  ret true
-end
-
-fn ts_reuse rec ulong to bool
-  if or eq get ts_pc 0 0 ne get rsx_tok 0 40
-    ret false
-  end
-  pos = get rsx_cursor 0
-  stop = add pos get ts_size 0
-  if gt stop get rsx_limit 0
-    ret false
-  end
-  if gt add add rec 12 mul get ts_n 0 2 len rsx_body
-    ret false
-  end
-  if not ts_match pos add rec 8
-    ret false
-  end
-  target = get ts_pc 0
-  rsx_patch rec uint and target 4294967295
-  rsx_patch add rec 4 uint shr target 32
-  put rsx_cursor 0 stop
-  put rsx_line 0 add get rsx_line 0 get ts_lines 0
-  rsx_next
-  ret true
-end
-
 fn rsx_expr to void
   spx = ulong 0
   operand = true
@@ -1176,7 +1164,6 @@ fn rsx_expr to void
         continue
       end
       if eq t RSX_NUM
-        ts_literal
         rsx_emit uint get rsx_val 0
         rsx_op RSX_LITERAL
         rsx_next
@@ -1188,11 +1175,13 @@ fn rsx_expr to void
         if eq get rsx_sym add s 3 get rsx_epoch 0
           rsx_op add RSX_LOAD sub get rsx_depth 0 get rsx_sym add s 4
         else
-          put ts_may 0 0
           addr = get rsx_sym add s 5
           if eq addr 0
-            rsx_error 61
-            ret
+            if eq get rsx_range 1 0
+              rsx_error 61
+              ret
+            end
+            addr = or RSX_REMOTE s
           end
           rsx_take 40
           rsx_stack spx addr
@@ -1238,6 +1227,7 @@ fn rsx_expr to void
     spx = sub spx 1
     callee = get rsx_ops spx
     if ne callee 40
+      rsx_fix get rsx_pc 0 callee
       rsx_data64 callee
       rsx_op RSX_CALL
     end
@@ -1303,15 +1293,194 @@ fn rsx_statements to void
       continue
     end
     rsx_return
-    put ts_end 0 get rsx_cursor 0
-    put ts_lastline 0 sub get rsx_line 0 get ts_lastline 0
+    put rsx_learn 3 get rsx_cursor 0
+    put rsx_learn 2 sub get rsx_line 0 get rsx_learn 2
     rsx_take 125
     ret
   end
 end
 
+fn rsx_remember targetpc ulong to void
+  start = get rsx_learn 0
+  if eq start 0
+    ret
+  end
+  count = get rsx_learn 1
+  size = sub get rsx_learn 3 start
+  if lt len rsx_width count
+    g = enlarge rsx_width mul count 2
+    if lt g 0
+      ret
+    end
+  end
+  if lt len rsx_pattern size
+    g = enlarge rsx_pattern mul size 2
+    if lt g 0
+      ret
+    end
+  end
+  for i ulong size bound 1048576
+    put rsx_pattern i get rsx_input add start i
+  end
+  for i ulong count bound 1048576
+    f = get rsx_fields i
+    off = shr f 8
+    put rsx_pattern off 0
+    put rsx_width i uchar and f 255
+  end
+  put rsx_plan 0 size
+  put rsx_plan 1 targetpc
+  put rsx_plan 2 count
+  put rsx_plan 3 get rsx_learn 2
+end
+
+fn rsx_reuse rec ulong to bool
+  n = get rsx_plan 0
+  start = get rsx_cursor 0
+  if or eq n 0 gt add start n get rsx_limit 0
+    ret false
+  end
+  q = add rec 8
+  if gt add add q 2 mul get rsx_plan 2 2 len rsx_body
+    ret false
+  end
+  i = ulong 0
+  while lt i n bound 1048576
+    c = get rsx_pattern i
+    if ne c 0
+      if ne c get rsx_input add start i
+        ret false
+      end
+      i = add i 1
+      continue
+    end
+    w = ulong get rsx_width div sub q add rec 8 2
+    value = ulong 0
+    for j ulong w bound 63
+      d = get rsx_input add start i
+      if or lt d 48 gt d 57
+        ret false
+      end
+      value = add mul value 10 sub ulong d 48
+      if gt value 65535
+        ret false
+      end
+      i = add i 1
+    end
+    put rsx_body q uchar and value 255
+    put rsx_body add q 1 uchar shr value 8
+    q = add q 2
+  end
+  if ne rem q 4 0
+    put rsx_body q 0
+    put rsx_body add q 1 0
+    q = add q 2
+  end
+  put rsx_pc 0 q
+  put rsx_cursor 0 add start n
+  put rsx_line 0 add get rsx_line 0 get rsx_plan 3
+  rsx_next
+  ret true
+end
+
+note Width is part of the typed key so a narrow and a wide body never alias.
+fn rsx_pack rec ulong to void
+  if eq get rsx_packable 0 0
+    ret
+  end
+  begin = add rec 8
+  n = div sub get rsx_pc 0 begin 4
+  if lt shr n 1 TS_MIN
+    ret
+  end
+  for i ulong n bound 9223372036854775807
+    p = add begin mul i 4
+    if ne or get rsx_body add p 2 get rsx_body add p 3 0
+      ret
+    end
+  end
+  for i ulong n bound 9223372036854775807
+    p = add begin mul i 4
+    q = add begin mul i 2
+    put rsx_body q get rsx_body p
+    put rsx_body add q 1 get rsx_body add p 1
+  end
+  q = add begin mul n 2
+  if ne rem n 2 0
+    put rsx_body q 0
+    put rsx_body add q 1 0
+    q = add q 2
+  end
+  put rsx_pc 0 q
+  h = ulong 0
+  for i ulong get rsx_ip 0 bound 9223372036854775807
+    op = get rsx_ir i
+    if eq op RSX_LITERAL
+      op = RSX_HALF
+      put rsx_ir i op
+    end
+    h = add mul h 65599 op
+  end
+  put rsx_hv 0 h
+  put rsx_packable 0 2
+end
+
+note Sorted, length-prefixed identifiers are a speculative link strategy.
+note Unordered inputs use the ordinary dictionary in the serial compiler.
+fn rsx_order p ulong q ulong to int
+  n = ulong get rsx_exports p
+  m = ulong get rsx_exports q
+  for i ulong n bound 63
+    if eq i m
+      ret 1
+    end
+    x = get rsx_exports add add p 1 i
+    y = get rsx_exports add add q 1 i
+    if ne x y
+      ret sub int x int y
+    end
+  end
+  ret sub int n int m
+end
+
+fn rsx_name s ulong p ulong to void
+  k = get rsx_sym add s 1
+  n = get rsx_sym add s 2
+  put rsx_exports p uchar n
+  for i ulong n bound 63
+    put rsx_exports add add p 1 i get rsx_names add k i
+  end
+end
+
+fn rsx_define s ulong addr ulong to void
+  put rsx_sym add s 5 addr
+  if eq get rsx_range 1 0
+    ret
+  end
+  p = get rsx_exported 0
+  if gt add p 144 len rsx_exports
+    g = enlarge rsx_exports add mul p 2 73728
+    if lt g 0
+      rsx_error 74
+      ret
+    end
+  end
+  rsx_name s p
+  if ge p 72
+    if ge rsx_order sub p 72 p 0
+      rsx_error 61
+      ret
+    end
+  end
+  for i ulong 8 bound 8
+    put rsx_exports add add p 64 i uchar and shr addr mul i 8 255
+  end
+  put rsx_exported 0 add p 72
+end
+
 fn rsx_function to void
-  if ge get rsx_pc 0 1048576
+  put rsx_learn 0 0
+  if and eq get rsx_range 1 0 ge get rsx_pc 0 1048576
     rsx_flush
   end
   if rsx_is 0
@@ -1322,8 +1491,7 @@ fn rsx_function to void
   put rsx_epoch 0 add get rsx_epoch 0 1
   put rsx_hv 0 0
   put rsx_ip 0 0
-  put ts_count 0 0
-  put ts_may 0 0
+  put rsx_packable 0 1
   rec = get rsx_pc 0
   addr = rsx_here
   rsx_data64 0
@@ -1334,6 +1502,7 @@ fn rsx_function to void
       ret
     end
     put rsx_is_main 0 1
+    put rsx_packable 0 0
     rsx_next
     rsx_take 40
     rsx_take 41
@@ -1349,14 +1518,20 @@ fn rsx_function to void
       rsx_error 61
       ret
     end
-    if ts_reuse rec
-      put rsx_sym add s 5 addr
-      ret
+    if eq get rsx_tok 0 40
+      if rsx_reuse rec
+        targetpc = get rsx_plan 1
+        rsx_patch rec uint and targetpc 4294967295
+        rsx_patch add rec 4 uint shr targetpc 32
+        rsx_fix rec targetpc
+        rsx_define s addr
+        ret
+      end
+      put rsx_learn 0 get rsx_cursor 0
+      put rsx_learn 1 0
+      put rsx_learn 2 get rsx_line 0
+      put rsx_learn 3 0
     end
-    put ts_may 0 1
-    put ts_fresh 0 1
-    put ts_first 0 get rsx_cursor 0
-    put ts_lastline 0 get rsx_line 0
     rsx_take 40
     argid = rsx_identifier
     rsx_take 58
@@ -1371,20 +1546,21 @@ fn rsx_function to void
   if ne get rsx_failcode 0 0
     ret
   end
-  packed = ts_pack rec
+  rsx_pack rec
   targetpc = rsx_code
-  if packed
-    ts_save targetpc
-  end
   if ne get rsx_failcode 0 0
     ret
   end
+  if eq get rsx_packable 0 2
+    rsx_remember targetpc
+  end
+  rsx_fix rec targetpc
   rsx_patch rec uint and targetpc 4294967295
   rsx_patch add rec 4 uint shr targetpc 32
   if eq s 0
     put rsx_entry 0 addr
   else
-    put rsx_sym add s 5 addr
+    rsx_define s addr
   end
 end
 
@@ -1442,7 +1618,6 @@ fn rsx_finish to void
   end
 end
 
-note stderr: total functions, compact misses, compact hits, pair threshold
 fn rsx_compile to int
   rsx_init
   if eq get uc_st 0 UC_TGT_A64MACOS
@@ -1458,6 +1633,17 @@ fn rsx_compile to int
   while ne get rsx_tok 0 0 bound 9223372036854775807
     if ne get rsx_failcode 0 0
       break
+    end
+    note After a complete top-level definition there is no open delimiter
+    note or binding pattern. Such tokens cannot begin any Rust item. Keep
+    note the original diagnostic without retrying an impossible parse.
+    if and ne get rsx_epoch 0 0 eq get rsx_auto 0 1
+      t = get rsx_tok 0
+      if or or eq t 41 eq t 93 or eq t 125 eq t 64
+        put rsx_auto 0 2
+        rsx_error 61
+        break
+      end
     end
     rsx_function
   end

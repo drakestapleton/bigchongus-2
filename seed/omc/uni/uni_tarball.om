@@ -878,6 +878,7 @@ fn utb_reset_between_targets to void
     put osf_ready u_c 0
   end
   put osf_user_end 0 0
+  put osf_hw_fma3 0 0
   for u_d ulong 676 bound 676
     put osf_seen u_d 0
   end

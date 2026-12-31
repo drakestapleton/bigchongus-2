@@ -259,34 +259,37 @@ put dag_meta 1 add ecnt 1
 ret DAG_OK
 end
 
-note Kahn topological sort verification and order extraction.
-note Writes task IDs into out_tids if len out_tids >= task_count; returns peeled count.
-fn dag_topo_order dst_tids edit ulong * to ulong
-indeg = new ulong 128 0
-que = new ulong 128 0
-n = get dag_meta 0
-ecnt = get dag_meta 1
-for e ulong ecnt bound 512
+note Queue tasks with no prerequisites in insertion order.
+fn dag_seed_ready indeg edit ulong * que edit ulong * to ulong
+for e ulong dag_edge_count bound 512
 dep = get dag_edge_dep e
 put indeg dep add get indeg dep 1
 end
-qhead = ulong 0
 qtail = ulong 0
-for i ulong n bound 128
+for i ulong dag_task_count bound 128
 if eq get indeg i 0
 put que qtail i
 qtail = add qtail 1
 end
 end
-peeled = ulong 0
+ret qtail
+end
+
+note Kahn topological sort verification and order extraction.
+note Each dequeue writes at most one ID. The queue head counts all processed tasks,
+note even if the caller requested only a prefix of the order.
+fn dag_topo_order dst_tids edit ulong * to ulong
+indeg = new ulong 128 0
+que = new ulong 128 0
+qhead = ulong 0
+qtail = dag_seed_ready indeg que
 while lt qhead qtail bound 128
 cur = get que qhead
-qhead = add qhead 1
-if lt peeled len dst_tids
-put dst_tids peeled get dag_tid cur
+if lt qhead len dst_tids
+put dst_tids qhead get dag_tid cur
 end
-peeled = add peeled 1
-for e ulong ecnt bound 512
+qhead = add qhead 1
+for e ulong dag_edge_count bound 512
 if eq get dag_edge_pre e cur
 dep = get dag_edge_dep e
 d = sub get indeg dep 1
@@ -300,7 +303,7 @@ end
 end
 end
 end
-ret peeled
+ret qhead
 end
 
 fn dag_validate_kahn to ulong

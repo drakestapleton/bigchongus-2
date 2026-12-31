@@ -4,7 +4,7 @@ note seed/omc/uni/uni_uncol.om: Pure Seeded OM-2 UNCOL Multi-Language Front-End 
 note Library unit (no om2 header, no fn main; all top-level symbols prefixed uu_ / UU_, locals u_*).
 note Composes after: omc-core, bw_enc_sm121, emit_sm121, cubin_pack, uncol_front, uni_cli, uni_dispatch,
 note uni_ir, uni_targets, uni_gpu, uni_mix.
-note Connects --mode c|python|rust|go|zig|js|cuda|lean|custom, --lang-spec <tsv>, --print-langs,
+note Connects --mode c|python|rust|go|zig|js|cuda|lean|fsharp|csharp|dew|custom, --lang-spec <tsv>, --print-langs,
 note --emit-om2, --emit-ir, --emit-evp, --sem-id, faithful CUDA __global__ SM121/WGSL/SPIR-V lowering,
 note all 17 targets, and --cubin inside one standalone omc.
 
@@ -157,6 +157,9 @@ fn uu_mode_to_lang u_m ulong to ulong
   end
   if eq u_m UC_MODE_CSHARP
     ret UF_LANG_CSHARP
+  end
+  if eq u_m UC_MODE_DEW
+    ret UF_LANG_DEW
   end
   ret UF_LANG_CUSTOM
 end
@@ -816,7 +819,12 @@ fn uu_run to int
     u_i = add u_i 1
   end
   put uf_slen 0 u_in
-  u_rc = uf_lower u_lang
+  u_rc = ulong 0
+  if eq u_lang UF_LANG_DEW
+    u_rc = dw_lower u_tgt
+  else
+    u_rc = uf_lower u_lang
+  end
   if ne u_rc UF_OK
     uf_write_err 2
     ret int u_rc

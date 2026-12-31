@@ -1,0 +1,1427 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note seed/omc/uni/uni_os.om: Pure Seeded OM-2 --build-os Suite & Bootable Disk Image Builder.
+note Library unit (no om2 header, no fn main; all symbols prefixed uos_ / UOS_, locals uo_*).
+note Composes after: uni_tarball, uni_aegis, uni_aegis_linux/macos/stub; before uni_main.
+
+const UOS_PROF_NONE ulong 0
+const UOS_PROF_SPARK_BM ulong 1
+const UOS_PROF_SPARK_QEMU ulong 2
+const UOS_PROF_X86_EFI ulong 3
+const UOS_PROF_HOST ulong 4
+
+note Deterministic GPT + FAT32 ESP geometry (exact match to aienux/tools/spark-image.om)
+const UOS_IMG_TOTS ulong 196608
+const UOS_IMG_ESPST ulong 2048
+const UOS_IMG_ESPS ulong 194527
+const UOS_IMG_RSV ulong 32
+const UOS_IMG_FATSZ ulong 1497
+const UOS_IMG_CLUS ulong 191501
+const UOS_IMG_BKLBA ulong 196607
+const UOS_IMG_BKENT ulong 196575
+const UOS_IMG_LASTU ulong 196574
+const UOS_IMG_RDIR ulong 2
+const UOS_IMG_EDIR ulong 3
+const UOS_IMG_BDIR ulong 4
+const UOS_IMG_FCLS ulong 5
+const UOS_IMG_VOLID ulong 2065321822
+const UOS_IMG_DDATE ulong 23897
+const UOS_IMG_EOC ulong 268435455
+
+global uos_path uchar 2048
+global uos_tmp uchar 2048
+global uos_ren uchar 4200
+global uos_sums uchar *
+global uos_sums_len ulong 1
+global uos_built ulong 1
+global uos_sec uchar 512
+global uos_gpt uchar 16384
+global uos_zblk uchar 65536
+global uos_img_st ulong 8
+global uos_sdig uchar 32
+
+text uos_p_list "list"
+text uos_p_spark_bm "spark-baremetal"
+text uos_p_spark_qemu "spark-qemu"
+text uos_p_x86_efi "x86-efi"
+text uos_p_host "host"
+
+text uos_catalog "Embedded Pure Seeded Omega OS and AienOS profiles (omc --build-os <profile> [--target ARCH] [--disk-img] --out <dir>):\n\n  spark-baremetal  DGX Spark GB10 BOOTAA64.EFI + full Aienux & AienOS a64linux suite + SHA256SUMS.txt (optional --disk-img)\n  spark-qemu       20-core QEMU virt BOOTAA64.EFI + Aienux/AienOS verification suite + SHA256SUMS.txt (optional --disk-img)\n  x86-efi          x86-64 UEFI Allen BOOTX64.EFI + full Aienux & AienOS x86linux suite + SHA256SUMS.txt (optional --disk-img)\n  host             Native host AienOS + Aienux runtime suite (a64linux, x86linux, or a64macos) + SHA256SUMS.txt\n"
+
+text uos_e_prof "omc: unknown --build-os profile (run 'omc --build-os list' to see profiles)\n"
+text uos_e_out "omc: --build-os requires --out <dir>\n"
+text uos_e_tgt "omc: incompatible --target for selected --build-os profile\n"
+text uos_e_disk "omc: --disk-img is only supported on spark-baremetal, spark-qemu, and x86-efi\n"
+text uos_e_pe "omc: PE32+ EFI verification failed (bad MZ/PE/Machine/Magic/Subsystem/SizeOfImage)\n"
+text uos_e_io "omc: --build-os output directory or file write error\n"
+text uos_e_bld "omc: --build-os embedded app build failed\n"
+
+text uos_d_efi "efi"
+text uos_d_efie "efi/EFI"
+text uos_d_efib "efi/EFI/BOOT"
+text uos_d_bin "bin"
+text uos_d_disk "disk"
+text uos_f_bootaa64 "efi/EFI/BOOT/BOOTAA64.EFI"
+text uos_f_bootx64 "efi/EFI/BOOT/BOOTX64.EFI"
+text uos_f_sums "SHA256SUMS.txt"
+text uos_f_img_spk "disk/aienux-spark.img"
+text uos_f_img_qem "disk/aienux-qemu.img"
+text uos_f_img_x86 "disk/aienux-x86.img"
+text uos_t_tmp ".tmp"
+text uos_t_sp2 "  "
+
+text uos_b_bin_pfx "bin/"
+text uos_nsh_a64 "fs0:\\EFI\\BOOT\\BOOTAA64.EFI"
+text uos_nsh_x64 "fs0:\\EFI\\BOOT\\BOOTX64.EFI"
+
+fn uos_u16_le uo_off ulong to ulong
+  uo_a = ulong get utb_cap uo_off
+  uo_b = ulong get utb_cap add uo_off 1
+  ret or uo_a shl uo_b 8
+end
+
+fn uos_u32_le uo_off ulong to ulong
+  uo_lo = uos_u16_le uo_off
+  uo_hi = uos_u16_le add uo_off 2
+  ret or uo_lo shl uo_hi 16
+end
+
+fn uos_verify_pe32p uo_tid ulong to bool
+  uo_n = get utb_cap_len 0
+  if lt uo_n 512
+    ret false
+  end
+  if or ne get utb_cap 0 77 ne get utb_cap 1 90
+    ret false
+  end
+  uo_pe = uos_u32_le 60
+  if gt add uo_pe 256 uo_n
+    ret false
+  end
+  if or ne get utb_cap uo_pe 80 or ne get utb_cap add uo_pe 1 69 or ne get utb_cap add uo_pe 2 0 ne get utb_cap add uo_pe 3 0
+    ret false
+  end
+  uo_mach = uos_u16_le add uo_pe 4
+  if eq uo_tid UC_TGT_A64EFI
+    if ne uo_mach 43620
+      ret false
+    end
+  else
+    if eq uo_tid UC_TGT_X86EFI
+      if ne uo_mach 34404
+        ret false
+      end
+    else
+      ret false
+    end
+  end
+  uo_mag = uos_u16_le add uo_pe 24
+  if ne uo_mag 523
+    ret false
+  end
+  uo_sz = uos_u32_le add uo_pe 80
+  uo_lim = ulong 16777216
+  if eq uo_tid UC_TGT_X86EFI
+    uo_lim = ulong 268435456
+  end
+  if or eq uo_sz 0 ge uo_sz uo_lim
+    ret false
+  end
+  uo_sub = uos_u16_le add uo_pe 92
+  ret eq uo_sub 10
+end
+
+fn uos_write_all_cap uo_fd int to bool
+  uo_n = get utb_cap_len 0
+  uo_p = ulong 0
+  while lt uo_p uo_n bound 1000000
+    uo_c = sub uo_n uo_p
+    if gt uo_c 65536
+      uo_c = ulong 65536
+    end
+    for uo_i ulong uo_c bound 65536
+      put uos_zblk uo_i get utb_cap add uo_p uo_i
+    end
+    uo_w = write uo_fd uos_zblk 0 uo_c
+    if le uo_w 0
+      ret false
+    end
+    uo_p = add uo_p ulong uo_w
+  end
+  ret true
+end
+
+fn uos_emit_checked_efi uo_tid ulong to int
+  put utb_cap_len 0 0
+  put utb_cap_rc 0 0
+  put utb_cap_on 0 1
+  uo_rc = rz_omc_main
+  put utb_cap_on 0 0
+  if ne uo_rc 0
+    ret uo_rc
+  end
+  if ne get utb_cap_rc 0 0
+    ret int get utb_cap_rc 0
+  end
+  if not uos_verify_pe32p uo_tid
+    uo_we = write 2 uos_e_pe 0 len uos_e_pe
+    ret 3
+  end
+  if ne get uc_st 3 0
+    if ne ud_redir_out 0
+      ret 2
+    end
+  end
+  if not uos_write_all_cap 1
+    if ne get uc_st 3 0
+      ud_abort_out
+    end
+    uo_wi = write 2 uos_e_io 0 len uos_e_io
+    ret 2
+  end
+  if ne get uc_st 3 0
+    if ne ud_commit_out 0
+      ret 2
+    end
+  end
+  ret 0
+end
+
+fn uos_prof_eq uo_pat view uchar * to bool
+  uo_n = get uc_st 70
+  if ne uo_n len uo_pat
+    ret false
+  end
+  for uo_i ulong uo_n bound 64
+    if ne get uc_os uo_i get uo_pat uo_i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn uos_find_prof to ulong
+  if uos_prof_eq uos_p_spark_bm
+    ret UOS_PROF_SPARK_BM
+  end
+  if uos_prof_eq uos_p_spark_qemu
+    ret UOS_PROF_SPARK_QEMU
+  end
+  if uos_prof_eq uos_p_x86_efi
+    ret UOS_PROF_X86_EFI
+  end
+  if uos_prof_eq uos_p_host
+    ret UOS_PROF_HOST
+  end
+  ret UOS_PROF_NONE
+end
+
+fn uos_sums_ens uo_need ulong to void
+  uo_cur = len uos_sums
+  if ge uo_cur uo_need
+    ret
+  end
+  uo_nc = uo_cur
+  if eq uo_nc 0
+    uo_nc = ulong 16384
+  end
+  while lt uo_nc uo_need bound 64
+    uo_nc = mul uo_nc 2
+  end
+  uo_r = enlarge uos_sums uo_nc
+  if lt uo_r 0
+    uo_w = write 2 uos_e_io 0 len uos_e_io
+    exit 3
+  end
+end
+
+fn uos_sums_push_b uo_b uchar to void
+  uo_p = get uos_sums_len 0
+  uos_sums_ens add uo_p 1
+  put uos_sums uo_p uo_b
+  put uos_sums_len 0 add uo_p 1
+end
+
+fn uos_sums_push_t uo_t view uchar * to void
+  uo_n = len uo_t
+  for uo_i ulong uo_n bound 1024
+    uos_sums_push_b get uo_t uo_i
+  end
+end
+
+fn uos_sums_append_dig uo_rel view uchar * to void
+  for uo_j ulong 32 bound 32
+    uo_hb = uint get uos_sdig uo_j
+    uos_sums_push_b sh_hexd shr uo_hb 4
+    uos_sums_push_b sh_hexd and uo_hb 15
+  end
+  uos_sums_push_t uos_t_sp2
+  uos_sums_push_t uo_rel
+  uos_sums_push_b 10
+end
+
+fn uos_sums_append_bin uo_name view uchar * to void
+  for uo_j ulong 32 bound 32
+    uo_hb = uint get uos_sdig uo_j
+    uos_sums_push_b sh_hexd shr uo_hb 4
+    uos_sums_push_b sh_hexd and uo_hb 15
+  end
+  uos_sums_push_t uos_t_sp2
+  uos_sums_push_t uos_b_bin_pfx
+  uos_sums_push_t uo_name
+  uos_sums_push_b 10
+end
+
+fn uos_hash_cap to void
+  uo_n = get utb_cap_len 0
+  shEnsure uo_n
+  for uo_i ulong uo_n bound 100000000
+    put sh_dat uo_i get utb_cap uo_i
+  end
+  sh_all uo_n
+  for uo_j ulong 32 bound 32
+    put uos_sdig uo_j get sh_dig uo_j
+  end
+end
+
+fn uos_build_path uo_rel view uchar * uo_is_bin bool to ulong
+  uo_ol = get uc_st 4
+  uo_p = ulong 0
+  for uo_i ulong uo_ol bound 1024
+    put uos_path uo_p get uc_out uo_i
+    uo_p = add uo_p 1
+  end
+  if and gt uo_p 0 ne get uos_path sub uo_p 1 47
+    put uos_path uo_p 47
+    uo_p = add uo_p 1
+  end
+  if uo_is_bin
+    for uo_k ulong len uos_b_bin_pfx bound 16
+      put uos_path uo_p get uos_b_bin_pfx uo_k
+      uo_p = add uo_p 1
+    end
+  end
+  uo_rl = len uo_rel
+  for uo_j ulong uo_rl bound 512
+    put uos_path uo_p get uo_rel uo_j
+    uo_p = add uo_p 1
+  end
+  ret uo_p
+end
+
+fn uos_make_tmp uo_plen ulong to ulong
+  for uo_i ulong uo_plen bound 2040
+    put uos_tmp uo_i get uos_path uo_i
+  end
+  for uo_j ulong len uos_t_tmp bound 8
+    put uos_tmp add uo_plen uo_j get uos_t_tmp uo_j
+  end
+  ret add uo_plen len uos_t_tmp
+end
+
+fn uos_mkdir_rel uo_rel view uchar * to bool
+  if eq len uo_rel 0
+    uo_ol = get uc_st 4
+    for uo_i ulong uo_ol bound 1024
+      put uos_path uo_i get uc_out uo_i
+    end
+    uo_r0 = makedir uos_path 0 uo_ol 493
+    ret or eq uo_r0 0 eq uo_r0 -17
+  end
+  uo_pl = uos_build_path uo_rel false
+  uo_r = makedir uos_path 0 uo_pl 493
+  ret or eq uo_r 0 eq uo_r -17
+end
+
+fn uos_chmod_tmp uo_tlen ulong uo_mode int to void
+  for uo_i ulong uo_tlen bound 2048
+    put ua_p_exe uo_i get uos_tmp uo_i
+  end
+  put ua_p_len 0 uo_tlen
+  uo_z = ua_plat_chmod uo_mode
+end
+
+fn uos_rename_tmp uo_tlen ulong uo_plen ulong to bool
+  if gt add add uo_tlen uo_plen 6 4190
+    ret false
+  end
+  put uos_ren 0 2
+  put uos_ren 1 0
+  put uos_ren 2 uchar and uo_tlen 255
+  put uos_ren 3 uchar and shr uo_tlen 8 255
+  for uo_i ulong uo_tlen bound 2048
+    put uos_ren add 4 uo_i get uos_tmp uo_i
+  end
+  uo_p = add 4 uo_tlen
+  put uos_ren uo_p uchar and uo_plen 255
+  put uos_ren add uo_p 1 uchar and shr uo_plen 8 255
+  uo_p = add uo_p 2
+  for uo_j ulong uo_plen bound 2048
+    put uos_ren add uo_p uo_j get uos_path uo_j
+  end
+  ret eq renames uos_ren 0 add uo_p uo_plen 0 0
+end
+
+fn uos_compile_into_cap uo_id ulong uo_tid ulong to bool
+  if gt get uos_built 0 0
+    utb_reset_between_targets
+  end
+  put uos_built 0 add get uos_built 0 1
+  if not uapp_assemble_id uo_id uo_tid
+    ret false
+  end
+  put utb_cap_len 0 0
+  put utb_cap_rc 0 0
+  put utb_cap_on 0 1
+  uo_rc = rz_omc_main
+  put utb_cap_on 0 0
+  if or ne uo_rc 0 ne get utb_cap_rc 0 0
+    ret false
+  end
+  ret gt get utb_cap_len 0 0
+end
+
+fn uos_emit_app uo_id ulong uo_tid ulong uo_rel view uchar * uo_is_bin bool uo_exec bool to bool
+  if not uos_compile_into_cap uo_id uo_tid
+    uo_z = write 2 uos_e_bld 0 len uos_e_bld
+    ret false
+  end
+  if or eq uo_tid UC_TGT_A64EFI eq uo_tid UC_TGT_X86EFI
+    if not uos_verify_pe32p uo_tid
+      uo_z = write 2 uos_e_pe 0 len uos_e_pe
+      ret false
+    end
+  end
+  uo_pl = uos_build_path uo_rel uo_is_bin
+  uo_tl = uos_make_tmp uo_pl
+  uo_fd = fopen uos_tmp 0 uo_tl 577 420
+  if lt uo_fd 0
+    uo_z = write 2 uos_e_io 0 len uos_e_io
+    ret false
+  end
+  uo_ok = uos_write_all_cap int uo_fd
+  uo_cl = fclose int uo_fd
+  if or not uo_ok lt uo_cl 0
+    uo_z = unlink uos_tmp 0 uo_tl
+    uo_z = write 2 uos_e_io 0 len uos_e_io
+    ret false
+  end
+  if uo_exec
+    uos_chmod_tmp uo_tl 493
+  else
+    uos_chmod_tmp uo_tl 420
+  end
+  if not uos_rename_tmp uo_tl uo_pl
+    uo_z = unlink uos_tmp 0 uo_tl
+    uo_z = write 2 uos_e_io 0 len uos_e_io
+    ret false
+  end
+  uos_hash_cap
+  if uo_is_bin
+    uos_sums_append_bin uo_rel
+  else
+    uos_sums_append_dig uo_rel
+  end
+  ret true
+end
+
+note ---- Pure-OM Deterministic GPT + FAT32 ESP Disk Image Writer ----------------------------
+
+fn uos_s16 uo_off ulong uo_v ulong to void
+  put uos_sec uo_off uchar and uo_v 255
+  put uos_sec add uo_off 1 uchar and shr uo_v 8 255
+end
+
+fn uos_s32 uo_off ulong uo_v ulong to void
+  uos_s16 uo_off uo_v
+  uos_s16 add uo_off 2 shr uo_v 16
+end
+
+fn uos_s64 uo_off ulong uo_v ulong to void
+  uos_s32 uo_off uo_v
+  uos_s32 add uo_off 4 shr uo_v 32
+end
+
+fn uos_g64 uo_off ulong uo_v ulong to void
+  for uo_i ulong 8 bound 8
+    put uos_gpt add uo_off uo_i uchar and shr uo_v mul uo_i 8 255
+  end
+end
+
+fn uos_zsec to void
+  for uo_i ulong 512 bound 512
+    put uos_sec uo_i 0
+  end
+end
+
+fn uos_crc32_sec uo_n ulong to ulong
+  uo_c = ulong 4294967295
+  for uo_i ulong uo_n bound 512
+    uo_c = xor uo_c ulong get uos_sec uo_i
+    for uo_k ulong 8 bound 8
+      if eq and uo_c 1 1
+        uo_c = xor shr uo_c 1 3988292384
+      else
+        uo_c = shr uo_c 1
+      end
+    end
+  end
+  ret xor uo_c 4294967295
+end
+
+fn uos_crc32_gpt to ulong
+  uo_c = ulong 4294967295
+  for uo_i ulong 16384 bound 16384
+    uo_c = xor uo_c ulong get uos_gpt uo_i
+    for uo_k ulong 8 bound 8
+      if eq and uo_c 1 1
+        uo_c = xor shr uo_c 1 3988292384
+      else
+        uo_c = shr uo_c 1
+      end
+    end
+  end
+  ret xor uo_c 4294967295
+end
+
+fn uos_wr_sec uo_fd int to bool
+  ret eq write uo_fd uos_sec 0 512 512
+end
+
+fn uos_wr_zsecs uo_fd int uo_cnt ulong to bool
+  for uo_i ulong 65536 bound 65536
+    put uos_zblk uo_i 0
+  end
+  uo_rem = mul uo_cnt 512
+  while gt uo_rem 0 bound 2048
+    uo_c = uo_rem
+    if gt uo_c 65536
+      uo_c = ulong 65536
+    end
+    uo_w = write uo_fd uos_zblk 0 uo_c
+    if ne uo_w long uo_c
+      ret false
+    end
+    uo_rem = sub uo_rem uo_c
+  end
+  ret true
+end
+
+fn uos_img_mbr to void
+  uos_zsec
+  put uos_sec 450 238
+  put uos_sec 454 1
+  uos_s32 458 sub UOS_IMG_TOTS 1
+  put uos_sec 510 85
+  put uos_sec 511 170
+end
+
+fn uos_img_entar to void
+  for uo_i ulong 16384 bound 16384
+    put uos_gpt uo_i 0
+  end
+  put uos_gpt 0 40
+  put uos_gpt 1 115
+  put uos_gpt 2 42
+  put uos_gpt 3 193
+  put uos_gpt 4 31
+  put uos_gpt 5 248
+  put uos_gpt 6 210
+  put uos_gpt 7 17
+  put uos_gpt 8 186
+  put uos_gpt 9 75
+  put uos_gpt 10 0
+  put uos_gpt 11 160
+  put uos_gpt 12 201
+  put uos_gpt 13 62
+  put uos_gpt 14 201
+  put uos_gpt 15 59
+  put uos_gpt 16 17
+  put uos_gpt 17 34
+  put uos_gpt 18 51
+  put uos_gpt 19 68
+  put uos_gpt 20 85
+  put uos_gpt 21 102
+  put uos_gpt 22 119
+  put uos_gpt 23 136
+  put uos_gpt 24 153
+  put uos_gpt 25 170
+  put uos_gpt 26 187
+  put uos_gpt 27 204
+  put uos_gpt 28 221
+  put uos_gpt 29 238
+  put uos_gpt 30 255
+  put uos_gpt 31 1
+  uos_g64 32 UOS_IMG_ESPST
+  uos_g64 40 UOS_IMG_LASTU
+  uos_g64 48 0
+  put uos_gpt 56 65
+  put uos_gpt 58 73
+  put uos_gpt 60 69
+  put uos_gpt 62 78
+  put uos_gpt 64 85
+  put uos_gpt 66 88
+end
+
+fn uos_img_gpthd uo_cur ulong uo_ent ulong uo_back ulong uo_ecr ulong to void
+  uos_zsec
+  put uos_sec 0 69
+  put uos_sec 1 70
+  put uos_sec 2 73
+  put uos_sec 3 32
+  put uos_sec 4 80
+  put uos_sec 5 65
+  put uos_sec 6 82
+  put uos_sec 7 84
+  uos_s32 8 65536
+  uos_s32 12 92
+  uos_s64 24 uo_cur
+  uos_s64 32 uo_back
+  uos_s64 40 34
+  uos_s64 48 UOS_IMG_LASTU
+  uos_s32 56 305419896
+  uos_s32 60 2271560481
+  uos_s32 64 1432778632
+  uos_s32 68 3723482536
+  uos_s64 72 uo_ent
+  uos_s32 80 128
+  uos_s32 84 128
+  uos_s32 88 uo_ecr
+  uos_s32 16 uos_crc32_sec 92
+end
+
+fn uos_img_bpb to void
+  uos_zsec
+  put uos_sec 0 235
+  put uos_sec 1 88
+  put uos_sec 2 144
+  put uos_sec 3 79
+  put uos_sec 4 77
+  put uos_sec 5 69
+  put uos_sec 6 71
+  put uos_sec 7 65
+  put uos_sec 8 32
+  put uos_sec 9 32
+  put uos_sec 10 32
+  uos_s16 11 512
+  put uos_sec 13 1
+  uos_s16 14 UOS_IMG_RSV
+  put uos_sec 16 2
+  put uos_sec 21 248
+  uos_s16 24 63
+  uos_s16 26 255
+  uos_s32 28 UOS_IMG_ESPST
+  uos_s32 32 UOS_IMG_ESPS
+  uos_s32 36 UOS_IMG_FATSZ
+  uos_s32 44 UOS_IMG_RDIR
+  uos_s16 48 1
+  uos_s16 50 6
+  put uos_sec 64 128
+  put uos_sec 66 41
+  uos_s32 67 UOS_IMG_VOLID
+  put uos_sec 71 65
+  put uos_sec 72 73
+  put uos_sec 73 69
+  put uos_sec 74 78
+  put uos_sec 75 85
+  put uos_sec 76 88
+  for uo_i ulong 5 bound 8
+    put uos_sec add 77 uo_i 32
+  end
+  put uos_sec 82 70
+  put uos_sec 83 65
+  put uos_sec 84 84
+  put uos_sec 85 51
+  put uos_sec 86 50
+  put uos_sec 87 32
+  put uos_sec 88 32
+  put uos_sec 89 32
+  put uos_sec 510 85
+  put uos_sec 511 170
+end
+
+fn uos_img_fsinf uo_frc ulong uo_nxt ulong to void
+  uos_zsec
+  uos_s32 0 1096897106
+  uos_s32 484 1631679090
+  uos_s32 488 uo_frc
+  uos_s32 492 uo_nxt
+  uos_s32 508 2857697280
+end
+
+fn uos_img_dent uo_off ulong uo_at ulong uo_clus ulong uo_sz ulong to void
+  put uos_sec add uo_off 11 uchar uo_at
+  uos_s16 add uo_off 16 UOS_IMG_DDATE
+  uos_s16 add uo_off 18 UOS_IMG_DDATE
+  uos_s16 add uo_off 20 shr uo_clus 16
+  uos_s16 add uo_off 24 UOS_IMG_DDATE
+  uos_s16 add uo_off 26 and uo_clus 65535
+  uos_s32 add uo_off 28 uo_sz
+end
+
+fn uos_img_fatvl uo_c ulong uo_nes ulong to ulong
+  if lt uo_c UOS_IMG_RDIR
+    ret 0
+  end
+  if lt uo_c UOS_IMG_FCLS
+    ret UOS_IMG_EOC
+  end
+  uo_last = add UOS_IMG_FCLS sub uo_nes 1
+  if lt uo_c uo_last
+    ret add uo_c 1
+  end
+  if eq uo_c uo_last
+    ret UOS_IMG_EOC
+  end
+  if eq uo_c add UOS_IMG_FCLS uo_nes
+    ret UOS_IMG_EOC
+  end
+  ret 0
+end
+
+fn uos_img_wr_fat uo_fd int uo_nes ulong to bool
+  for uo_idx ulong UOS_IMG_FATSZ bound 1500
+    uos_zsec
+    for uo_i ulong 128 bound 128
+      uo_c = add mul uo_idx 128 uo_i
+      if lt uo_c add UOS_IMG_CLUS 2
+        uo_v = uos_img_fatvl uo_c uo_nes
+        if eq uo_c 0
+          uo_v = ulong 4294967288
+        end
+        if eq uo_c 1
+          uo_v = UOS_IMG_EOC
+        end
+        uos_s32 mul uo_i 4 uo_v
+      end
+    end
+    if not uos_wr_sec uo_fd
+      ret false
+    end
+  end
+  ret true
+end
+
+fn uos_img_wr_dirs uo_fd int uo_nes ulong uo_efisz ulong uo_x64 bool to bool
+  uos_zsec
+  put uos_sec 0 65
+  put uos_sec 1 73
+  put uos_sec 2 69
+  put uos_sec 3 78
+  put uos_sec 4 85
+  put uos_sec 5 88
+  for uo_a ulong 5 bound 8
+    put uos_sec add 6 uo_a 32
+  end
+  uos_img_dent 0 8 0 0
+  put uos_sec 32 69
+  put uos_sec 33 70
+  put uos_sec 34 73
+  for uo_b ulong 8 bound 8
+    put uos_sec add 35 uo_b 32
+  end
+  uos_img_dent 32 16 UOS_IMG_EDIR 0
+  put uos_sec 64 83
+  put uos_sec 65 84
+  put uos_sec 66 65
+  put uos_sec 67 82
+  put uos_sec 68 84
+  put uos_sec 69 85
+  put uos_sec 70 80
+  put uos_sec 71 32
+  put uos_sec 72 78
+  put uos_sec 73 83
+  put uos_sec 74 72
+  uo_nshl = add len uos_nsh_a64 2
+  if uo_x64
+    uo_nshl = add len uos_nsh_x64 2
+  end
+  uos_img_dent 64 32 add UOS_IMG_FCLS uo_nes uo_nshl
+  if not uos_wr_sec uo_fd
+    ret false
+  end
+  uos_zsec
+  put uos_sec 0 46
+  for uo_c ulong 10 bound 12
+    put uos_sec add 1 uo_c 32
+  end
+  uos_img_dent 0 16 UOS_IMG_EDIR 0
+  put uos_sec 32 46
+  put uos_sec 33 46
+  for uo_d ulong 9 bound 12
+    put uos_sec add 34 uo_d 32
+  end
+  uos_img_dent 32 16 0 0
+  put uos_sec 64 66
+  put uos_sec 65 79
+  put uos_sec 66 79
+  put uos_sec 67 84
+  for uo_e ulong 7 bound 8
+    put uos_sec add 68 uo_e 32
+  end
+  uos_img_dent 64 16 UOS_IMG_BDIR 0
+  if not uos_wr_sec uo_fd
+    ret false
+  end
+  uos_zsec
+  put uos_sec 0 46
+  for uo_f ulong 10 bound 12
+    put uos_sec add 1 uo_f 32
+  end
+  uos_img_dent 0 16 UOS_IMG_BDIR 0
+  put uos_sec 32 46
+  put uos_sec 33 46
+  for uo_g ulong 9 bound 12
+    put uos_sec add 34 uo_g 32
+  end
+  uos_img_dent 32 16 UOS_IMG_EDIR 0
+  put uos_sec 64 66
+  put uos_sec 65 79
+  put uos_sec 66 79
+  put uos_sec 67 84
+  if uo_x64
+    put uos_sec 68 88
+    put uos_sec 69 54
+    put uos_sec 70 52
+    put uos_sec 71 32
+  else
+    put uos_sec 68 65
+    put uos_sec 69 65
+    put uos_sec 70 54
+    put uos_sec 71 52
+  end
+  put uos_sec 72 69
+  put uos_sec 73 70
+  put uos_sec 74 73
+  uos_img_dent 64 32 UOS_IMG_FCLS uo_efisz
+  ret uos_wr_sec uo_fd
+end
+
+fn uos_img_wr_payload uo_fd int uo_nes ulong uo_efisz ulong uo_x64 bool to bool
+  for uo_s ulong uo_nes bound 200000
+    uos_zsec
+    uo_base = mul uo_s 512
+    for uo_k ulong 512 bound 512
+      if lt add uo_base uo_k uo_efisz
+        put uos_sec uo_k get utb_cap add uo_base uo_k
+      end
+    end
+    if not uos_wr_sec uo_fd
+      ret false
+    end
+  end
+  uos_zsec
+  if uo_x64
+    uo_nl = len uos_nsh_x64
+    for uo_m ulong uo_nl bound 64
+      put uos_sec uo_m get uos_nsh_x64 uo_m
+    end
+    put uos_sec uo_nl 13
+    put uos_sec add uo_nl 1 10
+  else
+    uo_nl = len uos_nsh_a64
+    for uo_m ulong uo_nl bound 64
+      put uos_sec uo_m get uos_nsh_a64 uo_m
+    end
+    put uos_sec uo_nl 13
+    put uos_sec add uo_nl 1 10
+  end
+  ret uos_wr_sec uo_fd
+end
+
+fn uos_hash_tail uo_sctx edit ulong * uo_blk view uchar * uo_rl ulong to void
+  uo_b1 = new uchar 1 0
+  for uo_p ulong uo_rl bound 65536
+    put uo_b1 0 get uo_blk uo_p
+    sha2_update edit uo_sctx view uo_b1
+  end
+end
+
+fn uos_hash_file uo_plen ulong to bool
+  uo_fd = fopen uos_path 0 uo_plen 0 0
+  if lt uo_fd 0
+    ret false
+  end
+  uo_sctx = new ulong 40 0
+  uo_sdig = new uchar 32 0
+  uo_blk = new uchar 65536 0
+  sha2_init edit uo_sctx 256
+  uo_go = true
+  while uo_go bound 8192
+    uo_r = read int uo_fd uo_blk 0 65536
+    if lt uo_r 0
+      uo_r = fclose int uo_fd
+      ret false
+    end
+    if eq uo_r 0
+      uo_go = false
+    else
+      if eq uo_r 65536
+        sha2_update edit uo_sctx view uo_blk
+      else
+        uos_hash_tail edit uo_sctx view uo_blk ulong uo_r
+      end
+    end
+  end
+  uo_r2 = fclose int uo_fd
+  uo_dlen = sha2_fin edit uo_sctx edit uo_sdig
+  for uo_j ulong 32 bound 32
+    put uos_sdig uo_j get uo_sdig uo_j
+  end
+  ret eq uo_dlen 32
+end
+
+fn uos_img_wr_body uo_fd int uo_nes ulong uo_efisz ulong uo_x64 bool to bool
+  uos_img_mbr
+  if not uos_wr_sec uo_fd
+    ret false
+  end
+  uos_img_entar
+  uo_cc = uos_crc32_gpt
+  uos_img_gpthd 1 2 UOS_IMG_BKLBA uo_cc
+  if not uos_wr_sec uo_fd
+    ret false
+  end
+  if ne write uo_fd uos_gpt 0 16384 16384
+    ret false
+  end
+  if not uos_wr_zsecs uo_fd 2014
+    ret false
+  end
+  uo_frc = sub sub UOS_IMG_CLUS 4 uo_nes
+  uo_nxt = add add UOS_IMG_RDIR 4 uo_nes
+  uos_img_bpb
+  if not uos_wr_sec uo_fd
+    ret false
+  end
+  uos_img_fsinf uo_frc uo_nxt
+  if not uos_wr_sec uo_fd
+    ret false
+  end
+  if not uos_wr_zsecs uo_fd 4
+    ret false
+  end
+  uos_img_bpb
+  if not uos_wr_sec uo_fd
+    ret false
+  end
+  uos_img_fsinf uo_frc uo_nxt
+  if not uos_wr_sec uo_fd
+    ret false
+  end
+  if not uos_wr_zsecs uo_fd 24
+    ret false
+  end
+  if not uos_img_wr_fat uo_fd uo_nes
+    ret false
+  end
+  if not uos_img_wr_fat uo_fd uo_nes
+    ret false
+  end
+  if not uos_img_wr_dirs uo_fd uo_nes uo_efisz uo_x64
+    ret false
+  end
+  if not uos_img_wr_payload uo_fd uo_nes uo_efisz uo_x64
+    ret false
+  end
+  uo_used = add add add add UOS_IMG_ESPST UOS_IMG_RSV mul UOS_IMG_FATSZ 2 3 add uo_nes 1
+  if lt uo_used UOS_IMG_BKENT
+    if not uos_wr_zsecs uo_fd sub UOS_IMG_BKENT uo_used
+      ret false
+    end
+  end
+  if ne write uo_fd uos_gpt 0 16384 16384
+    ret false
+  end
+  uos_img_gpthd UOS_IMG_BKLBA UOS_IMG_BKENT 1 uo_cc
+  ret uos_wr_sec uo_fd
+end
+
+fn uos_write_disk_img uo_rel view uchar * uo_x64 bool to bool
+  uo_efisz = get utb_cap_len 0
+  if eq uo_efisz 0
+    ret false
+  end
+  uo_nes = div add uo_efisz 511 512
+  if gt uo_nes sub UOS_IMG_CLUS 4
+    ret false
+  end
+  uo_pl = uos_build_path uo_rel false
+  uo_tl = uos_make_tmp uo_pl
+  uo_fd = fopen uos_tmp 0 uo_tl 577 420
+  if lt uo_fd 0
+    ret false
+  end
+  uo_ok = uos_img_wr_body int uo_fd uo_nes uo_efisz uo_x64
+  uo_cl = fclose int uo_fd
+  if or not uo_ok lt uo_cl 0
+    uo_z = unlink uos_tmp 0 uo_tl
+    ret false
+  end
+  uos_chmod_tmp uo_tl 420
+  if not uos_rename_tmp uo_tl uo_pl
+    uo_z = unlink uos_tmp 0 uo_tl
+    ret false
+  end
+  if not uos_hash_file uo_pl
+    ret false
+  end
+  uos_sums_append_dig uo_rel
+  ret true
+end
+
+note ---- Profile Suite Builders -------------------------------------------------------------
+
+fn uos_emit_linux_core uo_tid ulong uo_is_a64 bool to bool
+  if not uos_emit_app UAPP_AIENUX_ALLEN uo_tid uapp_n_ax_allen true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIEN_SUPERVISE uo_tid uapp_n_aien_supervise true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIEN_SUPERVISE_ROOT uo_tid uapp_n_aien_supervise_root true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENUX_WATCHDOG uo_tid uapp_n_ax_watchdog true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENUX_NVME uo_tid uapp_n_ax_nvme true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENUX_RTL8127 uo_tid uapp_n_ax_rtl8127 true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENUX_TCPD uo_tid uapp_n_ax_tcpd true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENUX_IMMUNE uo_tid uapp_n_ax_immune true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENUX_ATLAS uo_tid uapp_n_ax_atlas true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENUX_DEBUGGER uo_tid uapp_n_ax_debugger true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENUX_PI_REGISTER uo_tid uapp_n_ax_pi_reg true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AEGIS_CORE uo_tid uapp_n_aegis_core true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENOS_SERVE uo_tid uapp_n_ao_serve true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENOS_CORTEX uo_tid uapp_n_ao_cortex true true
+    ret false
+  end
+  if not uos_emit_app UAPP_ZINGA uo_tid uapp_n_zinga true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENOS_MIND4D uo_tid uapp_n_ao_mind4d true true
+    ret false
+  end
+  if not uos_emit_app UAPP_EVIDENTIA_V2 uo_tid uapp_n_evidentia_v2 true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENOS_EVIDENTIA_STORE uo_tid uapp_n_ao_ev_store true true
+    ret false
+  end
+  if not uos_emit_app UAPP_OMEGA_INSPECTOR uo_tid uapp_n_omega_inspector true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENOS_PROC uo_tid uapp_n_ao_proc true true
+    ret false
+  end
+  if not uos_emit_app UAPP_OMEGA_ROUTER uo_tid uapp_n_omega_router true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENOS_OLLM uo_tid uapp_n_ao_ollm true true
+    ret false
+  end
+  if uo_is_a64
+    if not uos_emit_app UAPP_AIENOS_OLLM_GB10 uo_tid uapp_n_ao_ollm_gb10 true true
+      ret false
+    end
+  end
+  if not uos_emit_app UAPP_DROID_HUB uo_tid uapp_n_droid_hub true true
+    ret false
+  end
+  if not uos_emit_app UAPP_DROID_NODE uo_tid uapp_n_droid_node true true
+    ret false
+  end
+  if not uos_emit_app UAPP_TELEPATHY_UDP uo_tid uapp_n_telepathy_udp true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENOS_OMEGA_FIELD uo_tid uapp_n_ao_ofield true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENOS_HALO uo_tid uapp_n_ao_halo true true
+    ret false
+  end
+  if uo_is_a64
+    if not uos_emit_app UAPP_AIENOS_EDGE uo_tid uapp_n_ao_edge true true
+      ret false
+    end
+  end
+  if not uos_emit_app UAPP_AIENOS_LOOM uo_tid uapp_n_ao_loom true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENOS_IMMORTAL uo_tid uapp_n_ao_immortal true true
+    ret false
+  end
+  if not uos_emit_app UAPP_IPL uo_tid uapp_n_ipl true true
+    ret false
+  end
+  ret uos_emit_app UAPP_OMEGA_MCP uo_tid uapp_n_omega_mcp true true
+end
+
+fn uos_emit_macos_host to bool
+  if not uos_emit_app UAPP_AIENOS_SERVE UC_TGT_A64MACOS uapp_n_ao_serve true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENOS_HUD UC_TGT_A64MACOS uapp_n_ao_hud true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENOS_FORGE_APP UC_TGT_A64MACOS uapp_n_ao_forge_app true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENOS_VERDANT_NEURAL UC_TGT_A64MACOS uapp_n_ao_vneural true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENOS_VERDANT_RASTER UC_TGT_A64MACOS uapp_n_ao_vraster true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENOS_VRAM UC_TGT_A64MACOS uapp_n_ao_vram true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENOS_AQM UC_TGT_A64MACOS uapp_n_ao_aqm true true
+    ret false
+  end
+  if not uos_emit_app UAPP_ZINGA UC_TGT_A64MACOS uapp_n_zinga true true
+    ret false
+  end
+  if not uos_emit_app UAPP_EVIDENTIA_V2 UC_TGT_A64MACOS uapp_n_evidentia_v2 true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENOS_EVIDENTIA_STORE UC_TGT_A64MACOS uapp_n_ao_ev_store true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENOS_MIND4D_CLI UC_TGT_A64MACOS uapp_n_ao_mind4d_cli true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENOS_LOOM UC_TGT_A64MACOS uapp_n_ao_loom true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENOS_IMMORTAL UC_TGT_A64MACOS uapp_n_ao_immortal true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENOS_HALO UC_TGT_A64MACOS uapp_n_ao_halo true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENOS_HALO_OMSD UC_TGT_A64MACOS uapp_n_ao_halo_omsd true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENOS_TELEPATHY_MAC UC_TGT_A64MACOS uapp_n_ao_telemac true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENUX_ALLEN UC_TGT_A64MACOS uapp_n_ax_allen true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENUX_SPARK_IMAGE UC_TGT_A64MACOS uapp_n_ax_spark_img true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENUX_IMAC_IMAGE UC_TGT_A64MACOS uapp_n_ax_imac_img true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENUX_SPEC_AUDIT UC_TGT_A64MACOS uapp_n_ax_spec_audit true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENUX_ATLAS UC_TGT_A64MACOS uapp_n_ax_atlas true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENUX_DEBUGGER UC_TGT_A64MACOS uapp_n_ax_debugger true true
+    ret false
+  end
+  if not uos_emit_app UAPP_AIENUX_PI_REGISTER UC_TGT_A64MACOS uapp_n_ax_pi_reg true true
+    ret false
+  end
+  if not uos_emit_app UAPP_OMARC UC_TGT_A64MACOS uapp_n_omarc true true
+    ret false
+  end
+  if not uos_emit_app UAPP_OMDS UC_TGT_A64MACOS uapp_n_omds true true
+    ret false
+  end
+  ret uos_emit_app UAPP_OMKC UC_TGT_A64MACOS uapp_n_omkc true true
+end
+
+fn uos_write_sums to bool
+  uo_pl = uos_build_path uos_f_sums false
+  uo_tl = uos_make_tmp uo_pl
+  uo_fd = fopen uos_tmp 0 uo_tl 577 420
+  if lt uo_fd 0
+    ret false
+  end
+  uo_n = get uos_sums_len 0
+  uo_p = ulong 0
+  uo_ok = true
+  while lt uo_p uo_n bound 10000
+    uo_c = sub uo_n uo_p
+    if gt uo_c 65536
+      uo_c = ulong 65536
+    end
+    for uo_i ulong uo_c bound 65536
+      put uos_zblk uo_i get uos_sums add uo_p uo_i
+    end
+    uo_w = write int uo_fd uos_zblk 0 uo_c
+    if le uo_w 0
+      uo_ok = false
+      break
+    end
+    uo_p = add uo_p ulong uo_w
+  end
+  uo_cl = fclose int uo_fd
+  if or not uo_ok lt uo_cl 0
+    uo_z = unlink uos_tmp 0 uo_tl
+    ret false
+  end
+  uos_chmod_tmp uo_tl 420
+  if not uos_rename_tmp uo_tl uo_pl
+    uo_z = unlink uos_tmp 0 uo_tl
+    ret false
+  end
+  ret true
+end
+
+fn uos_setup_dirs uo_efi bool uo_disk bool to bool
+  uo_ol = get uc_st 4
+  for uo_i ulong uo_ol bound 1024
+    put uos_path uo_i get uc_out uo_i
+  end
+  uo_r0 = makedir uos_path 0 uo_ol 493
+  if and ne uo_r0 0 ne uo_r0 -17
+    ret false
+  end
+  if not uos_mkdir_rel uos_d_bin
+    ret false
+  end
+  if uo_efi
+    if not uos_mkdir_rel uos_d_efi
+      ret false
+    end
+    if not uos_mkdir_rel uos_d_efie
+      ret false
+    end
+    if not uos_mkdir_rel uos_d_efib
+      ret false
+    end
+  end
+  if uo_disk
+    if not uos_mkdir_rel uos_d_disk
+      ret false
+    end
+  end
+  ret true
+end
+
+fn uos_run_spark_bm uo_disk bool to int
+  if not uos_setup_dirs true uo_disk
+    uo_wi = write 2 uos_e_io 0 len uos_e_io
+    ret 2
+  end
+  if not uos_emit_app UAPP_AIENUX_SPARK_EFI UC_TGT_A64EFI uos_f_bootaa64 false false
+    ret 3
+  end
+  if uo_disk
+    if not uos_write_disk_img uos_f_img_spk false
+      uo_wd = write 2 uos_e_io 0 len uos_e_io
+      ret 3
+    end
+  end
+  if not uos_emit_app UAPP_AIENUX_SPARK_IMAGE UC_TGT_A64LINUX uapp_n_ax_spark_img true true
+    ret 3
+  end
+  if not uos_emit_app UAPP_AIENUX_SPEC_AUDIT UC_TGT_A64LINUX uapp_n_ax_spec_audit true true
+    ret 3
+  end
+  if not uos_emit_linux_core UC_TGT_A64LINUX true
+    ret 3
+  end
+  if not uos_write_sums
+    uo_ws = write 2 uos_e_io 0 len uos_e_io
+    ret 2
+  end
+  ret 0
+end
+
+fn uos_run_spark_qemu uo_disk bool to int
+  if not uos_setup_dirs true uo_disk
+    uo_wi = write 2 uos_e_io 0 len uos_e_io
+    ret 2
+  end
+  if not uos_emit_app UAPP_AIENUX_SPARK_EFI_QEMU UC_TGT_A64EFI uos_f_bootaa64 false false
+    ret 3
+  end
+  if uo_disk
+    if not uos_write_disk_img uos_f_img_qem false
+      uo_wd = write 2 uos_e_io 0 len uos_e_io
+      ret 3
+    end
+  end
+  if not uos_emit_app UAPP_AIENUX_MK_QEMU_DISK UC_TGT_A64LINUX uapp_n_ax_qemu_disk true true
+    ret 3
+  end
+  if not uos_emit_app UAPP_AIENUX_SPARK_IMAGE UC_TGT_A64LINUX uapp_n_ax_spark_img true true
+    ret 3
+  end
+  if not uos_emit_app UAPP_AIENUX_SPEC_AUDIT UC_TGT_A64LINUX uapp_n_ax_spec_audit true true
+    ret 3
+  end
+  if not uos_emit_app UAPP_AIENOS_SERVE UC_TGT_A64LINUX uapp_n_ao_serve true true
+    ret 3
+  end
+  if not uos_emit_app UAPP_AIENOS_CORTEX UC_TGT_A64LINUX uapp_n_ao_cortex true true
+    ret 3
+  end
+  if not uos_emit_app UAPP_ZINGA UC_TGT_A64LINUX uapp_n_zinga true true
+    ret 3
+  end
+  if not uos_emit_app UAPP_AIENOS_MIND4D UC_TGT_A64LINUX uapp_n_ao_mind4d true true
+    ret 3
+  end
+  if not uos_emit_app UAPP_EVIDENTIA_V2 UC_TGT_A64LINUX uapp_n_evidentia_v2 true true
+    ret 3
+  end
+  if not uos_emit_app UAPP_OMEGA_INSPECTOR UC_TGT_A64LINUX uapp_n_omega_inspector true true
+    ret 3
+  end
+  if not uos_emit_app UAPP_OMEGA_ROUTER UC_TGT_A64LINUX uapp_n_omega_router true true
+    ret 3
+  end
+  if not uos_emit_app UAPP_AIENOS_HALO UC_TGT_A64LINUX uapp_n_ao_halo true true
+    ret 3
+  end
+  if not uos_emit_app UAPP_AIENOS_LOOM UC_TGT_A64LINUX uapp_n_ao_loom true true
+    ret 3
+  end
+  if not uos_emit_app UAPP_AIENOS_IMMORTAL UC_TGT_A64LINUX uapp_n_ao_immortal true true
+    ret 3
+  end
+  if not uos_write_sums
+    uo_ws = write 2 uos_e_io 0 len uos_e_io
+    ret 2
+  end
+  ret 0
+end
+
+fn uos_run_x86_efi uo_disk bool to int
+  if not uos_setup_dirs true uo_disk
+    uo_wi = write 2 uos_e_io 0 len uos_e_io
+    ret 2
+  end
+  if not uos_emit_app UAPP_AIENUX_ALLEN_FW UC_TGT_X86EFI uos_f_bootx64 false false
+    ret 3
+  end
+  if uo_disk
+    if not uos_write_disk_img uos_f_img_x86 true
+      uo_wd = write 2 uos_e_io 0 len uos_e_io
+      ret 3
+    end
+  end
+  if not uos_emit_app UAPP_AIENUX_IMAC_IMAGE UC_TGT_X86LINUX uapp_n_ax_imac_img true true
+    ret 3
+  end
+  if not uos_emit_app UAPP_AIENUX_SPEC_AUDIT UC_TGT_X86LINUX uapp_n_ax_spec_audit true true
+    ret 3
+  end
+  if not uos_emit_linux_core UC_TGT_X86LINUX false
+    ret 3
+  end
+  if not uos_write_sums
+    uo_ws = write 2 uos_e_io 0 len uos_e_io
+    ret 2
+  end
+  ret 0
+end
+
+fn uos_run_host uo_tid ulong to int
+  if not uos_setup_dirs false false
+    uo_wi = write 2 uos_e_io 0 len uos_e_io
+    ret 2
+  end
+  if eq uo_tid UC_TGT_A64MACOS
+    if not uos_emit_macos_host
+      ret 3
+    end
+  else
+    if not uos_emit_app UAPP_AIENUX_SPARK_IMAGE uo_tid uapp_n_ax_spark_img true true
+      ret 3
+    end
+    if not uos_emit_app UAPP_AIENUX_IMAC_IMAGE uo_tid uapp_n_ax_imac_img true true
+      ret 3
+    end
+    if not uos_emit_app UAPP_AIENUX_SPEC_AUDIT uo_tid uapp_n_ax_spec_audit true true
+      ret 3
+    end
+    if not uos_emit_linux_core uo_tid eq uo_tid UC_TGT_A64LINUX
+      ret 3
+    end
+  end
+  if not uos_write_sums
+    uo_ws = write 2 uos_e_io 0 len uos_e_io
+    ret 2
+  end
+  ret 0
+end
+
+fn uos_run to int
+  if uos_prof_eq uos_p_list
+    if ne ud_redir_out 0
+      ret 2
+    end
+    ret uapp_write_all uos_catalog
+  end
+  uo_prof = uos_find_prof
+  if eq uo_prof UOS_PROF_NONE
+    uo_wp = write 2 uos_e_prof 0 len uos_e_prof
+    ret 2
+  end
+  if eq get uc_st 3 0
+    uo_wo = write 2 uos_e_out 0 len uos_e_out
+    ret 2
+  end
+  uo_disk = ne get uc_st 71 0
+  uo_req = get uc_st 0
+  put uos_sums_len 0 0
+  put uos_built 0 0
+  if or eq uo_prof UOS_PROF_SPARK_BM eq uo_prof UOS_PROF_SPARK_QEMU
+    if and ne uo_req UC_TGT_NONE and ne uo_req UC_TGT_A64LINUX ne uo_req UC_TGT_A64EFI
+      uo_wt = write 2 uos_e_tgt 0 len uos_e_tgt
+      ret 2
+    end
+    if eq uo_prof UOS_PROF_SPARK_BM
+      ret uos_run_spark_bm uo_disk
+    end
+    ret uos_run_spark_qemu uo_disk
+  end
+  if eq uo_prof UOS_PROF_X86_EFI
+    if and ne uo_req UC_TGT_NONE and ne uo_req UC_TGT_X86LINUX ne uo_req UC_TGT_X86EFI
+      uo_wt2 = write 2 uos_e_tgt 0 len uos_e_tgt
+      ret 2
+    end
+    ret uos_run_x86_efi uo_disk
+  end
+  if uo_disk
+    uo_wd = write 2 uos_e_disk 0 len uos_e_disk
+    ret 2
+  end
+  uo_ht = uo_req
+  if eq uo_ht UC_TGT_NONE
+    uo_ht = uapp_os_self_host_tgt
+  end
+  if and ne uo_ht UC_TGT_A64LINUX and ne uo_ht UC_TGT_X86LINUX ne uo_ht UC_TGT_A64MACOS
+    uo_wt3 = write 2 uos_e_tgt 0 len uos_e_tgt
+    ret 2
+  end
+  ret uos_run_host uo_ht
+end

@@ -1,0 +1,257 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note seed/omc/uni/uni_aegis_macos.om: Darwin arm64 (darwin-arm64) platform adapter for uni_aegis.om.
+note Uses native libfn/libcall against /usr/lib/libSystem.B.dylib (zero external scripts).
+note Composed conditionally by omc_compose.om under aegis-macos (after UA_SELF_ARCH const).
+
+global ua_mc_rg uchar 128
+global ua_mc_nm uchar 64
+global ua_mc_c0 uchar 4096
+global ua_mc_c1 uchar 1024
+global ua_mc_c2 uchar 1024
+global ua_mc_argv uchar 32
+global ua_mc_sz uchar 8
+global ua_mc_wst uchar 8
+global ua_mc_ent uchar 32
+global ua_mc_fns ulong 8
+
+text ua_ms_nsget "_NSGetExecutablePath"
+text ua_ms_chmod "chmod"
+text ua_ms_fork "fork"
+text ua_ms_dup2 "dup2"
+text ua_ms_execv "execv"
+text ua_ms_exit "_exit"
+text ua_ms_waitpid "waitpid"
+text ua_ms_opendir "opendir"
+text ua_ms_readdir "readdir"
+text ua_ms_closedir "closedir"
+text ua_ms_memcpy "memcpy"
+
+fn ua_plat_arch_id to ulong
+  ret UA_SELF_ARCH
+end
+
+fn ua_mc_rg_p64 u_o ulong u_v ulong to void
+  for u_i ulong 8
+    put ua_mc_rg add u_o u_i uchar and shr u_v mul u_i 8 255
+  end
+end
+
+fn ua_mc_av_p64 u_o ulong u_v ulong to void
+  for u_i ulong 8
+    put ua_mc_argv add u_o u_i uchar and shr u_v mul u_i 8 255
+  end
+end
+
+fn ua_mc_sym u_name view uchar * to ulong
+  u_n = len u_name
+  for u_i ulong u_n bound 63
+    put ua_mc_nm u_i get u_name u_i
+  end
+  put ua_mc_nm u_n 0
+  ua_mc_rg_p64 0 18446744073709551614
+  ua_mc_rg_p64 8 ulong libptr ua_mc_nm 0 64
+  ret ulong libcall ulong libfn 1 ua_mc_rg 0 128
+end
+
+fn ua_plat_self_exe to ulong
+  u_fn = ua_mc_sym ua_ms_nsget
+  if ne u_fn 0
+    put ua_mc_sz 0 255
+    put ua_mc_sz 1 15
+    put ua_mc_sz 2 0
+    put ua_mc_sz 3 0
+    ua_mc_rg_p64 0 ulong libptr ua_mc_c0 0 4096
+    ua_mc_rg_p64 8 ulong libptr ua_mc_sz 0 8
+    if eq libcall u_fn ua_mc_rg 0 128 0
+      u_n = ulong 0
+      while lt u_n 4095 bound 4096
+        u_c = get ua_mc_c0 u_n
+        if eq u_c 0
+          break
+        end
+        put ua_p_exe u_n u_c
+        u_n = add u_n 1
+      end
+      if gt u_n 0
+        ret u_n
+      end
+    end
+  end
+  u_n2 = argread 0 ua_p_exe 0 4095
+  if gt u_n2 0
+    ret ulong u_n2
+  end
+  ret 0
+end
+
+fn ua_plat_chmod u_mode int to long
+  u_l = get ua_p_len 0
+  if or eq u_l 0 ge u_l 4095
+    ret -22
+  end
+  for u_i ulong u_l bound 4095
+    put ua_mc_c0 u_i get ua_p_exe u_i
+  end
+  put ua_mc_c0 u_l 0
+  u_fn = ua_mc_sym ua_ms_chmod
+  if eq u_fn 0
+    ret -38
+  end
+  ua_mc_rg_p64 0 ulong libptr ua_mc_c0 0 4096
+  ua_mc_rg_p64 8 ulong u_mode
+  ret libcall u_fn ua_mc_rg 0 128
+end
+
+fn ua_mc_prep_run to bool
+  u_exel = get ua_p_len 0
+  if or eq u_exel 0 ge u_exel 4095
+    ret false
+  end
+  put ua_mc_fns 0 ua_mc_sym ua_ms_fork
+  put ua_mc_fns 1 ua_mc_sym ua_ms_dup2
+  put ua_mc_fns 2 ua_mc_sym ua_ms_execv
+  put ua_mc_fns 3 ua_mc_sym ua_ms_exit
+  put ua_mc_fns 4 ua_mc_sym ua_ms_waitpid
+  for u_k ulong 5
+    if eq get ua_mc_fns u_k 0
+      ret false
+    end
+  end
+  for u_i ulong u_exel bound 4095
+    put ua_mc_c0 u_i get ua_p_exe u_i
+  end
+  put ua_mc_c0 u_exel 0
+  u_a1l = get ua_p_len 1
+  for u_j ulong u_a1l bound 1023
+    put ua_mc_c1 u_j get ua_p_a1 u_j
+  end
+  put ua_mc_c1 u_a1l 0
+  u_a2l = get ua_p_len 2
+  for u_m ulong u_a2l bound 1023
+    put ua_mc_c2 u_m get ua_p_a2 u_m
+  end
+  put ua_mc_c2 u_a2l 0
+
+  ua_mc_av_p64 0 ulong libptr ua_mc_c0 0 4096
+  u_ai = ulong 8
+  if gt u_a1l 0
+    ua_mc_av_p64 u_ai ulong libptr ua_mc_c1 0 1024
+    u_ai = add u_ai 8
+  end
+  if gt u_a2l 0
+    ua_mc_av_p64 u_ai ulong libptr ua_mc_c2 0 1024
+    u_ai = add u_ai 8
+  end
+  ua_mc_av_p64 u_ai 0
+  ret true
+end
+
+fn ua_mc_child_dup u_fd long u_tgt ulong to void
+  if lt u_fd 0
+    ua_mc_rg_p64 0 126
+    u_z = libcall get ua_mc_fns 3 ua_mc_rg 0 128
+  end
+  if ne u_fd long u_tgt
+    ua_mc_rg_p64 0 ulong u_fd
+    ua_mc_rg_p64 8 u_tgt
+    u_d = libcall get ua_mc_fns 1 ua_mc_rg 0 128
+    u_c = fclose int u_fd
+  end
+end
+
+fn ua_mc_child_run to void
+  u_inl = get ua_p_len 3
+  if gt u_inl 0
+    ua_mc_child_dup fopen ua_p_in 0 u_inl 0 0 0
+  end
+  u_outl = get ua_p_len 4
+  if gt u_outl 0
+    ua_mc_child_dup fopen ua_p_out 0 u_outl 577 420 1
+  end
+  u_errl = get ua_p_len 5
+  if gt u_errl 0
+    ua_mc_child_dup fopen ua_p_err 0 u_errl 577 420 2
+  end
+  ua_mc_rg_p64 0 ulong libptr ua_mc_c0 0 4096
+  ua_mc_rg_p64 8 ulong libptr ua_mc_argv 0 32
+  u_er = libcall get ua_mc_fns 2 ua_mc_rg 0 128
+  ua_mc_rg_p64 0 127
+  u_z = libcall get ua_mc_fns 3 ua_mc_rg 0 128
+  exit 127
+end
+
+fn ua_plat_run to int
+  if not ua_mc_prep_run
+    ret 127
+  end
+  u_pid = libcall get ua_mc_fns 0 ua_mc_rg 0 128
+  if lt u_pid 0
+    ret 127
+  end
+  if eq u_pid 0
+    ua_mc_child_run
+  end
+  ua_mc_rg_p64 0 ulong u_pid
+  ua_mc_rg_p64 8 ulong libptr ua_mc_wst 0 8
+  ua_mc_rg_p64 16 0
+  if lt libcall get ua_mc_fns 4 ua_mc_rg 0 128 0
+    ret 127
+  end
+  u_st = or ulong get ua_mc_wst 0 shl ulong get ua_mc_wst 1 8
+  u_sig = and u_st 127
+  if ne u_sig 0
+    ret int add 128 u_sig
+  end
+  ret int and shr u_st 8 255
+end
+
+fn ua_plat_readdir to int
+  u_dl = get ua_p_len 6
+  if or eq u_dl 0 ge u_dl 4095
+    ret -1
+  end
+  put ua_mc_fns 0 ua_mc_sym ua_ms_opendir
+  put ua_mc_fns 1 ua_mc_sym ua_ms_readdir
+  put ua_mc_fns 2 ua_mc_sym ua_ms_closedir
+  put ua_mc_fns 3 ua_mc_sym ua_ms_memcpy
+  for u_k ulong 4
+    if eq get ua_mc_fns u_k 0
+      ret -1
+    end
+  end
+  for u_i ulong u_dl bound 4095
+    put ua_mc_c0 u_i get ua_dir_path u_i
+  end
+  put ua_mc_c0 u_dl 0
+  ua_mc_rg_p64 0 ulong libptr ua_mc_c0 0 4096
+  u_dp = ulong libcall get ua_mc_fns 0 ua_mc_rg 0 128
+  if eq u_dp 0
+    ret -1
+  end
+  u_go = true
+  while u_go bound 1000000
+    ua_mc_rg_p64 0 u_dp
+    u_ep = ulong libcall get ua_mc_fns 1 ua_mc_rg 0 128
+    if eq u_ep 0
+      u_go = false
+    else
+      ua_mc_rg_p64 0 ulong libptr ua_mc_ent 0 32
+      ua_mc_rg_p64 8 u_ep
+      ua_mc_rg_p64 16 24
+      u_m0 = libcall get ua_mc_fns 3 ua_mc_rg 0 128
+      u_nl = or ulong get ua_mc_ent 18 shl ulong get ua_mc_ent 19 8
+      u_dt = get ua_mc_ent 20
+      if and gt u_nl 0 le u_nl 1024
+        ua_mc_rg_p64 0 ulong libptr ua_fbuf 0 65536
+        ua_mc_rg_p64 8 add u_ep 21
+        ua_mc_rg_p64 16 u_nl
+        u_m1 = libcall get ua_mc_fns 3 ua_mc_rg 0 128
+        ua_dir_add u_nl u_dt
+      end
+    end
+  end
+  ua_mc_rg_p64 0 u_dp
+  u_cr = libcall get ua_mc_fns 2 ua_mc_rg 0 128
+  ret 0
+end

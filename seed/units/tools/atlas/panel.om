@@ -1,0 +1,1940 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton
+note Atlas fleet and job panel for Kestrel on Linux. No network listener.
+note The process table lives next to this pane. Only an SGR left click on
+note a displayed button can request SIGTERM. Revalidate ownership, start
+note tick and executable before signaling. Never retry or escalate.
+text smi "/usr/bin/nvidia-smi"
+text jobs "--query-compute-apps=pid,used_gpu_memory"
+text meters "--query-gpu=utilization.gpu,temperature.gpu,power.draw,clocks.current.sm"
+text csv "--format=csv,noheader,nounits"
+text proc "/proc/"
+text statname "/stat"
+text exename "/exe"
+text enter "[?1049h"
+text leave "[?1049l"
+text init "[?1000h"
+text sgr "[?1006h"
+text paste "[?2004h"
+text normal "[?2004l"
+text stopmouse "[?1000l"
+text stopsg "[?1006l"
+text clearall "[2J"
+text lineend "[K"
+text hide "[?25l"
+text show "[?25h"
+text reset "[0m"
+text aqua "[1;38;5;80m"
+text white "[1;97m"
+text faint "[38;5;246m"
+text red "[1;48;5;167;97m"
+text blue "[1;48;5;24;97m"
+text meterlabel "  GPU %      TEMP C     POWER W    CLOCK MHz"
+text sp "  "
+text countlabel "GPU JOBS    /    PID  +  MEMORY     [snapshot]"
+text evict " EVICT "
+text lock "  ---  "
+text mib " MiB"
+text refresh " Refresh "
+text prev " Prev "
+text next " Next "
+text page "  Page "
+text selected "  Other job   /   type PID + Enter"
+text cursor "  > "
+text hint "  Click EVICT to send TERM. Work may be lost."
+text help "  R refresh jobs    Backspace clear    Q close"
+text fail "  GPU query unavailable"
+text gone "  Unavailable or protected"
+text empty "  No compute processes reported"
+text blocked "  Job changed or protected. Refresh the list."
+text sent "  TERM sent to PID "
+text denied "  Could not send TERM"
+text note1 "  Rows stay fixed until you refresh."
+text bracket "["
+text home ";1H"
+text inactive "  Refresh to recheck"
+text shield "llama-server"
+text control "tern"
+text agent "omega"
+text ssh "sshd"
+text gateway "auto"
+text supervisor "spark-supervisor"
+text atcol "G"
+text pasteend "[201~"
+text dots "..."
+text lockmsg "  --- protected or exited"
+text sysnet "/sys/class/net/"
+text device "/device"
+text netfile "/proc/net/dev"
+text cpufile "/proc/loadavg"
+text pressure "/proc/pressure/io"
+text disk "/usr/bin/df"
+text root "/"
+text human "-h"
+text fields "--output=used,avail,pcent"
+text stty "/usr/bin/stty"
+text terminalsize "size"
+text widen "  Enlarge to 52 x 24, then refresh"
+text labelhost "  HOST    /    live"
+text labelcpu "  Load  1m  5m  15m     "
+text labeldisk "  Disk  used/free/%    "
+text labelio "  I/O stall  10s         "
+text labelin "  Network in   KiB/s     "
+text labelout "  Network out  KiB/s     "
+text ticklabel "  Uptime       seconds   "
+text unavailable "n/a"
+text selfexe "/proc/self/exe"
+text stopped "  Process ended or changed"
+text sep "  Check PID and name before evicting."
+text curl "/usr/bin/curl"
+text flags "-qfs"
+text timeout "--max-time"
+text seconds "3"
+text feed "http://127.0.0.1:18620/"
+text svc "/.local/bin/aien-supervise"
+text status "status"
+text hp "HOME=/"
+text cards "<h3><a href=\"/device/"
+text reading "<div class=\"mv\">"
+text badge "<span class=\"badge "
+text last "Last sample: "
+text peer "<tr><td><strong>"
+text mono "<td class=\"mono\">"
+text devname "DGX Spark"
+text statekey " state="
+text droidkey "droid-"
+text mind "mind4d-triage "
+text monitor "discovery-monitor "
+text active "running"
+text online "ONLINE"
+text navname " ATLAS  "
+text n1 " Fleet "
+text n2 " Droids "
+text n3 " Services "
+text n4 " Spark "
+text n5 " Back "
+text topcolor "[1;48;5;80;38;5;16m"
+text gold "[1;38;5;221m"
+text purple "[1;38;5;147m"
+text bg "[48;5;236m"
+text fullbar "[48;5;37m"
+text flabel "  SYSTEMS    /    Fleet Watch + mesh"
+text dlabel "  DROIDS     /    Supervisor"
+text slabel "  SERVICES   /    Supervisor"
+text detail "  DETAILS    /    at refresh"
+text machine "  DEVICE     /    Fleet Watch"
+text mesh "  MESH PEER  /    presence only"
+text noagent "  No utilization feed for this peer."
+text ferror "  No fleet feed. Spark is available locally."
+text derror "  No matching local supervisor records."
+text keys " F Fleet D Droids V Services S Spark R Reload Q Quit"
+text detailkeys "  B Back    R Refresh    Q Quit"
+text hosts "  Hosts "
+text robots "  Droids "
+text others "  Other "
+text flagcount " check"
+text inactivecount " on"
+text upcount " up"
+text seenrecords " ready"
+text unknown "?"
+text waiting "waiting "
+text halted "stopped "
+text running "running "
+text goodrun " healthy=1"
+text success " last=exit:0"
+text norun " last=-"
+text readybadge "ONLINE<"
+text notice "    Last result  "
+text checkrun "    Running without a healthy report"
+text loadname "    CPU / load  "
+text lastfield " last="
+text attention " ! "
+note Buckets are monitored hosts, droids and other supervised services.
+global totals ulong 3
+global flagsnow ulong 3
+global parked ulong 3
+global priority ulong 7
+text point "  Select a row for details."
+text right " > "
+text cpu "  CPU / load     "
+text ram "  Memory         "
+text drive "  Storage        "
+text temp "  Temp / uptime  "
+text stampname "  Sample         "
+text oskind "  System         "
+text seen "  Last seen      "
+text watch "  Data from Fleet Watch at refresh"
+text sysusage "  CPU     "
+text memusage "  RAM     "
+text gfxusage "  GPU     "
+text noecho "-echo"
+text noline "-icanon"
+text rawsave "-g"
+global ttymode uchar 4096
+global envpkt uchar 4096
+note Page kind, bytes, page, record count, selection, tty size, env size, GPU, UID offset.
+global viewstate ulong 9
+global lines ulong 7
+global kinds ulong 7
+global data uchar *
+global cpulast ulong 2
+text cstat "/proc/stat"
+text mstat "/proc/meminfo"
+text mfree "MemAvailable:"
+global traffic ulong 3
+global b uchar 1
+global digits uchar 20
+global packet uchar 65536
+global pf uchar 8
+global ws uchar 4
+global outbuf uchar 4096
+global pathbuf uchar 64
+global info uchar 4096
+global meta uchar 128
+global exe uchar 4096
+note Six GPU rows on each page and one pinned job below.
+global ids ulong 7
+global ticks ulong 7
+global names uchar 28672
+global sizes ulong 7
+global ui ulong 9
+
+fn emitstr s view uchar * to void
+r = write 1 s 0 len s
+if ne r long len s
+exit 79
+end
+end
+fn ch v ulong to void
+put b 0 uchar v
+emitstr b
+end
+fn esc s view uchar * to void
+ch 27
+emitstr s
+end
+fn dec v ulong to ulong
+k = ulong 20
+while gt k 0 bound 20
+k = sub k 1
+put digits k uchar add 48 rem v 10
+v = div v 10
+if eq v 0
+break
+end
+end
+ret k
+end
+fn num v ulong to void
+k = dec v
+r = write 1 digits k sub 20 k
+end
+fn row y ulong to void
+esc bracket
+num y
+emitstr home
+esc reset
+esc lineend
+end
+
+fn arg pos ulong s view uchar * to ulong
+put packet pos uchar len s
+put packet add pos 1 0
+pos = add pos 2
+for i ulong len s bound 256
+put packet pos get s i
+pos = add pos 1
+end
+ret pos
+end
+fn word a view uchar * pos ulong to ulong
+v = ulong 0
+for i ulong 4
+v = or v shl ulong get a add pos i mul i 8
+end
+ret v
+end
+fn matchat a view uchar * n ulong p ulong t view uchar * to bool
+if gt add p len t n
+ret false
+end
+for j ulong len t bound 4096
+if ne get a add p j get t j
+ret false
+end
+end
+ret true
+end
+
+fn supervisorargs to ulong
+for i ulong ulong envcnt bound 2097152
+size = envread i envpkt 4 sub len envpkt 4
+if lt size 6
+continue
+end
+if not matchat envpkt add 4 ulong size 4 hp
+continue
+end
+put envpkt 0 1
+put envpkt 2 uchar and ulong size 255
+put envpkt 3 uchar shr ulong size 8
+put viewstate 6 add 4 ulong size
+n = sub ulong size 5
+put packet 0 2
+put packet 2 uchar and add n len svc 255
+put packet 3 uchar shr add n len svc 8
+for j ulong n bound 4096
+put packet add j 4 get envpkt add j 9
+end
+for k ulong len svc
+put packet add add 4 n k get svc k
+end
+ret arg add 4 add n len svc status
+end
+ret 0
+end
+
+fn readfeed fd int to ulong
+used = ulong 0
+for i ulong 2147483647
+if eq used len data
+rc = enlarge data add mul used 2 16384
+if lt rc 0
+ret 0
+end
+end
+got = read fd data used sub len data used
+if lt got 0
+ret 0
+end
+if eq got 0
+ret add used 1
+end
+used = add used ulong got
+end
+ret 0
+end
+
+fn measure fd int to ulong
+if or eq get ui 8 4 eq get ui 8 5
+ret readfeed fd
+end
+n = ulong 0
+note Only the current page is retained. Each complete line is consumed once.
+for pass ulong 4194305
+nr = read fd outbuf n sub len outbuf n
+if le nr 0
+break
+end
+n = add n ulong nr
+if eq get ui 8 1
+n = drain n
+end
+if eq n len outbuf
+ret 0
+end
+end
+ret add n 1
+end
+
+fn query q view uchar * to ulong
+put packet 0 3
+size = arg arg arg 2 smi q csv
+if eq get ui 8 2
+put packet 0 4
+size = arg arg arg arg 2 disk human fields root
+end
+if eq get ui 8 3
+put packet 0 2
+size = arg arg 2 stty terminalsize
+end
+mode = get ui 8
+if eq mode 4
+put packet 0 5
+size = arg arg arg arg arg 2 curl flags timeout seconds feed
+end
+if eq mode 5
+size = supervisorargs
+if eq size 0
+ret 0
+end
+end
+if eq mode 6
+put packet 0 2
+size = arg arg 2 stty rawsave
+end
+if eq mode 7
+put packet 0 3
+size = arg arg arg 2 stty noecho noline
+end
+if eq mode 8
+put packet 0 2
+size = arg 2 stty
+z = get viewstate 5
+put packet size uchar and z 255
+put packet add size 1 uchar shr z 8
+size = add size 2
+for k ulong z bound 4096
+put packet add size k get ttymode k
+end
+size = add size z
+end
+if ne pipefds pf 0 8 524288 0
+ret 0
+end
+rd = int word pf 0
+wr = int word pf 4
+kid = fork
+if eq kid 0
+if lt dupfd wr 1 0 0
+exit 77
+end
+if eq mode 5
+rc = execenv packet 0 size envpkt 0 get viewstate 6
+exit 78
+end
+rc = execprog packet 0 size
+exit 78
+end
+r = fclose wr
+if lt kid 0
+r = fclose rd
+ret 0
+end
+n = measure rd
+r = fclose rd
+if ne waitpid int kid ws 0 4 0 kid
+ret 0
+end
+if ne word ws 0 0
+ret 0
+end
+ret n
+end
+
+fn number a view uchar * p ulong n ulong to ulong
+v = ulong 0
+while lt p n bound 4096
+c = ulong get a p
+if or lt c 48 gt c 57
+break
+end
+if gt v 1000000000000000000
+ret 0
+end
+v = add mul v 10 sub c 48
+p = add p 1
+end
+ret v
+end
+
+fn path pid ulong tail view uchar * to ulong
+for i ulong len proc
+put pathbuf i get proc i
+end
+pos = len proc
+k = dec pid
+while lt k 20 bound 20
+put pathbuf pos get digits k
+pos = add pos 1
+k = add k 1
+end
+for j ulong len tail bound 8
+put pathbuf pos get tail j
+pos = add pos 1
+end
+ret pos
+end
+
+fn same a view uchar * p ulong n ulong to bool
+if ne len a sub n p
+ret false
+end
+for i ulong len a bound 4096
+if ne get exe add p i get a i
+ret false
+end
+end
+ret true
+end
+
+fn identify pid ulong slot ulong verify bool to ulong
+if or le pid 1 gt pid 4194304
+ret 0
+end
+if or eq pid ulong getpid eq pid ulong getppid
+ret 0
+end
+if or eq geteuid 0 ne geteuid getuid
+ret 0
+end
+n = path pid statname
+fd = int fopen pathbuf 0 n 0 0
+if lt fd 0
+ret 0
+end
+st = fstat fd meta 0 128
+nr = read fd info 0 len info
+rc = fclose fd
+if or ne st 0 ne word meta get viewstate 8 ulong geteuid
+ret 0
+end
+if or le nr 0 ge nr long len info
+ret 0
+end
+limit = ulong nr
+if ne number info 0 limit pid
+ret 0
+end
+note stat gocol 2 can include spaces and right parentheses.
+p = limit
+while gt p 0 bound 4096
+p = sub p 1
+if eq get info p 41
+break
+end
+end
+if eq p 0
+ret 0
+end
+p = add p 2
+column = ulong 3
+while lt p limit bound 4096
+if eq column 22
+break
+end
+if eq get info p 32
+column = add column 1
+end
+p = add p 1
+end
+tick = number info p limit
+if eq tick 0
+ret 0
+end
+if verify
+if ne tick get ticks slot
+ret 0
+end
+end
+sn = readlnk pathbuf 0 path pid exename exe 0 len exe
+if or le sn 0 ge sn long len exe
+ret 0
+end
+size = ulong sn
+off = mul slot len exe
+if verify
+if ne size get sizes slot
+ret 0
+end
+for j ulong size bound 4096
+if ne get names add off j get exe j
+ret 0
+end
+end
+else
+put sizes slot size
+for j ulong size bound 4096
+put names add off j get exe j
+end
+end
+k = size
+while gt k 0 bound 4096
+if eq get exe sub k 1 47
+break
+end
+k = sub k 1
+end
+if or same shield k size same control k size
+ret 0
+end
+if or same gateway k size same supervisor k size
+ret 0
+end
+if or same agent k size same ssh k size
+ret 0
+end
+ret tick
+end
+
+fn job idx ulong pid ulong mem ulong to void
+put ids idx pid
+put sizes idx 0
+tick = identify pid idx false
+put ticks idx tick
+row add 8 idx
+emitstr sp
+if gt tick 0
+esc red
+emitstr evict
+else
+esc faint
+emitstr lock
+end
+esc reset
+emitstr sp
+num pid
+emitstr sp
+if lt idx 6
+num mem
+emitstr mib
+emitstr sp
+end
+size = get sizes idx
+if eq size 0
+emitstr gone
+ret
+end
+off = mul idx len exe
+k = size
+while gt k 0 bound 4096
+if eq get names add off sub k 1 47
+break
+end
+k = sub k 1
+end
+for i ulong 20
+if ge k size
+break
+end
+c = ulong get names add off k
+if or lt c 32 gt c 126
+c = 63
+end
+ch c
+k = add k 1
+end
+if lt k size
+emitstr dots
+end
+end
+
+fn drain n ulong to ulong
+p = ulong 0
+for i ulong n bound 4096
+if eq get outbuf i 10
+pid = number outbuf p i
+if gt pid 0
+count = get ui 1
+base = mul get ui 0 6
+if and ge count base lt count add base 6
+while lt p i bound 4096
+if eq get outbuf p 44
+break
+end
+p = add p 1
+end
+job sub count base pid number outbuf add p 2 i
+end
+put ui 1 add count 1
+end
+p = add i 1
+end
+end
+left = sub n p
+for j ulong left bound 4096
+put outbuf j get outbuf add j p
+end
+ret left
+end
+
+
+fn basic name view uchar * to ulong
+fd = int fopen name 0 len name 0 0
+if lt fd 0
+ret 0
+end
+n = read fd info 0 len info
+r = fclose fd
+if or le n 0 eq n long len info
+ret 0
+end
+ret ulong n
+end
+fn net to void
+n = basic netfile
+rx = ulong 0
+tx = ulong 0
+count = ulong 0
+start = ulong 0
+for i ulong n bound 4096
+if eq get info i 10
+start = add i 1
+end
+if eq get info i 58
+p = start
+while lt p i bound 4096
+if ne get info p 32
+break
+end
+p = add p 1
+end
+if gt sub i p 15
+continue
+end
+for k ulong len sysnet
+put pathbuf k get sysnet k
+end
+j = len sysnet
+while lt p i bound 16
+put pathbuf j get info p
+j = add j 1
+p = add p 1
+end
+for k ulong len device
+put pathbuf j get device k
+j = add j 1
+end
+if ne stat pathbuf 0 j meta 0 128 0
+continue
+end
+p = add i 1
+for k ulong 9
+while lt p n bound 4096
+if ne get info p 32
+break
+end
+p = add p 1
+end
+if eq k 0
+rx = add rx number info p n
+end
+if eq k 8
+tx = add tx number info p n
+count = add count 1
+end
+while lt p n bound 4096
+if le get info p 32
+break
+end
+p = add p 1
+end
+end
+end
+end
+now = ulong monons
+before = get traffic 2
+ms = div sub now before 1000000
+for i ulong 2
+row add 31 i
+v = rx
+if eq i 0
+emitstr labelin
+else
+emitstr labelout
+v = tx
+end
+old = get traffic i
+if or or eq count 0 eq before 0 or eq ms 0 lt v old
+emitstr unavailable
+else
+num div mul div sub v old 1024 1000 ms
+end
+put traffic i v
+end
+put traffic 2 now
+if eq count 0
+put traffic 2 0
+end
+end
+
+fn hoststats to void
+row 26
+esc aqua
+emitstr labelhost
+row 28
+emitstr labelcpu
+n = basic cpufile
+count = ulong 0
+for j ulong n bound 4096
+c = ulong get info j
+if eq c 32
+count = add count 1
+end
+if or eq count 3 gt j 24
+break
+end
+ch c
+end
+row 29
+emitstr labeldisk
+put ui 8 2
+l = query root
+put ui 8 0
+if le l 1
+emitstr unavailable
+else
+printable = false
+for i ulong sub l 1 bound 4096
+c = ulong get outbuf i
+if eq c 10
+if printable
+break
+end
+printable = true
+else
+if and printable and ge c 32 lt c 127
+ch c
+end
+end
+end
+end
+row 30
+emitstr labelio
+n = basic pressure
+if gt n 11
+k = ulong 11
+while lt k n bound 4096
+c = ulong get info k
+if eq c 32
+break
+end
+ch c
+k = add k 1
+end
+ch 37
+else
+emitstr unavailable
+end
+net
+row 33
+emitstr ticklabel
+num div ulong monons 1000000000
+end
+
+fn room to ulong
+put ui 8 3
+n = query terminalsize
+put ui 8 0
+if le n 1
+ret 0
+end
+nr = number outbuf 0 sub n 1
+for i ulong sub n 1 bound 4096
+if eq get outbuf i 32
+if ge number outbuf add i 1 sub n 1 52
+ret nr
+end
+break
+end
+end
+ret 0
+end
+
+fn gocol x ulong to void
+esc bracket
+num x
+emitstr atcol
+end
+
+fn tab s view uchar * id ulong to void
+esc blue
+if eq get viewstate 0 id
+esc topcolor
+end
+emitstr s
+esc reset
+ch 32
+end
+fn navbar to void
+row 1
+esc aqua
+emitstr navname
+tab n1 1
+tab n2 2
+tab n3 3
+tab n4 0
+if ne get viewstate 4 0
+tab n5 9
+end
+end
+
+fn findin a view uchar * size ulong pos ulong term view uchar * to ulong
+while lt pos size bound 2147483647
+if matchat a size pos term
+ret add pos len term
+end
+pos = add pos 1
+end
+ret size
+end
+fn datamatch n ulong p ulong t view uchar * to bool
+if gt add p len t n
+ret false
+end
+for j ulong len t bound 4096
+if ne get data add p j get t j
+ret false
+end
+end
+ret true
+end
+
+fn search pos ulong term view uchar * to ulong
+n = get viewstate 1
+while lt pos n bound 2147483647
+if datamatch n pos term
+ret add pos len term
+end
+pos = add pos 1
+end
+ret n
+end
+fn scanuntil pos ulong term ulong to ulong
+n = get viewstate 1
+while lt pos n bound 2147483647
+if eq ulong get data pos term
+ret pos
+end
+pos = add pos 1
+end
+ret n
+end
+fn showdata pos ulong term ulong width ulong to void
+n = get viewstate 1
+if ge pos n
+emitstr unavailable
+ret
+end
+for i ulong width bound 52
+if ge pos n
+break
+end
+c = ulong get data pos
+if or eq c term or eq c 10 eq c 60
+break
+end
+if or lt c 32 gt c 126
+c = 63
+end
+ch c
+pos = add pos 1
+end
+end
+fn bar pct ulong to void
+esc fullbar
+for i ulong 20
+if or gt pct 100 ge mul i 5 pct
+esc bg
+end
+ch 32
+end
+esc reset
+emitstr sp
+if gt pct 100
+emitstr unavailable
+else
+num pct
+ch 37
+end
+end
+fn overview to void
+row 2
+for group ulong 3
+esc faint
+if eq group 0
+emitstr hosts
+end
+if eq group 1
+emitstr robots
+end
+if eq group 2
+emitstr others
+end
+if eq get totals group 0
+esc gold
+emitstr unknown
+continue
+end
+if gt get flagsnow group 0
+esc gold
+num get flagsnow group
+emitstr flagcount
+continue
+end
+if gt get parked group 0
+num sub get totals group get parked group
+ch 47
+num get totals group
+emitstr inactivecount
+continue
+end
+esc aqua
+num get totals group
+if eq group 0
+emitstr upcount
+else
+emitstr seenrecords
+end
+end
+esc reset
+end
+fn rendercard p ulong kind ulong idx ulong to void
+row add 5 mul idx 2
+if eq get priority idx 0
+esc gold
+emitstr attention
+else
+esc purple
+emitstr right
+end
+esc white
+if lt kind 3
+showdata p 60 26
+else
+showdata p 32 26
+end
+gocol 31
+v = search p statekey
+if lt kind 3
+v = add 1 scanuntil search p badge 62
+end
+esc faint
+size = get viewstate 1
+if eq get priority idx 0
+esc gold
+else
+if or datamatch size v active datamatch size v online
+esc aqua
+end
+end
+showdata v 32 15
+if eq get priority idx 0
+row add 6 mul idx 2
+esc gold
+if eq kind 1
+emitstr loadname
+showdata search p reading 60 28
+end
+if eq kind 3
+e = scanuntil p 10
+if datamatch e v running
+emitstr checkrun
+ret
+end
+emitstr notice
+x = search p lastfield
+if lt x e
+showdata x 32 26
+else
+emitstr unavailable
+end
+end
+ret
+end
+if eq kind 1
+row add 6 mul idx 2
+esc faint
+emitstr sp
+emitstr sysusage
+showdata search p reading 60 28
+end
+end
+fn addcard p ulong kind ulong rank ulong to void
+base = mul get viewstate 2 7
+j = get viewstate 3
+if and ge j base lt j add base 7
+idx = sub j base
+put lines idx p
+put kinds idx kind
+put priority idx rank
+rendercard p kind idx
+end
+put viewstate 3 add j 1
+end
+fn tally group ulong rank ulong to void
+put totals group add 1 get totals group
+if eq rank 0
+put flagsnow group add 1 get flagsnow group
+end
+if eq rank 2
+put parked group add 1 get parked group
+end
+end
+fn resetgroup group ulong to void
+put totals group 0
+put flagsnow group 0
+put parked group 0
+end
+note Pass 3 counts without drawing. Other passes are stable within each rank.
+fn machines pass ulong to void
+n = get viewstate 1
+p = ulong 0
+while lt p n bound 2147483647
+p = search p cards
+if ge p n
+break
+end
+p = add 1 scanuntil p 62
+if ge p n
+break
+end
+stop = search p last
+nextcard = search p cards
+if lt nextcard stop
+stop = sub nextcard len cards
+end
+v = add 1 scanuntil search p badge 62
+rank = ulong 0
+if datamatch stop v readybadge
+rank = 1
+end
+if eq pass 3
+tally 0 rank
+end
+if eq pass rank
+addcard p 1 rank
+end
+if eq nextcard n
+break
+end
+p = sub nextcard len cards
+end
+if ne pass 1
+ret
+end
+p = ulong 0
+while lt p n bound 2147483647
+p = search p peer
+if ge p n
+break
+end
+addcard p 2 1
+end
+end
+fn containsfield p ulong e ulong term view uchar * to bool
+while lt p e bound 2147483647
+if datamatch e p term
+nextpos = add p len term
+if eq nextpos e
+ret true
+end
+if eq get data nextpos 32
+ret true
+end
+end
+p = add p 1
+end
+ret false
+end
+fn servicerank p ulong e ulong to ulong
+if datamatch e p halted
+ret 2
+end
+if datamatch e p running
+if containsfield p e goodrun
+ret 1
+end
+end
+if datamatch e p waiting
+if or containsfield p e success containsfield p e norun
+ret 1
+end
+end
+ret 0
+end
+fn services pass ulong to void
+p = ulong 0
+n = get viewstate 1
+while lt p n bound 2147483647
+e = scanuntil p 10
+f = add 1 scanuntil p 32
+if lt f e
+if datamatch e sub f 1 statekey
+yes = or datamatch e p droidkey datamatch e p mind
+group = ulong 2
+if or yes datamatch e p monitor
+group = 1
+end
+rank = servicerank add sub f 1 len statekey e
+if eq pass 3
+tally group rank
+end
+if and eq rank pass or eq group 1 eq get viewstate 0 3
+addcard p 3 rank
+end
+end
+end
+p = add e 1
+end
+end
+fn readgroup mode ulong to void
+put ui 8 mode
+size = query root
+put ui 8 0
+put viewstate 1 0
+if gt size 0
+put viewstate 1 sub size 1
+end
+if eq mode 4
+resetgroup 0
+machines 3
+else
+resetgroup 1
+resetgroup 2
+services 3
+end
+end
+fn snapshot to void
+note Leave the visible tab's source in data for paging and drill-down.
+if eq get viewstate 0 1
+readgroup 5
+readgroup 4
+else
+readgroup 4
+readgroup 5
+end
+end
+fn dashboard fetch bool to void
+esc clearall
+navbar
+row 3
+esc aqua
+mode = get viewstate 0
+if eq mode 1
+emitstr flabel
+else
+if eq mode 2
+emitstr dlabel
+else
+emitstr slabel
+end
+end
+if fetch
+snapshot
+end
+overview
+put viewstate 3 0
+for i ulong 7
+put kinds i 0
+end
+if eq mode 1
+machines 0
+machines 1
+else
+services 0
+services 1
+services 2
+end
+row 19
+if eq get viewstate 3 0
+esc gold
+if eq mode 1
+emitstr ferror
+else
+emitstr derror
+end
+else
+esc faint
+emitstr point
+end
+row 21
+emitstr sp
+esc blue
+emitstr refresh
+esc reset
+emitstr sp
+esc blue
+emitstr prev
+esc reset
+emitstr sp
+esc blue
+emitstr next
+esc reset
+emitstr page
+num add get viewstate 2 1
+ch 47
+if eq get viewstate 3 0
+num 1
+else
+num div add 6 get viewstate 3 7
+end
+row 23
+esc faint
+emitstr keys
+end
+
+fn datapct p ulong to ulong
+v = ulong 0
+for i ulong 3
+if ge p get viewstate 1
+ret 101
+end
+c = ulong get data p
+if or lt c 48 gt c 57
+if eq i 0
+ret 101
+end
+break
+end
+v = add mul v 10 sub c 48
+p = add p 1
+end
+ret v
+end
+fn deviceinfo p ulong to void
+row 7
+emitstr cpu
+v = search p reading
+showdata v 60 32
+row 8
+gocol 18
+bar datapct v
+row 10
+emitstr ram
+v = search v reading
+showdata v 60 32
+row 11
+gocol 18
+bar datapct v
+row 13
+emitstr drive
+v = search v reading
+showdata v 60 32
+row 14
+gocol 18
+bar datapct v
+row 16
+emitstr temp
+v = search v reading
+showdata v 60 32
+row 18
+emitstr stampname
+showdata search v last 38 15
+row 20
+esc faint
+emitstr watch
+end
+fn details idx ulong to void
+kind = get kinds idx
+if eq kind 0
+ret
+end
+p = get lines idx
+put viewstate 4 add idx 1
+esc clearall
+navbar
+overview
+row 3
+esc purple
+if eq kind 1
+emitstr machine
+end
+if eq kind 2
+emitstr mesh
+end
+if eq kind 3
+emitstr detail
+end
+row 5
+esc white
+emitstr sp
+if eq kind 3
+showdata p 32 46
+end
+if lt kind 3
+showdata p 60 46
+end
+if eq kind 1
+deviceinfo p
+end
+if eq kind 2
+row 8
+emitstr oskind
+v = search p mono
+showdata v 60 30
+row 10
+emitstr seen
+showdata search v mono 60 32
+row 14
+esc faint
+emitstr noagent
+end
+if eq kind 3
+e = scanuntil p 10
+for i ulong 10
+p = add 1 scanuntil p 32
+if ge p e
+break
+end
+row add 7 i
+esc aqua
+emitstr sp
+showdata p 32 46
+end
+end
+row 23
+esc faint
+emitstr detailkeys
+end
+fn switchto mode ulong to void
+put viewstate 0 mode
+put viewstate 2 0
+put viewstate 4 0
+put ui 3 0
+if eq mode 0
+snapshot
+refreshjobs
+meter
+else
+dashboard true
+end
+end
+fn switchclick x ulong y ulong to void
+mode = get viewstate 0
+if eq y 1
+if and ge x 9 le x 15
+switchto 1
+end
+if and ge x 17 le x 24
+switchto 2
+end
+if and ge x 26 le x 35
+switchto 3
+end
+if and ge x 37 le x 43
+switchto 0
+end
+if and and ge x 45 le x 50 ne get viewstate 4 0
+put viewstate 4 0
+dashboard false
+end
+ret
+end
+if ne get viewstate 4 0
+ret
+end
+if and ge y 5 le y 18
+idx = div sub y 5 2
+if and eq get kinds idx 1 datamatch get viewstate 1 get lines idx devname
+switchto 0
+else
+details idx
+end
+ret
+end
+if eq y 21
+if and ge x 3 le x 11
+switchto mode
+end
+pg = get viewstate 2
+if and and ge x 14 le x 19 gt pg 0
+put viewstate 2 sub pg 1
+dashboard false
+end
+if and and ge x 22 le x 27 lt mul add pg 1 7 get viewstate 3
+put viewstate 2 add pg 1
+dashboard false
+end
+end
+end
+fn skipspace p ulong n ulong to ulong
+while lt p n bound 4096
+if ne get info p 32
+break
+end
+p = add p 1
+end
+ret p
+end
+fn cpupercent to ulong
+n = basic cstat
+if lt n 8
+ret 101
+end
+p = ulong 3
+total = ulong 0
+idle = ulong 0
+for j ulong 8
+p = skipspace p n
+v = number info p n
+total = add total v
+if or eq j 3 eq j 4
+idle = add idle v
+end
+while lt p n bound 4096
+if le get info p 32
+break
+end
+p = add p 1
+end
+end
+t = get cpulast 0
+a = get cpulast 1
+put cpulast 0 total
+put cpulast 1 idle
+if or eq t 0 le total t
+ret 101
+end
+ret sub 100 div mul sub idle a 100 sub total t
+end
+fn memorypercent to ulong
+n = basic mstat
+p = findin info n 0 mfree
+if ge p n
+ret 101
+end
+total = number info skipspace 9 n n
+avail = number info skipspace p n n
+if or eq total 0 gt avail total
+ret 101
+end
+ret sub 100 div mul avail 100 total
+end
+fn usage to void
+row 35
+emitstr sysusage
+bar cpupercent
+row 36
+emitstr memusage
+bar memorypercent
+row 37
+emitstr gfxusage
+bar get viewstate 7
+end
+
+fn setupterm to bool
+put ui 8 6
+size = query root
+if le size 2
+ret false
+end
+put viewstate 5 sub size 2
+for i ulong sub size 2 bound 4096
+put ttymode i get outbuf i
+end
+put ui 8 7
+ok = query root
+put ui 8 0
+ret ne ok 0
+end
+fn header to void
+esc clearall
+navbar
+overview
+row 3
+esc faint
+emitstr meterlabel
+row 6
+esc white
+emitstr sp
+emitstr countlabel
+row 15
+esc faint
+emitstr lockmsg
+row 16
+esc blue
+emitstr sp
+emitstr refresh
+esc reset
+emitstr sp
+esc blue
+emitstr prev
+esc reset
+emitstr sp
+esc blue
+emitstr next
+esc reset
+emitstr page
+num add get ui 0 1
+row 18
+emitstr selected
+row 20
+esc faint
+emitstr sep
+row 21
+esc faint
+emitstr hint
+row 22
+emitstr help
+row 24
+esc aqua
+emitstr note1
+end
+
+fn refreshjobs to void
+header
+put ui 1 0
+put ui 2 0
+put ui 3 0
+for j ulong 7
+put ticks j 0
+end
+put ui 8 1
+r = query jobs
+put ui 8 0
+if ne r 1
+for j ulong 6
+put ticks j 0
+row add 8 j
+end
+row 8
+emitstr fail
+else
+if le get ui 1 mul get ui 0 6
+row 8
+emitstr empty
+end
+end
+end
+
+fn meter to void
+n = query meters
+put viewstate 7 101
+if gt n 1
+put viewstate 7 number outbuf 0 sub n 1
+end
+row 4
+esc white
+if lt n 2
+emitstr fail
+ret
+end
+emitstr sp
+col = ulong 3
+for j ulong sub n 1 bound 4096
+c = ulong get outbuf j
+if eq c 10
+break
+end
+if eq c 44
+col = add col 11
+esc bracket
+num col
+emitstr atcol
+else
+if and ge c 32 le c 126
+ch c
+end
+end
+end
+end
+
+fn click x ulong y ulong to void
+if lt get ui 5 24
+ret
+end
+if or eq y 1 ne get viewstate 0 0
+switchclick x y
+ret
+end
+if eq y 16
+if and ge x 3 le x 11
+snapshot
+refreshjobs
+end
+if and ge x 14 le x 19
+if gt get ui 0 0
+put ui 0 sub get ui 0 1
+refreshjobs
+end
+end
+if and ge x 22 le x 27
+if gt get ui 1 mul add get ui 0 1 6
+put ui 0 add get ui 0 1
+refreshjobs
+end
+end
+ret
+end
+if or lt x 3 gt x 9
+ret
+end
+if or lt y 8 gt y 14
+ret
+end
+idx = sub y 8
+if eq get ticks idx 0
+ret
+end
+pid = get ids idx
+if ne room get ui 5
+row 1
+emitstr widen
+ret
+end
+stamp = identify pid idx true
+put ticks idx 0
+result = long -1
+if gt stamp 0
+result = killpid int pid 15
+end
+row y
+emitstr inactive
+row 24
+if eq stamp 0
+emitstr blocked
+else
+if eq result 0
+esc aqua
+emitstr sent
+num pid
+else
+emitstr denied
+end
+end
+end
+
+fn bytein to ulong
+if le waitio 0 1 200000000 0
+ret 0
+end
+if ne read 0 b 0 1 1
+ret 0
+end
+ret ulong get b 0
+end
+fn coord term ulong to ulong
+v = ulong 0
+for i ulong 7
+c = bytein
+if eq c term
+ret v
+end
+if or lt c 48 gt c 57
+ret 0
+end
+v = add mul v 10 sub c 48
+end
+ret 0
+end
+fn mouse to void
+press = get ui 3
+put ui 3 0
+if ne bytein 91
+ret
+end
+kind = bytein
+if eq kind 50
+if ne bytein 48
+ret
+end
+if ne bytein 48
+ret
+end
+if ne bytein 126
+ret
+end
+put ui 6 1
+ret
+end
+if ne kind 60
+ret
+end
+if ne bytein 48
+ret
+end
+if ne bytein 59
+ret
+end
+x = coord 59
+if eq x 0
+ret
+end
+y = ulong 0
+for i ulong 7
+c = bytein
+if eq c 77
+put ui 3 add mul y 10000000 x
+ret
+end
+if eq c 109
+if eq press add mul y 10000000 x
+click x y
+end
+ret
+end
+if or lt c 48 gt c 57
+ret
+end
+y = add mul y 10 sub c 48
+end
+end
+
+fn keypress c ulong to void
+if lt get ui 5 24
+ret
+end
+if eq c 27
+mouse
+ret
+end
+put ui 3 0
+if or eq c 82 eq c 114
+switchto get viewstate 0
+ret
+end
+if or eq c 70 eq c 102
+switchto 1
+ret
+end
+if or eq c 68 eq c 100
+switchto 2
+ret
+end
+if or eq c 86 eq c 118
+switchto 3
+ret
+end
+if and ne get viewstate 4 0 or eq c 66 eq c 98
+put viewstate 4 0
+dashboard false
+ret
+end
+if or eq c 83 eq c 115
+switchto 0
+ret
+end
+if ne get viewstate 0 0
+ret
+end
+if or eq c 10 eq c 13
+if gt get ui 2 0
+job 6 get ui 2 0
+end
+put ui 2 0
+else
+if or eq c 8 eq c 127
+put ui 2 0
+put ticks 6 0
+row 14
+else
+if and ge c 48 le c 57
+v = add mul get ui 2 10 sub c 48
+if gt v 4194304
+v = 4194305
+end
+put ui 2 v
+put ticks 6 0
+row 14
+end
+end
+end
+row 19
+emitstr cursor
+if gt get ui 2 0
+num get ui 2
+end
+end
+
+fn main to int
+if or eq geteuid 0 ne getuid geteuid
+ret 77
+end
+note Linux stat.st_uid depends on the ABI. Unknown executable formats fail closed.
+fd = int fopen selfexe 0 len selfexe 0 0
+if lt fd 0
+ret 77
+end
+n = read fd info 0 20
+rc = fclose fd
+if ne n 20
+ret 77
+end
+if eq get info 18 183
+put viewstate 8 24
+else
+if ne get info 18 62
+ret 77
+end
+put viewstate 8 28
+end
+if not setupterm
+ret 64
+end
+put viewstate 0 1
+esc enter
+esc init
+esc paste
+esc sgr
+esc hide
+nextread = long 0
+note wait for input or an instrument sample. No background daemon.
+for cycle ulong 9223372036854775807
+
+if ge monons nextread
+height = room
+if lt height 24
+esc clearall
+row 1
+emitstr widen
+for h ulong 7
+put ticks h 0
+end
+put ui 5 0
+else
+if ne height get ui 5
+put ui 5 height
+switchto get viewstate 0
+end
+if eq get viewstate 0 0
+meter
+for j ulong 7
+if gt get ticks j 0
+if eq identify get ids j j true 0
+put ticks j 0
+row add 8 j
+emitstr stopped
+end
+end
+end
+if ge height 33
+hoststats
+end
+if ge height 37
+usage
+end
+end
+end
+nextread = add monons 2000000000
+end
+delay = sub nextread monons
+if le delay 0
+continue
+end
+r = waitio 0 1 delay
+if lt r 0
+break
+end
+if gt r 0
+if ne read 0 b 0 1 1
+break
+end
+c = ulong get b 0
+if gt get ui 6 0
+p = get ui 7
+if eq c 27
+put ui 7 1
+else
+if gt p 0
+if eq c ulong get pasteend sub p 1
+if eq p len pasteend
+put ui 6 0
+put ui 7 0
+else
+put ui 7 add p 1
+end
+else
+put ui 7 0
+end
+end
+end
+continue
+end
+if or eq c 113 eq c 81
+break
+end
+keypress c
+end
+end
+esc reset
+esc show
+esc normal
+esc stopsg
+esc stopmouse
+esc leave
+put ui 8 8
+z = query root
+ret 0
+end
