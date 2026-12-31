@@ -8,6 +8,7 @@
 # Settings: LANGS="go rust ts cpp python blood"  ROUNDS=5  SECONDS_EACH=0.4  SERVER_CPUS=0  LOAD_CPUS=1-3
 #           WORK=dir (kept if you set it)  OUT=dir for results  OMC=path/to/omc  RACE=0 (checks only)
 # A language whose tools are missing or whose build fails is NOT_RUN, with its log. Needs Linux, git, gcc, python3.
+# The race needs a private network: unshare or bwrap. Without one it is NOT_RUN, exit 75.
 # The builds download each language's packages (Go, crates.io, npm, PyPI), as starpc's own do.
 set -uo pipefail
 cd "$(dirname "$0")"; HERE="$PWD"
@@ -64,6 +65,23 @@ grep -E '^FAIL|^pairs' "$OUT/pairs.txt"
 cp "$OUT/commands.tsv" "$OUT/race-commands.tsv"
 echo "racing: $ROUNDS rounds, server on cpu $SERVER_CPUS, load on cpu $LOAD_CPUS"
 rm -f "$OUT/race.tsv"
-for r in $(seq 0 $((ROUNDS - 1))); do python3 tests/race.py "$OUT/race-commands.tsv" "$OUT/race.tsv" "$r" "$SERVER_CPUS" "$LOAD_CPUS" "$EACH" "$B/load" || exit 1; done
+# The race opens tens of thousands of connections a second. In a shared network that can fill the kernel's connection
+# table, which drops calls here and connections of everything else on the machine. So it runs in a network of its own,
+# or not at all. A machine whose kernel keeps no such table has nothing to fill.
+in_unshare() { unshare -rn sh -c 'ip link set lo up && exec "$@"' sh "$@"; }
+in_bwrap()   { bwrap --bind / / --dev-bind /dev /dev --proc /proc --unshare-net --die-with-parent -- "$@"; }
+in_shared()  { "$@"; }
+if in_unshare true 2>/dev/null; then net=in_unshare
+elif in_bwrap true 2>/dev/null; then net=in_bwrap
+elif [ ! -e /proc/sys/net/netfilter/nf_conntrack_count ]; then net=in_shared
+else
+  echo "NOT_RUN race: no private network here, and racing in the shared one can cut off other programs. Install bubblewrap (bwrap)."
+  [ "$rc" = 0 ] && rc=75
+  exit $rc
+fi
+echo "network: ${net#in_}"
+for r in $(seq 0 $((ROUNDS - 1))); do "$net" python3 tests/race.py "$OUT/race-commands.tsv" "$OUT/race.tsv" "$r" "$SERVER_CPUS" "$LOAD_CPUS" "$EACH" "$B/load" || exit 1; done
 python3 tests/sum.py "$OUT/race.tsv" | tee "$OUT/race.txt"
+bad="$(awk -F'\t' '$10+0>0{n+=$10} END{print n+0}' "$OUT/race.tsv")"
+[ "$bad" = 0 ] || { echo "FAIL race: $bad call errors, so these speeds do not count"; rc=1; }
 exit $rc

@@ -6,6 +6,7 @@
 #define _GNU_SOURCE
 #include <arpa/inet.h>
 #include <errno.h>
+#include <poll.h>
 #include <netinet/tcp.h>
 #include <pthread.h>
 #include <stdint.h>
@@ -30,7 +31,10 @@ static void opn(int ep,C*c,T*t){static __thread unsigned rr;
  setsockopt(c->fd,6,TCP_NODELAY,&one,4);c->t0=now();c->got=0;
  connect(c->fd,(void*)&A,sizeof A);
  /* loopback connect finishes at once; the request goes out on the same trip */
- if(send(c->fd,REQ,nREQ,MSG_NOSIGNAL)!=nREQ){t->err++;}
+ int sent=send(c->fd,REQ,nREQ,MSG_NOSIGNAL);
+ /* on a busy machine the connect can finish a little later: wait for it, inside the timed call, and send once more */
+ if(sent<0&&(errno==EAGAIN||errno==ENOTCONN)){struct pollfd w={c->fd,POLLOUT,0};if(poll(&w,1,1000)==1)sent=send(c->fd,REQ,nREQ,MSG_NOSIGNAL);}
+ if(sent!=nREQ){t->err++;}
  struct epoll_event e={EPOLLIN,{.ptr=c}};epoll_ctl(ep,EPOLL_CTL_ADD,c->fd,&e);
  c->phase=1;c->want=BIDI?nHELLO:nWANT;if(BIDI&&send(c->fd,MSG,nMSG,MSG_NOSIGNAL)!=nMSG)t->err++;}
 static void*run(void*a){T*t=a;int ep=epoll_create1(0);C*cs=calloc(t->conns,sizeof(C));

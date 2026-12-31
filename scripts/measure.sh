@@ -29,7 +29,7 @@ prog(){
   [ $rc = 0 ] && [ -s "$T/bin" ] || { bad "$name" "does not compile (exit $rc)"; return; }
   local cms; cms=$(ms "$a" "$b"); chmod +x "$T/bin"; : > "$T/t"
   for i in 1 2 3; do
-    a=$(now); timeout 60 $PIN "$T/bin" $arg < "$in" > "$T/out" 2>/dev/null; rc=$?; b=$(now)
+    a=$(now); timeout 60 $PIN "$T/bin" ${arg:+"$arg"} < "$in" > "$T/out" 2>/dev/null; rc=$?; b=$(now)
     if [ "$mode" = exact ]; then cmp -s "$T/out" "$want"; else grep -qw -- "$want" "$T/out"; fi \
       || { bad "$name" "wrong output (exit $rc)"; return; }
     echo "$(ms "$a" "$b")" >> "$T/t"
@@ -43,7 +43,7 @@ for n in binary_trees dyn_dispatch fannkuch fibonacci hashmap mandelbrot matmul 
   prog "$n" "$P/forge/$n.om" exact "$P/forge/$n.expect" /dev/null ""
 done
 while read -r n want in; do
-  prog "$n" "$P/fire/$n.om" token "$want" "${in:+$P/fire/$in}${in:-/dev/null}" ""
+  prog "$n" "$P/fire/$n.om" token "$want" /dev/null "${in:+$P/fire/$in}"   # w6 takes its word list as a file name
 done <<'LIST'
 w1_isqrt_fsqrt 854373294
 w2_ilog10_clz 108340083

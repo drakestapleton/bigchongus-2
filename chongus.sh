@@ -53,6 +53,7 @@ bench(){
   t0=$(date +%s)
   timeout "$LIMIT" bash -c "set -euo pipefail; cd \"\$ROOT\"; $cmd" > "$OUT/$name.log" 2>&1; rc=$?
   if [ $rc = 0 ]; then mark "$name" PASS $(($(date +%s)-t0)) "$name.log"
+  elif [ $rc = 75 ]; then mark "$name" NOT_RUN $(($(date +%s)-t0)) "$(grep -m1 '^NOT_RUN race' "$OUT/$name.log" || echo "see $name.log")"
   else mark "$name" FAIL $(($(date +%s)-t0)) "exit $rc, see $name.log"; fi
 }
 need(){ for c in "$@"; do command -v "$c" >/dev/null 2>&1 || { echo "needs $c"; return; }; done; }
