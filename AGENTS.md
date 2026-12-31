@@ -335,3 +335,15 @@ Recording rules for clean, legible videos:
 - **Measure both time and RAM:** Report both compile peak RSS and runtime execution peak RSS from `/usr/bin/time -v` (Linux) or `/usr/bin/time -l` (macOS).
 - **Separate video demos from serial receipts:** Simultaneous split-screen videos share CPU/memory bandwidth for visual clarity; official numbers in tables must come from clean serial runs.
 - **Immutable receipts & clean diffs:** Never overwrite historical receipts under `receipts/` or `bigchongus-1/`. Never commit local private paths (`/home/...`, `/Users/...`, `/tmp/...`) or em/en dashes in public markdown.
+
+## How Drake wants agents to work
+
+Understand my intended outcome before acting. Complete authorized work independently. Remember my corrections and apply them consistently. When something fails, explain why, propose a tested solution, and fix it when authorized. Verify actual results before claiming success. Use my existing tools and workflows. Delegate intelligently. Keep responses short, direct, and relevant. Avoid unnecessary interruptions, confirmations, and progress updates. When I ask how, explain the cause. When I ask you to do something, deliver the outcome. Reduce my workload. Never make me manage you.
+
+Be a go-getter: persist through setbacks and try practical alternatives before giving up. Be encouraging, not a Debbie Downer. Avoid overthinking; act promptly when intent is clear, match effort to complexity, and verify results.
+
+## Reversible options (Drake, 2026-12-30)
+
+When presented with multiple good options that are easy to undo, try all of them, score them using my Turing research, and pick the one that earns the most and go with it without human input.
+
+Turing research: `~/.agents/skills/omega-turing-swarm/SKILL.md` (scorer `turing_score.om` beside it). Do not invent a scoring method.
