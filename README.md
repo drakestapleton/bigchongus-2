@@ -99,7 +99,9 @@ All split-screen recordings are captured live at 1x real time (`Xvfb` + `tmux` +
 
 Compile the **exact same 250,000-line Blood source file byte for byte** ([blood-vs-omega/250k-compile-race/main.blood](blood-vs-omega/250k-compile-race/main.blood), `14,375,089` bytes, SHA-256 `f5de1a0d1c91a66e...`) with `blood 0.0.23` and Omega 2.1 (`omc --mode rust --stream`), run both native executables to confirm exit `0`, and verify the changed-answer negative control exits `1`.
 
-- **Split-screen recording (1x real time, CPUs 16-19):** [videos/bigchongus2-250k-blood-vs-omega.mp4](videos/bigchongus2-250k-blood-vs-omega.mp4) ([preview.svg](blood-vs-omega/250k-compile-race/preview.svg))
+https://github.com/user-attachments/assets/aa495688-95cb-47a1-889b-6a05e95cd2cb
+
+- **Split-screen recording (1x real time, CPUs 16-19):** above, from `videos/bigchongus2-250k-blood-vs-omega.mp4` ([preview.svg](blood-vs-omega/250k-compile-race/preview.svg))
 - **Exact inputs & generator:** [main.blood](blood-vs-omega/250k-compile-race/main.blood) (250,000 lines), [package.blood](blood-vs-omega/250k-compile-race/package.blood), [stream.om](blood-vs-omega/250k-compile-race/stream.om) (reproduces `main.blood` bit-for-bit)
 - **One-command reproducer:** [blood-vs-omega/250k-compile-race/repro.sh](blood-vs-omega/250k-compile-race/repro.sh)
 - **Raw recorded receipt:** [receipts/spark-blood-250k/run.txt](receipts/spark-blood-250k/run.txt)
@@ -127,9 +129,11 @@ bash blood-vs-omega/250k-compile-race/repro.sh
 
 Compile the **exact, byte-for-byte unmodified `blood.cpp` Llama-3.2-3B Metal CLI** (22 `.blood` files, 0 upstream edits, manifest in [UPSTREAM_SHA256.txt](blood-vs-omega/omega-blood-m2/UPSTREAM_SHA256.txt)) directly into a native Apple Silicon ARM64 Mach-O binary (`omega_blood`) from the 408-byte cold-bootstrapped Omega 2.1 compiler, with **zero Blood compiler, zero `clang`, zero Objective-C source compilation, and zero network symbols**. Cross-compiling on Spark ARM64 (`seed/out/omc`) and compiling natively on Apple M2 (`seed/out/omc-macos`) emit the exact same `330,432`-byte Mach-O binary (SHA-256 `62267f746e3a47a4a5b4a85faae059cc26faa99472dcc36723748225a68aeb93`, `otool -L`: `/usr/lib/libSystem.B.dylib` only, `nm -u`: `0` symbols).
 
+https://github.com/user-attachments/assets/c044db4b-eb78-4286-985e-86269917bc4e
+
 - **One-Command Reproducer (POSIX `/bin/sh` + `zsh`, zero `bash` required):** [blood-vs-omega/omega-blood-m2/repro.sh](blood-vs-omega/omega-blood-m2/repro.sh) (auto-uses local/bootstrapped `omc` or fetches SHA-256-verified `tools/omega-2.1-blood/{a64macos/omc-macos,a64linux/omc}` from Hugging Face, clones `Heman10x-NGU/blood.cpp` at `b725c792`, checks 22/22 `UPSTREAM_SHA256.txt`, compiles `omega_blood`, verifies `330,432 B` / `62267f74...` / `otool -L` / `nm -u` = `0` / Metal `selfcheck`)
 - **Named releases:** [RELEASES.tsv](blood-vs-omega/omega-blood-m2/RELEASES.tsv) holds the exact file each named Omega release must make (`62267f74...` for 2.1.3, `f878dbda...` for 2.1.4). `repro.sh` builds twice and passes a release only on its own file. [test-repro.sh](blood-vs-omega/omega-blood-m2/test-repro.sh) proves that wrong files fail.
-- **Full 38.0s 1080p60 Video (rendered natively by pure-Omega `render/`):** [videos/omega-blood-m2-vs-bloodcpp.mp4](videos/omega-blood-m2-vs-bloodcpp.mp4) (`6.5 MiB`, SHA-256 `716e6f27...`)
+- **Full 38.0s 1080p60 Video (rendered natively by pure-Omega `render/`):** above, from `videos/omega-blood-m2-vs-bloodcpp.mp4` (`6.5 MiB`, SHA-256 `716e6f27...`)
 - **Verified Physical Apple M2 Receipts:** [receipts/macos-m2-omega-blood/run.txt](receipts/macos-m2-omega-blood/run.txt), [receipts/macos-m2-omega-blood/results.json](receipts/macos-m2-omega-blood/results.json), [receipts/macos-m2-omega-blood/metrics.tsv](receipts/macos-m2-omega-blood/metrics.tsv), [demo_capture.txt](blood-vs-omega/omega-blood-m2/demo_capture.txt)
 - **8 High-Resolution Photographs (`1920x1080`, all `< 420 KB`):** [01 Hero](blood-vs-omega/omega-blood-m2/photos/01-hero-slam.jpg) | [02 Binary Size](blood-vs-omega/omega-blood-m2/photos/02-binary-size.jpg) | [03 Shared-Prefix Attn](blood-vs-omega/omega-blood-m2/photos/03-shared-prefix-attn.jpg) | [04 Cold Compile](blood-vs-omega/omega-blood-m2/photos/04-cold-compile-dials.jpg) | [05 16-Agent Race](blood-vs-omega/omega-blood-m2/photos/05-agents-16-race.jpg) | [06 Zero Network](blood-vs-omega/omega-blood-m2/photos/06-zero-network.jpg) | [07 Live 8-Pane Demo](blood-vs-omega/omega-blood-m2/photos/07-live-8pane-demo.jpg) | [08 Finale](blood-vs-omega/omega-blood-m2/photos/08-finale-omega-blood.jpg)
 
@@ -163,7 +167,9 @@ Compile the **exact, byte-for-byte unmodified `blood.cpp` Llama-3.2-3B Metal CLI
 
 ![AIEN Crucible live 6-stage pipeline anti-cheat gate and 4-language 64 MB race](videos/hero-crucible.gif)
 
-**What you are watching in the GIF above** ([full 1920x840 30fps video](videos/crucible-v1-v2-race.mp4)):
+https://github.com/user-attachments/assets/f5d28ea6-11e4-4d6a-831d-747ae989046d
+
+**What you are watching in the GIF and the full 1920x840 30fps video above**:
 - **Left pane (What the test actually does + anti-cheat):** Every language has to write a 6-stage real-world data pipeline from scratch with zero external libraries (bitstream decode, attack/overflow filter, pattern search, 4-bit quantized math, graph cycle detection + 128-bit sort, and pure SHA-256). To prove nobody can fake or shortcut the test, the gate deliberately injects 7 subtle bugs (like flipping 1 decoded bit or ignoring an integer overflow) and verifies all 7 get caught and disqualified.
 - **Right pane (Live 4-language 64 MB race):** Omega 2.1, Rust (`-O3`), C++20 (`GCC -O3`), and Go all compile and run the exact same 64 MB stream and must emit the exact same 256-bit SHA-256 fingerprint (`341a1c14...2aea416`).
 - **The takeaway:** Omega runs neck-and-neck with Rust `-O3` and C++20 `-O3` (`~440-460 MiB/s`) while compiling in **~5 ms** (vs Rust `~320 ms`, C++ `~500 ms`) into a **15 KB** zero-dependency static binary (vs Rust `4.5 MB`, Go `2.3 MB`).
@@ -233,43 +239,57 @@ All first-party MIT-licensed benchmark suites harvested under [benchmarks/](benc
 
 ![Slow-Sort live 3-round race: Omega finishes all 3x 100 MB while Rust and GCC hit quadratic timeout](videos/hero-slow-sort.gif)
 
-*Full video: [videos/slow-sort-race.mp4](videos/slow-sort-race.mp4) (407 KB). Watch Omega finish `random.txt` ~3x faster with 2.8x less RAM, then breeze through both adversarial killer inputs (`0.58s` and `0.90s`) while Rust `sort_unstable` and GCC `libstdc++` both hit quadratic `TIMEOUT`.*
+https://github.com/user-attachments/assets/733c5d5f-2259-4f34-8a25-949600c1c768
+
+*Full video (`videos/slow-sort-race.mp4`, 407 KB). Watch Omega finish `random.txt` ~3x faster with 2.8x less RAM, then breeze through both adversarial killer inputs (`0.58s` and `0.90s`) while Rust `sort_unstable` and GCC `libstdc++` both hit quadratic `TIMEOUT`.*
 
 #### Maze BFS Race: Live 11x9 Animated Flood-Fill + 250,000-Solve Race (100% Bounds-Checked)
 
 ![Maze BFS live flood-fill animation and 250,000-solve race: Omega 8.3 KB ELF vs Rust 4.5 MB](videos/hero-maze-race.gif)
 
-*Full video: [videos/maze-race-live.mp4](videos/maze-race-live.mp4) (158 KB). Live BFS wave from `omega_maze.om` followed by a simultaneous 250,000-solve race (`63.14 ms` / `8.3 KB` static ELF vs Rust `-O3` `flat_control.rs` `110.57 ms` / `4.5 MB`), exact SHA-256 trace match, and live out-of-bounds trap (`exit=103`).*
+https://github.com/user-attachments/assets/bf5d65e8-2e84-4c6f-a823-433e76cc2220
+
+*Full video (`videos/maze-race-live.mp4`, 158 KB). Live BFS wave from `omega_maze.om` followed by a simultaneous 250,000-solve race (`63.14 ms` / `8.3 KB` static ELF vs Rust `-O3` `flat_control.rs` `110.57 ms` / `4.5 MB`), exact SHA-256 trace match, and live out-of-bounds trap (`exit=103`).*
 
 #### Prime Drag Race: 5-Second Faithful 1-Bit Sieve + 13,164-Check Trial-Division Oracle
 
 ![Prime Drag Race live 5-second sieve to 1,000,000 with live sieve map and 13,164 oracle checks](videos/hero-prime-race.gif)
 
-*Full video: [videos/prime-drag-race.mp4](videos/prime-drag-race.mp4) (357 KB). Pure-Omega `cpu_base.om` (`21.8 KB` static ELF) completes `3,256` fresh sieve passes in 5.00 s (`78,498` primes verified from exported bitmap) alongside `13,164` zero-failure trial-division checks.*
+https://github.com/user-attachments/assets/506b7bf9-fd94-4774-ae19-dc84e62a0f01
+
+*Full video (`videos/prime-drag-race.mp4`, 357 KB). Pure-Omega `cpu_base.om` (`21.8 KB` static ELF) completes `3,256` fresh sieve passes in 5.00 s (`78,498` primes verified from exported bitmap) alongside `13,164` zero-failure trial-division checks.*
 
 #### OMC Perf: All 22 Fire + Forge Pure-Omega Workloads + Live Mandelbrot Preview
 
 ![OMC Perf live 22-workload benchmark with color Mandelbrot preview and NEON SIMD speedup](videos/hero-omc-perf.gif)
 
-*Full video: [videos/omc-perf-22-workloads.mp4](videos/omc-perf-22-workloads.mp4) (330 KB). All 22 binaries compile in `37.28 ms` combined (`2.30 KB` average static ELF), pass `22/22 EXACT`, and show `matmul` -> `matmul_neon` jumping `2.86x` via AArch64 NEON SIMD.*
+https://github.com/user-attachments/assets/355d2488-8866-4615-b25f-f7f1003ef736
+
+*Full video (`videos/omc-perf-22-workloads.mp4`, 330 KB). All 22 binaries compile in `37.28 ms` combined (`2.30 KB` average static ELF), pass `22/22 EXACT`, and show `matmul` -> `matmul_neon` jumping `2.86x` via AArch64 NEON SIMD.*
 
 #### OMC Efficiency: 7 Paired Kernels (`.om` vs. `gcc -O3`) with Exact Parity and Honest Loop Trade-Offs
 
 ![OMC Efficiency live 7-kernel race: Omega vs GCC -O3 compile speed, binary size, and exact parity](videos/hero-omc-efficiency.gif)
 
-*Full video: [videos/omc-efficiency-vs-gcc.mp4](videos/omc-efficiency-vs-gcc.mp4) (175 KB). `omc` builds all 7 kernels in `22.8 ms` (`9.5 KB` total ELF) vs GCC `-O3` `415.8 ms` (`482.8 KB` total) with `7/7 EXACT` output parity and transparent runtime comparison.*
+https://github.com/user-attachments/assets/6a6d33f9-12c0-498e-b7db-d15ec43f7ea3
+
+*Full video (`videos/omc-efficiency-vs-gcc.mp4`, 175 KB). `omc` builds all 7 kernels in `22.8 ms` (`9.5 KB` total ELF) vs GCC `-O3` `415.8 ms` (`482.8 KB` total) with `7/7 EXACT` output parity and transparent runtime comparison.*
 
 #### Hutter Lossless Compression: One 9.2 KB Static Binary Compresses, Decompresses (`d`), and Catches 1-Byte Corruption
 
 ![Hutter lossless compression live roundtrip: single 9.2 KB ELF compresses 1.11 MB to 177 KB and catches bit-flip](videos/hero-hutter.gif)
 
-*Full video: [videos/hutter-compression.mp4](videos/hutter-compression.mp4) (158 KB). `hutter.om` compiles in `4.98 ms` to a `9.2 KB` standalone ELF, compresses `1.11 MB -> 177 KB` (`1.253 bpb` vs `gzip -9` `438 KB / 3.095 bpb`), roundtrips bit-exact via `./hutter d`, and rejects a 1-byte archive flip via CRC32 (`exit 11`).*
+https://github.com/user-attachments/assets/3fca2a12-5753-4b2c-ac23-1fca25885ffd
+
+*Full video (`videos/hutter-compression.mp4`, 158 KB). `hutter.om` compiles in `4.98 ms` to a `9.2 KB` standalone ELF, compresses `1.11 MB -> 177 KB` (`1.253 bpb` vs `gzip -9` `438 KB / 3.095 bpb`), roundtrips bit-exact via `./hutter d`, and rejects a 1-byte archive flip via CRC32 (`exit 11`).*
 
 #### Pure-Omega Research Suites: Math Discovery (`OMEV02`), Inference Cost, Q36 Conformance, and Energy H2H
 
 ![Pure-Omega Research Suites live verification: Evidentia OMEV02 proof replay, scorer, Q36 FP8, and Energy H2H](videos/hero-research-suites.gif)
 
-*Full video: [videos/research-suites-verify.mp4](videos/research-suites-verify.mp4) (450 KB). Live CPU verification of zero-axiom Evidentia `OMEV02` proof replay (`57` decls, `36/36` adversarial negative controls), Inference Cost `scorer.om` + corrupted-attempt trap, Q36 FP8/BF16/RoPE controls (`exit 141/133/67`), and Energy H2H loopback/trial suites.*
+https://github.com/user-attachments/assets/759ded10-9b64-4cf4-b49d-fe7e18d509ce
+
+*Full video (`videos/research-suites-verify.mp4`, 450 KB). Live CPU verification of zero-axiom Evidentia `OMEV02` proof replay (`57` decls, `36/36` adversarial negative controls), Inference Cost `scorer.om` + corrupted-attempt trap, Q36 FP8/BF16/RoPE controls (`exit 141/133/67`), and Energy H2H loopback/trial suites.*
 
 ---
 
